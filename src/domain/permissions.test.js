@@ -1,0 +1,321 @@
+import { roles } from '#/common/constants/roles.js'
+import {
+  VISIBLE_PUBLICATION_STATES,
+  canManage,
+  canSee,
+  isCurrentDataSteward,
+  isVisibleToEveryone,
+  mayCreateDataAssets,
+  permissionsFor,
+  roleActedIn,
+  shownAssignments,
+  shownCustodians
+} from '#/domain/permissions.js'
+
+function day(text) {
+  return new Date(`${text}T00:00:00.000Z`)
+}
+
+const TODAY = day('2026-11-25')
+const STEWARD_ID = '00000000-0000-4000-8000-000000000201'
+const OWNER_ID = '00000000-0000-4000-8000-000000000202'
+const OTHER_PERSON_ID = '00000000-0000-4000-8000-000000000203'
+
+function assignment(personId, governanceRoleCode, period = {}) {
+  return {
+    id: `assignment-${personId}-${governanceRoleCode}`,
+    personId,
+    governanceRoleCode,
+    effectiveFromDate: day('2026-01-01'),
+    ...period
+  }
+}
+
+function dataAsset(publicationStateCode, fields = {}) {
+  return {
+    publicationStateCode,
+    governanceAssignments: [
+      assignment(STEWARD_ID, 'DATA_STEWARD'),
+      assignment(OWNER_ID, 'DATA_OWNER')
+    ],
+    ...fields
+  }
+}
+
+const catalogueUser = { roles: [roles.catalogueUser], personId: null }
+const steward = { roles: [roles.dataSteward], personId: STEWARD_ID }
+const otherSteward = { roles: [roles.dataSteward], personId: OTHER_PERSON_ID }
+const administrator = { roles: [roles.administrator], personId: null }
+const administratorAndSteward = {
+  roles: [roles.administrator, roles.dataSteward],
+  personId: OTHER_PERSON_ID
+}
+
+describe('#permissions', () => {
+  describe('S11: visibility', () => {
+    test('catalogue users see published and deprecated data assets only', () => {
+      expect(VISIBLE_PUBLICATION_STATES).toEqual(['PUBLISHED', 'DEPRECATED'])
+      expect(isVisibleToEveryone('PUBLISHED')).toBe(true)
+      expect(isVisibleToEveryone('DEPRECATED')).toBe(true)
+      expect(isVisibleToEveryone('DRAFT')).toBe(false)
+      expect(isVisibleToEveryone('RETIRED')).toBe(false)
+    })
+
+    test('a publication state an administrator added is hidden (fail closed, BQ12)', () => {
+      expect(isVisibleToEveryone('UNDER_REVIEW')).toBe(false)
+    })
+
+    test.each([
+      ['a catalogue user', catalogueUser, false],
+      ['a data steward who is not its Data Steward', otherSteward, false],
+      ['its current Data Steward', steward, true],
+      ['a catalogue administrator', administrator, true]
+    ])('a draft is seen by %s: %s', (_scenario, user, seen) => {
+      expect(canSee(user, dataAsset('DRAFT'), TODAY)).toBe(seen)
+      expect(canSee(user, dataAsset('RETIRED'), TODAY)).toBe(seen)
+    })
+
+    test('everyone sees a published data asset', () => {
+      expect(canSee(catalogueUser, dataAsset('PUBLISHED'), TODAY)).toBe(true)
+    })
+  })
+
+  describe('who manages a data asset', () => {
+    test('a current Data Steward who holds the DataSteward role (BQ10)', () => {
+      expect(canManage(steward, dataAsset('DRAFT'), TODAY)).toBe(true)
+    })
+
+    test('not its current Data Steward without the DataSteward role (BQ10)', () => {
+      expect(
+        canManage(
+          { roles: [roles.catalogueUser], personId: STEWARD_ID },
+          dataAsset('DRAFT'),
+          TODAY
+        )
+      ).toBe(false)
+    })
+
+    test('not its Data Owner, even with the DataOwner role (Q40, BQ9)', () => {
+      expect(
+        canManage(
+          { roles: [roles.dataOwner, roles.dataSteward], personId: OWNER_ID },
+          dataAsset('PUBLISHED'),
+          TODAY
+        )
+      ).toBe(false)
+    })
+
+    test.each([
+      [
+        'whose assignment ended yesterday',
+        { effectiveToDate: day('2026-11-24') }
+      ],
+      [
+        'whose assignment starts tomorrow',
+        { effectiveFromDate: day('2026-11-26') }
+      ],
+      ['whose assignment was withdrawn (BQ13)', { withdrawnFlag: true }]
+    ])('not a Data Steward %s', (_scenario, period) => {
+      const asset = dataAsset('DRAFT', {
+        governanceAssignments: [assignment(STEWARD_ID, 'DATA_STEWARD', period)]
+      })
+
+      expect(canManage(steward, asset, TODAY)).toBe(false)
+      expect(isCurrentDataSteward(asset, STEWARD_ID, TODAY)).toBe(false)
+    })
+
+    test('not someone who is not a registered person', () => {
+      expect(isCurrentDataSteward(dataAsset('DRAFT'), null, TODAY)).toBe(false)
+    })
+
+    test('a data asset with no assignments yet is managed only by administrators', () => {
+      const asset = { publicationStateCode: 'DRAFT' }
+
+      expect(canManage(steward, asset, TODAY)).toBe(false)
+      expect(canManage(administrator, asset, TODAY)).toBe(true)
+    })
+  })
+
+  describe('S05: who can create a data asset', () => {
+    test.each([
+      ['a data steward', steward, true],
+      [
+        'a catalogue administrator who also holds DataSteward (A10)',
+        administratorAndSteward,
+        true
+      ],
+      [
+        'a catalogue administrator without DataSteward (A10)',
+        administrator,
+        false
+      ],
+      ['a catalogue user', catalogueUser, false],
+      [
+        'a user with only DataOwner (BQ9)',
+        { roles: [roles.dataOwner], personId: OWNER_ID },
+        false
+      ]
+    ])('%s: %s', (_scenario, user, allowed) => {
+      expect(mayCreateDataAssets(user)).toBe(allowed)
+    })
+  })
+
+  describe('A5: meta.permissions', () => {
+    const none = {
+      canManage: false,
+      canAssignRoles: false,
+      canPublish: false,
+      canDeprecate: false,
+      canRetire: false,
+      canDelete: false
+    }
+
+    test('a never-published draft its Data Steward manages', () => {
+      expect(permissionsFor(steward, dataAsset('DRAFT'), TODAY)).toEqual({
+        ...none,
+        canManage: true,
+        canPublish: true,
+        canRetire: true,
+        canDelete: true
+      })
+    })
+
+    test('a draft that was published before can no longer be deleted', () => {
+      expect(
+        permissionsFor(
+          steward,
+          dataAsset('DRAFT', { acceptanceDate: day('2026-09-01') }),
+          TODAY
+        ).canDelete
+      ).toBe(false)
+    })
+
+    test('a published data asset its administrator manages', () => {
+      expect(
+        permissionsFor(administrator, dataAsset('PUBLISHED'), TODAY)
+      ).toEqual({
+        ...none,
+        canManage: true,
+        canAssignRoles: true,
+        canDeprecate: true,
+        canRetire: true
+      })
+    })
+
+    test('a deprecated data asset can be retired, not deprecated again', () => {
+      expect(permissionsFor(steward, dataAsset('DEPRECATED'), TODAY)).toEqual({
+        ...none,
+        canManage: true,
+        canRetire: true
+      })
+    })
+
+    test('a retired data asset: managed, but nothing can be done', () => {
+      expect(
+        permissionsFor(administrator, dataAsset('RETIRED'), TODAY)
+      ).toEqual({ ...none, canManage: true })
+    })
+
+    test('a data asset in a state an administrator added: nothing can be done (BQ12)', () => {
+      expect(permissionsFor(steward, dataAsset('UNDER_REVIEW'), TODAY)).toEqual(
+        { ...none, canManage: true }
+      )
+    })
+
+    test('someone who does not manage it can do nothing', () => {
+      expect(
+        permissionsFor(catalogueUser, dataAsset('PUBLISHED'), TODAY)
+      ).toEqual(none)
+      expect(permissionsFor(otherSteward, dataAsset('DRAFT'), TODAY)).toEqual(
+        none
+      )
+    })
+  })
+
+  describe('A9: the role a change is made in', () => {
+    test.each([
+      ['a data steward', steward, {}, 'DATA_STEWARD'],
+      [
+        'a catalogue administrator',
+        administrator,
+        {},
+        'CATALOGUE_ADMINISTRATOR'
+      ],
+      [
+        'a user with both roles',
+        administratorAndSteward,
+        {},
+        'CATALOGUE_ADMINISTRATOR'
+      ],
+      [
+        'a user with both roles creating a data asset',
+        administratorAndSteward,
+        { creating: true },
+        'DATA_STEWARD'
+      ]
+    ])('%s acts as %s', (_scenario, user, action, roleCode) => {
+      expect(roleActedIn(user, action)).toBe(roleCode)
+    })
+  })
+
+  describe('A4: people shown by role', () => {
+    const asset = dataAsset('PUBLISHED', {
+      governanceAssignments: [
+        assignment(STEWARD_ID, 'DATA_STEWARD'),
+        assignment(OWNER_ID, 'DATA_OWNER', {
+          effectiveToDate: day('2026-06-30')
+        }),
+        assignment(OTHER_PERSON_ID, 'DATA_OWNER', {
+          effectiveFromDate: day('2026-07-01')
+        }),
+        assignment(OTHER_PERSON_ID, 'DATA_STEWARD', {
+          effectiveFromDate: day('2027-01-01')
+        }),
+        assignment(OWNER_ID, 'DATA_STEWARD', { withdrawnFlag: true })
+      ],
+      custodians: [
+        { id: 'current', effectiveFromDate: day('2026-01-01') },
+        {
+          id: 'previous',
+          effectiveFromDate: day('2025-01-01'),
+          effectiveToDate: day('2025-12-31')
+        }
+      ]
+    })
+
+    test('someone who does not manage it gets only the current Data Owner and Data Stewards', () => {
+      expect(
+        shownAssignments(asset, { manages: false, today: TODAY }).map(
+          ({ personId, governanceRoleCode }) => [personId, governanceRoleCode]
+        )
+      ).toEqual([
+        [STEWARD_ID, 'DATA_STEWARD'],
+        [OTHER_PERSON_ID, 'DATA_OWNER']
+      ])
+    })
+
+    test('managers get every assignment: previous, future and withdrawn ones too', () => {
+      expect(
+        shownAssignments(asset, { manages: true, today: TODAY })
+      ).toHaveLength(5)
+    })
+
+    test('someone who does not manage it gets only the current Data Custodians', () => {
+      expect(
+        shownCustodians(asset, { manages: false, today: TODAY }).map(
+          ({ id }) => id
+        )
+      ).toEqual(['current'])
+      expect(
+        shownCustodians(asset, { manages: true, today: TODAY })
+      ).toHaveLength(2)
+    })
+
+    test('a data asset with no custodians or assignments shows none', () => {
+      const viewer = { manages: false, today: TODAY }
+
+      expect(shownCustodians({}, viewer)).toEqual([])
+      expect(shownAssignments({}, viewer)).toEqual([])
+    })
+  })
+})
