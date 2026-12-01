@@ -17,6 +17,11 @@ Core delivery platform Node.js Backend Template.
   - [Update dependencies](#update-dependencies)
   - [Formatting](#formatting)
     - [Windows prettier issue](#windows-prettier-issue)
+- [API](#api)
+  - [OpenAPI document](#openapi-document)
+  - [Architecture decision records](#architecture-decision-records)
+  - [Glossary](#glossary)
+  - [Linting the OpenAPI document](#linting-the-openapi-document)
 - [API endpoints](#api-endpoints)
 - [Authentication](#authentication)
   - [What the service checks](#what-the-service-checks)
@@ -126,6 +131,50 @@ If you are having issues with formatting of line breaks on Windows update your g
 ```bash
 git config --global core.autocrlf false
 ```
+
+## API
+
+### OpenAPI document
+
+The catalogue API's contract is the OpenAPI 3.1 document [openapi/openapi.yaml](./openapi/openapi.yaml). It describes every Phase 1 operation: its address, the catalogue roles that can call it, its parameters, request and response bodies with examples, and every status and error code it can return. Its introduction explains the conventions:
+
+- bodies are [JSON:API 1.1](https://jsonapi.org/format/), with the media type `application/vnd.api+json`
+- addresses start with `/v1`, except `GET /health`
+- every request except `GET /health` needs a Microsoft Entra ID access token and a catalogue role (`CatalogueUser`, `DataSteward` or `Administrator`)
+- every PATCH and DELETE, and every POST inside a data asset, sends `If-Match` with the `ETag` from the last read, and everything under a data asset's address shares the data asset's `ETag`
+- custom keys: `x-roles` (the roles that can succeed), `x-route-roles` (where the route admits more roles, so the handler can return its own 403 code), `x-requires-manager`, `x-material` (members whose change sends a published data asset back to Draft) and `x-error-codes`
+
+The document is written before the code. To change the API, change the document first, in the same pull request as the code. The routes are built from it in later pull requests: until then, the service answers only the routes in [API endpoints](#api-endpoints).
+
+### Architecture decision records
+
+The decisions behind the API are recorded in [docs/adr](./docs/adr). They're proposed until the team agrees the backend plan's decisions:
+
+| ADR                                                    | Decision                                                                      | Status   |
+| :----------------------------------------------------- | :---------------------------------------------------------------------------- | :------- |
+| [0001](./docs/adr/0001-use-json-api.md)                | Use JSON:API, with `/v1` addresses, and write the OpenAPI document first      | Proposed |
+| [0002](./docs/adr/0002-link-records-by-internal-id.md) | Link records by internal ID, so renames keep their links                      | Proposed |
+| [0003](./docs/adr/0003-optimistic-concurrency.md)      | Optimistic concurrency with `ETag` and `If-Match`, with a shared entity tag   | Proposed |
+| [0004](./docs/adr/0004-change-history-and-audit.md)    | Keep a change history for the history page, and send audit events for the SOC | Proposed |
+| [0005](./docs/adr/0005-read-people-from-entra-id.md)   | Read people's names from Microsoft Entra ID through Microsoft Graph           | Proposed |
+
+### Glossary
+
+[docs/glossary.md](./docs/glossary.md) gives the domain's words one meaning each, from the Phase 1 logical data model: data asset, distribution, governance assignment, material change and the rest. Code and the OpenAPI document use these words with these meanings.
+
+### Linting the OpenAPI document
+
+Lint the document with [Redocly CLI](https://redocly.com/docs/cli/):
+
+```bash
+npm run lint:openapi
+```
+
+It must report no errors and no warnings. The pre-commit hook and the pull request check run it too.
+
+- [redocly.yaml](./redocly.yaml) uses Redocly's recommended ruleset in its strict form, which raises every warning to an error. It adds 2 rules of ours: every operation must list its roles in `x-roles`, and only `GET /health` may set its own `security`.
+- Redocly's usage data collection is turned off, in `redocly.yaml` and by the `REDOCLY_TELEMETRY=off` the script sets.
+- [.redocly.lint-ignore.yaml](./.redocly.lint-ignore.yaml) lists each single place where a rule is knowingly not met, with the reason. Don't add to it to hide a problem: fix the document.
 
 ## API endpoints
 
