@@ -205,12 +205,33 @@ Tests hold the service to the document:
 
 ## API endpoints
 
-| Endpoint       | Description                                              | Authentication                               |
-| :------------- | :------------------------------------------------------- | :------------------------------------------- |
-| `GET: /health` | Health, answered as plain JSON                           | None (CDP health check)                      |
-| `GET: /v1/me`  | The signed-in user's Entra Object ID and catalogue roles | Entra ID access token and any catalogue role |
+| Endpoint                     | Description                                                                        | Authentication                                     |
+| :--------------------------- | :--------------------------------------------------------------------------------- | :------------------------------------------------- |
+| `GET: /health`               | Health, answered as plain JSON                                                     | None (CDP health check)                            |
+| `GET: /v1/me`                | The signed-in user's Entra Object ID and catalogue roles                           | Entra ID access token and any catalogue role       |
+| `GET: /v1/{reference list}`  | Every value in one of the 16 reference lists below                                 | Entra ID access token and any catalogue role       |
+| `POST: /v1/{reference list}` | Add a value to one of the 13 reference lists held in the database (not code lists) | Entra ID access token and the `Administrator` role |
 
 `GET /v1/me` tells the frontend which catalogue roles the user has, so it can decide what to show: with two App Registrations, the frontend's own sign-in token has no roles. It never returns the user's name or email address. Every route still checks the roles itself.
+
+### Reference data
+
+[src/routes/v1/reference-data.js](./src/routes/v1/reference-data.js) serves the reference lists that give every code its name.
+
+| Lists                                                                                                                                                                                                                                                                                                                                                     | Read                            | Add a value                                                        |
+| :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------ | :----------------------------------------------------------------- |
+| 13 held in the database: `/v1/organisation-types`, `/v1/data-asset-types`, `/v1/domains`, `/v1/data-asset-lifecycle-states`, `/v1/publication-states`, `/v1/categories`, `/v1/jurisdictions`, `/v1/data-asset-governance-roles`, `/v1/distribution-types`, `/v1/access-methods`, `/v1/distribution-formats`, `/v1/authentication-methods`, `/v1/licences` | By name, A to Z ignoring case   | `POST`, catalogue administrators only, rate-limited as a change    |
+| 3 code lists held in code: `/v1/update-frequencies`, `/v1/relationship-types`, `/v1/security-classifications`                                                                                                                                                                                                                                             | In the order their stories give | Never: a new release changes them, and `POST` gets 404 `NOT_FOUND` |
+
+- Each value is a resource whose `id` is its code, with no address of its own, so no `links.self` and no `Location` header on a 201. Values in the database also carry `meta.systemCreatedDateTime`.
+- List responses are sent with `Cache-Control: public, max-age=300`, because they change rarely, are the same for everyone and hold nothing personal, and with `Vary: Authorization`, so a shared cache never gives one to a request without a token. They're the only responses that are cacheable: their errors, and a 201 from adding a value, are `no-store`.
+- A list sends at most 1,000 values. Lists hold tens, so if one ever reaches that, a warning names it.
+- Each value added logs one line (`Reference value added`) with the list and the code, never the name or description. Who added it is saved with the value (`systemCreatedByUserId`), but not logged: a user's Entra Object ID goes in security events only (BQ25). The audit event for the Security Operations Centre comes with the audit plugin.
+- A new value's code is unique exactly as typed (409 `CODE_IN_USE`) and its name ignoring case (409 `NAME_IN_USE`); both errors come back when both are in use. Codes are capital letters and digits joined by `_` or `-`, at most 50 characters. Names are trimmed and normalised to Unicode NFC, at most 200 characters.
+- A new data asset type can't be a delivery mechanism (API, EVENT_STREAM, FILE or DATABASE_VIEW): 422 `DELIVERY_MECHANISM_NOT_A_TYPE`, because they belong to distribution types (S08).
+- Vocabulary, jurisdiction and licence references must be `https` or `http` addresses, at most 2,048 characters, else 400 `INVALID_URI` (BQ24).
+- New publication states and governance roles can be added, as the stories allow, but have no behaviour until a story gives them some (BQ12).
+- Values are never changed or removed in Phase 1.
 
 ## How every route behaves
 
@@ -232,18 +253,28 @@ Every error, including Hapi's own (such as 404 for an address that doesn't exist
 
 To answer with a specific error, throw `jsonApiError([errorObject('CODE', { source })])`. Add a new code to `errors.js`, and to the OpenAPI document first.
 
+### Request bodies
+
+A route that creates a resource validates its body with `newResourceDocument(attributes)` from [src/json-api/new-resource.js](./src/json-api/new-resource.js), built from the Joi fields in [src/json-api/request-fields.js](./src/json-api/request-fields.js), then calls `attributesOfNewResource(payload, type)`:
+
+- an unknown member, anywhere in the document, gets 400 `UNKNOWN_MEMBER`: it's never ignored
+- a missing required member gets 400 `REQUIRED`; text that's too long 400 `TOO_LONG`; a value of the wrong type or format 400 `INVALID_FORMAT`; and an address that isn't an `https` or `http` web address 400 `INVALID_URI`
+- a `type` that isn't the address's gets 409 `ID_MISMATCH`, and then a client-generated `id` 403 `READ_ONLY`, because the service sets every ID
+
+Text is trimmed and normalised to Unicode NFC, and text that's empty once trimmed counts as not sent: a required member is then missing, and an optional one is left out. Text refuses characters a person can't see, or that change how the text around them is shown, because they could hide text, make one value look like another or show it reversed (400 `INVALID_FORMAT`): control characters, format characters (Unicode `Cf`: zero-width, direction and tag characters), lone surrogates, private-use characters, line and paragraph separators, and characters Unicode says are drawn as nothing (`Default_Ignorable_Code_Point`, which includes blank fillers and variation selectors). Only longer text (`requestFields.text`) may hold line breaks, each kept as a new line. Codes are kept exactly as sent.
+
 ### Security headers
 
 Every response, errors included, has:
 
-| Header                      | Value                                        |
-| :-------------------------- | :------------------------------------------- |
-| `Strict-Transport-Security` | `max-age=31536000; includeSubDomains`        |
-| `X-Content-Type-Options`    | `nosniff`                                    |
-| `X-Frame-Options`           | `DENY`                                       |
-| `X-XSS-Protection`          | `0` (OWASP advises turning the filter off)   |
-| `Content-Security-Policy`   | `default-src 'none'; frame-ancestors 'none'` |
-| `Cache-Control`             | `no-store`                                   |
+| Header                      | Value                                                            |
+| :-------------------------- | :--------------------------------------------------------------- |
+| `Strict-Transport-Security` | `max-age=31536000; includeSubDomains`                            |
+| `X-Content-Type-Options`    | `nosniff`                                                        |
+| `X-Frame-Options`           | `DENY`                                                           |
+| `X-XSS-Protection`          | `0` (OWASP advises turning the filter off)                       |
+| `Content-Security-Policy`   | `default-src 'none'; frame-ancestors 'none'`                     |
+| `Cache-Control`             | `no-store`, except a reference list's 200: `public, max-age=300` |
 
 No header reveals the software or its version, and there are no CORS headers, because browsers never call the API.
 
@@ -331,6 +362,7 @@ Routes reach MongoDB only through repositories ([src/repositories](./src/reposit
 - `queryOptions` adds `maxTimeMS` from `MONGO_QUERY_TIMEOUT_MILLISECONDS` to every query, and `caseInsensitiveQueryOptions` and `sortedByTitleOptions` add the case-insensitive collation, so uniqueness checks and sorts by title or name use their index
 - `updateAtRevision` saves a change only at the revision the user last read (`systemRevisionNumber`), and says whether the record was updated, not found or changed by someone else. It refuses an ID that isn't a BSON UUID, a revision that isn't a whole number, any update operator other than `$set`, `$unset`, `$inc`, `$push`, `$pull` and `$addToSet`, and any change to `_id` or the audit and revision attributes (`systemCreated…`, `systemUpdated…` and `systemRevisionNumber`)
 - `createdAttributes` and `createdAndUpdatedAttributes` set the system attributes on new records
+- `listReferenceValues` and `addReferenceValue` read and add reference values. They accept only a reference collection, and only that list's fields as text. A value whose code or name is in use isn't added, and the result says which, or both
 - `writeWithFollowUp` saves 2 writes that belong together, such as a change and its change history entry. In a transaction, reads and writes use a majority, and each commit attempt waits no longer than `MONGO_QUERY_TIMEOUT_MILLISECONDS`. If the commit's outcome is unknown (the error has MongoDB's `UnknownTransactionCommitResult` label, for example after a commit attempt runs past that time or the connection drops), the error is thrown but the writes may still have been saved, so callers must never assume nothing was written
 
 ### If MongoDB refuses validators or transactions

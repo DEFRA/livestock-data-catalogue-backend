@@ -1,11 +1,12 @@
 import { health } from '#/routes/health.js'
 import { signedInUser } from '#/routes/v1/me.js'
+import { referenceDataRoutes } from '#/routes/v1/reference-data.js'
 
 export const router = {
   plugin: {
     name: 'router',
     register: (server, _options) => {
-      server.route([health, signedInUser])
+      server.route([health, signedInUser, ...referenceDataRoutes])
     }
   }
 }

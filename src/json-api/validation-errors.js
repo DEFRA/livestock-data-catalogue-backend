@@ -1,4 +1,5 @@
 import { errorObject, jsonApiError } from './errors.js'
+import { NOT_A_WEB_ADDRESS } from './request-fields.js'
 
 // One request can't make an unbounded number of errors: a 64 KB body could
 // hold thousands of unknown members. No real request has this many problems.
@@ -19,7 +20,8 @@ const CODE_FOR_BODY_PROBLEM = new Map([
   [UNKNOWN_KEY, 'UNKNOWN_MEMBER'],
   ['any.required', 'REQUIRED'],
   ['string.max', 'TOO_LONG'],
-  ['array.max', 'TOO_MANY_ITEMS']
+  ['array.max', 'TOO_MANY_ITEMS'],
+  [NOT_A_WEB_ADDRESS, 'INVALID_URI']
 ])
 
 const INVALID_QUERY_VALUE_DETAIL = "The query parameter's value is not valid"

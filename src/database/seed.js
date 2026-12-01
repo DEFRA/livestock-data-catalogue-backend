@@ -1,5 +1,6 @@
 import { MongoBulkWriteError } from 'mongodb'
 
+import { DUPLICATE_KEY_ERROR_CODE } from '#/common/constants/database.js'
 import {
   collectionNames,
   referenceCollectionNames
@@ -14,8 +15,6 @@ import {
   SYSTEM_USER_ID,
   createdAttributes
 } from '#/repositories/system-attributes.js'
-
-const DUPLICATE_KEY_ERROR_CODE = 11000
 
 // The seed values that weren't added because another value already has the
 // same name ignoring case: one a catalogue administrator added. Any other

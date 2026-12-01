@@ -37,6 +37,14 @@ info:
     - **Dates** are `YYYY-MM-DD`, and a date and time is refused for them. Date-times
       in `meta` are ISO 8601 in UTC, ending `Z`. Text is UTF-8. Whole numbers are JSON
       numbers, and a number with a fraction is refused.
+    - **Text** a person types is trimmed and normalised to Unicode NFC. Text that's
+      empty once trimmed counts as not sent, so a required member gets 400 `REQUIRED`
+      and an optional one is left out. Characters a person can't see, or that change
+      how the text around them is shown, get 400 `INVALID_FORMAT`: control
+      characters, format characters (such as zero-width spaces, direction marks and
+      overrides, and tag characters), private-use characters, lone surrogates, line
+      and paragraph separators, characters that show as blank, and variation
+      selectors. Only longer text, such as a description, may have line breaks.
     - **Query parameters** are only those each operation lists. Any other, including a
       nested one such as `filter[a][b]`, gets 400 `INVALID_QUERY_PARAMETER`. Sparse
       fieldsets (`fields`) aren't supported. Nothing personal is ever sent in a query
@@ -166,7 +174,8 @@ info:
     ## Caching, limits and logging
 
     - Responses are sent with `Cache-Control: no-store`, except the reference lists,
-      which are `public, max-age=300`.
+      which are `public, max-age=300`, with `Vary: Authorization`, so a shared cache
+      never gives a list to a request without a token.
     - A request body is at most 64 KB (413 `TOO_LARGE`). Pages hold at most 100 items.
     - Per-user rate limits apply to search, the directory search, keyword
       find-or-add, every change, and every operation that reads people's names from
@@ -223,7 +232,9 @@ tags:
     description: >-
       The 16 reference lists. 13 can be added to by catalogue administrators. The 3
       code lists (update frequencies, relationship types and security
-      classifications) change only with a new release.
+      classifications) change only with a new release. The 13 lists are sent in
+      name order, A to Z, ignoring case. The 3 code lists are sent in the order
+      their stories give.
 paths:
   /health:
     get:
@@ -6112,7 +6123,9 @@ components:
     CacheControlReferenceList:
       description: >-
         Reference lists change rarely, are the same for everyone and hold nothing
-        personal, so they can be kept for 5 minutes.
+        personal, so they can be kept for 5 minutes. They're sent with
+        `Vary: Authorization`, so a shared cache never gives one to a request without
+        a token.
       schema:
         type: string
         const: public, max-age=300

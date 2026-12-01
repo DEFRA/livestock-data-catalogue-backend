@@ -23,6 +23,11 @@ const ERRORS = Object.freeze({
     title: 'Invalid query parameter',
     detail: 'The query parameter is not supported'
   },
+  INVALID_URI: {
+    status: 400,
+    title: 'Invalid URI',
+    detail: 'The reference must be a valid URI'
+  },
   REQUIRED: {
     status: 400,
     title: 'Required',
@@ -48,6 +53,11 @@ const ERRORS = Object.freeze({
     title: 'Forbidden',
     detail: 'You do not have permission to do this'
   },
+  READ_ONLY: {
+    status: 403,
+    title: 'Read only',
+    detail: 'Only the service sets this member'
+  },
   NOT_FOUND: {
     status: 404,
     title: 'Not found',
@@ -59,6 +69,21 @@ const ERRORS = Object.freeze({
     detail:
       'The Accept header must allow application/vnd.api+json with no media type parameters'
   },
+  CODE_IN_USE: {
+    status: 409,
+    title: 'Code already in use',
+    detail: 'The code is already in use'
+  },
+  ID_MISMATCH: {
+    status: 409,
+    title: 'Does not match the address',
+    detail: 'The type does not match the address'
+  },
+  NAME_IN_USE: {
+    status: 409,
+    title: 'Name already in use',
+    detail: 'The name is already in use'
+  },
   TOO_LARGE: {
     status: 413,
     title: 'Content too large',
@@ -69,6 +94,11 @@ const ERRORS = Object.freeze({
     title: 'Unsupported media type',
     detail:
       'The request body must be sent as application/vnd.api+json with no media type parameters other than profile'
+  },
+  DELIVERY_MECHANISM_NOT_A_TYPE: {
+    status: 422,
+    title: 'Not a data asset type',
+    detail: 'Delivery mechanisms belong to Distribution Type'
   },
   TOO_MANY_REQUESTS: {
     status: 429,
