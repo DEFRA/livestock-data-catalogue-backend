@@ -3,6 +3,7 @@ import convictFormatWithValidator from 'convict-format-with-validator'
 
 import { convictValidateMongoUri } from '#/common/helpers/convict/validate-mongo-uri.js'
 import { convictValidatePositiveInteger } from '#/common/helpers/convict/positive-integer.js'
+import { findUnsafeSettings } from '#/common/helpers/start-up-checks.js'
 import {
   convictValidateGuidList,
   convictValidateOptionalGuid,
@@ -45,7 +46,7 @@ export const config = convict({
     default: 'livestock-data-catalogue-backend'
   },
   cdpEnvironment: {
-    doc: 'The CDP environment the app is running in. With the addition of "local" for local development',
+    doc: 'The CDP environment the app is running in, or "local" for local development. It has no default, so the start-up checks can never pass by accident',
     format: [
       'local',
       'infra-dev',
@@ -56,8 +57,16 @@ export const config = convict({
       'ext-test',
       'prod'
     ],
-    default: 'local',
+    default: null,
     env: 'ENVIRONMENT'
+  },
+  audit: {
+    isEnabled: {
+      doc: 'Whether @defra/cdp-auditing sends audit events. The library reads this variable itself; it is here so the service can refuse to start with auditing off outside local development',
+      format: Boolean,
+      default: true,
+      env: 'CDP_AUDIT_ENABLED'
+    }
   },
   log: {
     isEnabled: {
@@ -78,6 +87,8 @@ export const config = convict({
       default: isProduction ? 'ecs' : 'pino-pretty',
       env: 'LOG_FORMAT'
     },
+    // Deliberately no environment variable: a setting could switch redaction
+    // off (threat model A11). A test fails if one is added.
     redact: {
       doc: 'Log paths to redact',
       format: Array,
@@ -184,10 +195,39 @@ export const config = convict({
   }
 })
 
+assertEnvironmentIsSet()
+
 config.validate({ allowed: 'strict' })
 
 if (isProduction) {
   assertEntraIdConfigured()
+}
+
+assertSafeSettings()
+
+// Every check that depends on the environment would pass by accident if it
+// defaulted to "local", so the service refuses to start without it (BD18)
+function assertEnvironmentIsSet() {
+  if (config.get('cdpEnvironment') === null) {
+    throw new Error(
+      'ENVIRONMENT is not set: set it to the CDP environment, or to local for local development'
+    )
+  }
+}
+
+function assertSafeSettings() {
+  const problems = findUnsafeSettings({
+    environment: config.get('cdpEnvironment'),
+    nodeEnv: process.env.NODE_ENV,
+    log: config.get('log'),
+    auditEnabled: config.get('audit.isEnabled')
+  })
+
+  if (problems.length > 0) {
+    throw new Error(
+      `Unsafe settings for the ${config.get('cdpEnvironment')} environment: ${problems.join('; ')}`
+    )
+  }
 }
 
 // Without these, every protected route returns 401. That is safe, but in

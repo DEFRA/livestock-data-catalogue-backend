@@ -67,14 +67,20 @@ async function createTestServer(env) {
     vi.stubEnv(name, value)
   }
   const { createServer } = await import('#/server.js')
-  const server = await createServer()
+  return createServer()
+}
+
+// Some test-only routes deliberately break the start-up checks (no role, or
+// optional auth) to test the auth scheme on its own, so they're added after
+// start-up
+async function initialiseWithTestRoutes(server) {
+  await server.initialize()
   server.route(testOnlyRoutes)
-  return server
 }
 
 async function initialiseAndRecordStartUpWarnings(server) {
   const warnSpy = vi.spyOn(server.logger, 'warn')
-  await server.initialize()
+  await initialiseWithTestRoutes(server)
   // Copy the calls now: vitest clears spies before each test
   return warnSpy.mock.calls.map((args) => [...args])
 }
@@ -603,7 +609,7 @@ describe('#auth Microsoft Entra ID access tokens', () => {
         ...configuredEnv,
         ENTRA_ALLOWED_CLIENT_IDS: `${UI_CLIENT_ID}, ${SECOND_UI_CLIENT_ID}`
       })
-      await server.initialize()
+      await initialiseWithTestRoutes(server)
     })
 
     afterAll(async () => {
@@ -632,7 +638,7 @@ describe('#auth Microsoft Entra ID access tokens', () => {
     beforeAll(async () => {
       server = await createTestServer(configuredEnv)
       logs = captureRequestLogs(server)
-      await server.initialize()
+      await initialiseWithTestRoutes(server)
     })
 
     beforeEach(() => {

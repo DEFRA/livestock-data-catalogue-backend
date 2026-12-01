@@ -13,6 +13,7 @@ import { router } from '#/plugins/router.js'
 import { requestLogger } from '#/plugins/request-logger.js'
 import { mongoDb } from '#/plugins/mongodb.js'
 import { failAction } from '#/common/helpers/fail-action.js'
+import { assertEveryRouteIsProtected } from '#/common/helpers/start-up-checks.js'
 import { pulse } from '#/plugins/pulse.js'
 import { requestTracing } from '#/plugins/request-tracing.js'
 import { metrics } from '@defra/cdp-metrics'
@@ -96,6 +97,9 @@ export async function createServer() {
     jsonApi,
     router
   ])
+
+  // Every route, including any a plugin adds, is in place before start-up
+  server.ext('onPreStart', () => assertEveryRouteIsProtected(server))
 
   return server
 }

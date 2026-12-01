@@ -6,6 +6,8 @@ export default defineConfig({
     environment: 'node',
     clearMocks: true,
     fileParallelism: false,
+    // The service refuses to start without ENVIRONMENT (BD18)
+    env: { ENVIRONMENT: 'local' },
     coverage: {
       provider: 'v8',
       reportsDirectory: './coverage',
