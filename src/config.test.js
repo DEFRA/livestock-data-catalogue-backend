@@ -132,6 +132,85 @@ describe('#config Microsoft Entra ID settings', () => {
   )
 })
 
+describe('#config Microsoft Graph settings', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  test('uses Graph v1.0, 5-second timeouts, the token exchange audience and 10 minutes for names by default', async () => {
+    const config = await loadConfig({})
+
+    expect(config.get('microsoftGraph')).toEqual({
+      baseUrl: 'https://graph.microsoft.com/v1.0',
+      timeoutMilliseconds: 5000,
+      tokenTimeoutMilliseconds: 5000,
+      federatedCredentialAudience: 'api://AzureADTokenExchange',
+      peopleCacheSeconds: 600
+    })
+  })
+
+  test('reads each setting from the environment, dropping slashes at the end of the Graph address', async () => {
+    const config = await loadConfig({
+      MICROSOFT_GRAPH_BASE_URL: 'https://graph.microsoft.com/beta//',
+      MICROSOFT_GRAPH_TIMEOUT_MILLISECONDS: '2500',
+      ENTRA_TOKEN_TIMEOUT_MILLISECONDS: '3000',
+      ENTRA_FEDERATED_CREDENTIAL_AUDIENCE: 'api://ExampleExchange',
+      PEOPLE_CACHE_SECONDS: '60'
+    })
+
+    expect(config.get('microsoftGraph')).toEqual({
+      baseUrl: 'https://graph.microsoft.com/beta',
+      timeoutMilliseconds: 2500,
+      tokenTimeoutMilliseconds: 3000,
+      federatedCredentialAudience: 'api://ExampleExchange',
+      peopleCacheSeconds: 60
+    })
+  })
+
+  test.each([
+    ['another host', 'https://graph.example.com/v1.0'],
+    ['a look-alike host', 'https://graph.microsoft.com.example.com/v1.0'],
+    ['a user name before the host', 'https://graph.microsoft.com@example.com'],
+    ['plain HTTP', 'http://graph.microsoft.com/v1.0'],
+    ['another port', 'https://graph.microsoft.com:8443/v1.0'],
+    ['no version', 'https://graph.microsoft.com'],
+    ['a query', 'https://graph.microsoft.com/v1.0?x=1'],
+    ['a fragment', 'https://graph.microsoft.com/v1.0#x'],
+    ['text that is not an address', 'graph']
+  ])(
+    'refuses to start when the Graph setting has %s',
+    async (_scenario, value) => {
+      await expect(
+        loadConfig({ MICROSOFT_GRAPH_BASE_URL: value })
+      ).rejects.toThrow(
+        'microsoftGraph.baseUrl: must start with https://graph.microsoft.com/'
+      )
+    }
+  )
+
+  test.each([
+    ['MICROSOFT_GRAPH_TIMEOUT_MILLISECONDS', '0', 'microsoftGraph.timeout'],
+    ['ENTRA_TOKEN_TIMEOUT_MILLISECONDS', '5s', 'microsoftGraph.tokenTimeout'],
+    [
+      'ENTRA_FEDERATED_CREDENTIAL_AUDIENCE',
+      'two values',
+      'microsoftGraph.federatedCredentialAudience: must be one value'
+    ],
+    [
+      'PEOPLE_CACHE_SECONDS',
+      '601',
+      'microsoftGraph.peopleCacheSeconds: must be a whole number from 1 to 600'
+    ],
+    [
+      'PEOPLE_CACHE_SECONDS',
+      '0',
+      'microsoftGraph.peopleCacheSeconds: must be a whole number from 1 to 600'
+    ]
+  ])('refuses to start when %s is %j', async (name, value, expectedError) => {
+    await expect(loadConfig({ [name]: value })).rejects.toThrow(expectedError)
+  })
+})
+
 describe('#config start-up checks on the settings', () => {
   // Safe settings for a CDP environment
   const cdpEnv = {

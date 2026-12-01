@@ -57,7 +57,12 @@ export const entraAuth = {
           try {
             const token = readBearerToken(authorizationHeader)
             const credentials = await verifyAccessToken(token)
-            return h.authenticated({ credentials })
+            // The on-behalf-of exchange for Microsoft Graph needs the
+            // validated token itself (BD8). It's never logged or returned
+            return h.authenticated({
+              credentials,
+              artifacts: { accessToken: token }
+            })
           } catch (error) {
             logRejection(request, error)
             // A token was sent but is not acceptable. Reporting it as invalid,

@@ -9,12 +9,20 @@ import {
   convictValidateOptionalGuid,
   convictValidateScopeName
 } from '#/common/helpers/convict/entra-formats.js'
+import {
+  convictValidateAudience,
+  convictValidateMicrosoftGraphUrl,
+  convictValidatePeopleCacheSeconds
+} from '#/common/helpers/convict/microsoft-graph.js'
 
 convict.addFormat(convictValidateMongoUri)
 convict.addFormat(convictValidateGuidList)
 convict.addFormat(convictValidateOptionalGuid)
 convict.addFormat(convictValidateScopeName)
 convict.addFormat(convictValidatePositiveInteger)
+convict.addFormat(convictValidateMicrosoftGraphUrl)
+convict.addFormat(convictValidateAudience)
+convict.addFormat(convictValidatePeopleCacheSeconds)
 convict.addFormats(convictFormatWithValidator)
 
 const isProduction = process.env.NODE_ENV === 'production'
@@ -197,6 +205,38 @@ export const config = convict({
       format: 'scope-name',
       default: 'access_as_user',
       env: 'ENTRA_API_SCOPE'
+    }
+  },
+  microsoftGraph: {
+    baseUrl: {
+      doc: "Microsoft Graph's base address. It must start with https://graph.microsoft.com/, or the service refuses to start, so a Graph token can never be sent anywhere else",
+      format: convictValidateMicrosoftGraphUrl.name,
+      default: 'https://graph.microsoft.com/v1.0',
+      env: 'MICROSOFT_GRAPH_BASE_URL'
+    },
+    timeoutMilliseconds: {
+      doc: 'The longest each Microsoft Graph call may take, in milliseconds',
+      format: convictValidatePositiveInteger.name,
+      default: 5000,
+      env: 'MICROSOFT_GRAPH_TIMEOUT_MILLISECONDS'
+    },
+    tokenTimeoutMilliseconds: {
+      doc: "The longest the on-behalf-of exchange with Microsoft Entra ID's token endpoint, and each call to AWS STS for the web identity token, may take, in milliseconds",
+      format: convictValidatePositiveInteger.name,
+      default: 5000,
+      env: 'ENTRA_TOKEN_TIMEOUT_MILLISECONDS'
+    },
+    federatedCredentialAudience: {
+      doc: "The audience of the AWS web identity token, as the backend's federated credential on the API's App Registration has it",
+      format: convictValidateAudience.name,
+      default: 'api://AzureADTokenExchange',
+      env: 'ENTRA_FEDERATED_CREDENTIAL_AUDIENCE'
+    },
+    peopleCacheSeconds: {
+      doc: "How long people's names and email addresses from Microsoft Entra ID stay in memory, in seconds: at most 600",
+      format: convictValidatePeopleCacheSeconds.name,
+      default: 600,
+      env: 'PEOPLE_CACHE_SECONDS'
     }
   }
 })
