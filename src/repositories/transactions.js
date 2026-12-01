@@ -101,3 +101,31 @@ export async function writeWithFollowUp(
     return { result, followUpWritten: false }
   }
 }
+
+/**
+ * Runs reads and writes that must see one consistent database, such as a
+ * check of the organisation hierarchy and the change it allows (data
+ * model, section 6). With transactions, they run in one, with majority
+ * reads and writes, as `writeWithFollowUp`'s do, and may run again if
+ * MongoDB asks for a retry, so the work must not call another service.
+ * Without transactions, it runs once, on its own. A rule that reads other
+ * documents also needs a lock, because transactions only conflict when
+ * they write the same document.
+ * @template T
+ * @param {object} database
+ * @param {import('mongodb').MongoClient} database.client
+ * @param {boolean} database.transactionsSupported
+ * @param {(session?: import('mongodb').ClientSession) => Promise<T>} work
+ *   given the session to pass to every MongoDB operation it makes, or
+ *   `undefined` without transactions
+ * @returns {Promise<T>}
+ */
+export async function inTransaction({ client, transactionsSupported }, work) {
+  if (!transactionsSupported) {
+    return work(undefined)
+  }
+
+  return client.withSession((session) =>
+    session.withTransaction(() => work(session), transactionOptions())
+  )
+}

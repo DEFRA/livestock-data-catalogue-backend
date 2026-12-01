@@ -28,3 +28,9 @@ export const MAX_DATA_ASSET_LIST_ITEMS = Object.freeze({
   relationships: 100,
   keywordIds: 30
 })
+
+// The most organisations the hierarchy check reads at once. The catalogue
+// holds tens, so this only stops the read ever being unbounded. A larger
+// hierarchy can't be checked whole, so a change of parent then fails
+// rather than risk a cycle
+export const MAX_ORGANISATIONS_IN_HIERARCHY = 10_000
