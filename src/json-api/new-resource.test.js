@@ -1,6 +1,10 @@
 import Joi from 'joi'
 
-import { attributesOfNewResource, newResourceDocument } from './new-resource.js'
+import {
+  attributesOfNewResource,
+  newResourceContent,
+  newResourceDocument
+} from './new-resource.js'
 
 const schema = newResourceDocument({
   name: Joi.string().required(),
@@ -152,5 +156,95 @@ describe('#the attributes of a new resource', () => {
     )
 
     expect(errors.map(({ code }) => code)).toEqual(['ID_MISMATCH'])
+  })
+})
+
+describe('#a document that creates a resource with relationships', () => {
+  const withRelationships = newResourceDocument(
+    { name: Joi.string().required() },
+    { domain: Joi.object({ data: Joi.object() }).required() }
+  )
+
+  function problemsWithRelationships(document) {
+    const { error } = withRelationships.validate(document, {
+      abortEarly: false
+    })
+    return error
+      ? error.details.map(({ path, type }) => ({ path: path.join('/'), type }))
+      : []
+  }
+
+  test('accepts the listed relationships', () => {
+    expect(
+      problemsWithRelationships({
+        data: {
+          type: 'organisations',
+          attributes: { name: 'Example Agency' },
+          relationships: { domain: { data: {} } }
+        }
+      })
+    ).toEqual([])
+  })
+
+  test.each([
+    ['no relationships', undefined, 'data/relationships'],
+    ['no required relationship', {}, 'data/relationships/domain']
+  ])('refuses a document with %s', (_description, relationships, path) => {
+    expect(
+      problemsWithRelationships({
+        data: {
+          type: 'organisations',
+          attributes: { name: 'Example Agency' },
+          relationships
+        }
+      })
+    ).toEqual([{ path, type: 'any.required' }])
+  })
+
+  test('refuses an unknown relationship, never ignoring it', () => {
+    expect(
+      problemsWithRelationships({
+        data: {
+          type: 'organisations',
+          attributes: { name: 'Example Agency' },
+          relationships: { domain: { data: {} }, colour: { data: null } }
+        }
+      })
+    ).toEqual([{ path: 'data/relationships/colour', type: 'object.unknown' }])
+  })
+})
+
+describe('#the content of a new resource', () => {
+  test('is the document’s attributes and relationships', () => {
+    const attributes = { name: 'Example Agency' }
+    const relationships = { parentOrganisation: { data: null } }
+
+    expect(
+      newResourceContent(
+        { data: { type: 'organisations', attributes, relationships } },
+        'organisations'
+      )
+    ).toEqual({ attributes, relationships })
+  })
+
+  test('has no relationships when the document sends none', () => {
+    expect(
+      newResourceContent(
+        { data: { type: 'domains', attributes: { name: 'Welfare' } } },
+        'domains'
+      )
+    ).toEqual({ attributes: { name: 'Welfare' }, relationships: {} })
+  })
+
+  test('refuses a client-generated id with 403 READ_ONLY, as for attributes alone', () => {
+    const { status, errors } = errorsThrownBy(() =>
+      newResourceContent(
+        { data: { type: 'organisations', id: 'x', attributes: {} } },
+        'organisations'
+      )
+    )
+
+    expect(status).toBe(403)
+    expect(errors.map(({ code }) => code)).toEqual(['READ_ONLY'])
   })
 })

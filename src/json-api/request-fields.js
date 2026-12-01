@@ -83,3 +83,33 @@ export const requestFields = Object.freeze({
     .messages({ [NOT_A_WEB_ADDRESS]: '{{#label}} must be a web address' })
     .empty('')
 })
+
+// Joi's error type for a member that's missing. The service answers it with
+// 400 REQUIRED
+const REQUIRED = 'any.required'
+
+// Text that's empty once trimmed, or `null` where a value is expected
+function isRemoval({ code, value }) {
+  return code === 'string.empty' || (code.endsWith('.base') && value === null)
+}
+
+function reportRemovalsAsRequired(problems) {
+  for (const problem of problems) {
+    if (isRemoval(problem)) {
+      problem.code = REQUIRED
+    }
+  }
+  return problems
+}
+
+/**
+ * A member a change may send but can't remove, such as an organisation's
+ * name. Empty text and `null` are reported as missing (400 REQUIRED),
+ * as they are when the record is created, rather than being taken as
+ * "not sent" and leaving the value as it was.
+ * @param {Joi.Schema} schema
+ * @returns {Joi.Schema}
+ */
+export function notRemovable(schema) {
+  return schema.empty().error(reportRemovalsAsRequired)
+}
