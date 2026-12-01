@@ -7,6 +7,7 @@ import { idFromText, idToText, newId } from '#/repositories/ids.js'
 import { readPageByName } from '#/repositories/pages.js'
 import {
   caseInsensitiveQueryOptions,
+  primaryQueryOptions,
   queryOptions
 } from '#/repositories/query-options.js'
 import {
@@ -140,12 +141,15 @@ export async function listOrganisations(db, { skip, limit }) {
  * One organisation, or `null` if there's none with this ID.
  * @param {import('mongodb').Db} db
  * @param {string} id its internal ID, as lower-case UUID text
+ * @param {{ forChange?: boolean }} [options] `forChange` reads it from the
+ *   primary, for a change to check its revision against
  * @returns {Promise<object | null>}
  */
-export async function findOrganisation(db, id) {
+export async function findOrganisation(db, id, { forChange = false } = {}) {
+  const options = forChange ? primaryQueryOptions : queryOptions
   const document = await organisations(db).findOne(
     { _id: idFromText(id) },
-    queryOptions({ projection: SHOWN_FIELDS })
+    options({ projection: SHOWN_FIELDS })
   )
 
   return document && toOrganisation(document)

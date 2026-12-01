@@ -286,7 +286,9 @@ const changeRoute = {
   },
   handler: async (request, h) => {
     const { deliveryGroupId } = request.params
-    const stored = await findDeliveryGroup(request.db, deliveryGroupId)
+    const stored = await findDeliveryGroup(request.db, deliveryGroupId, {
+      forChange: true
+    })
 
     if (!stored) {
       throw notFoundError()

@@ -1,5 +1,5 @@
 import { LockManager } from 'mongo-locks'
-import { MongoServerError, UUID } from 'mongodb'
+import { MongoServerError, ReadPreference, UUID } from 'mongodb'
 
 import { MAX_ORGANISATIONS_IN_HIERARCHY } from '#/common/constants/limits.js'
 import { collectionNames } from '#/database/collection-names.js'
@@ -204,6 +204,24 @@ describe('#organisations repository', () => {
 
       await expect(findOrganisation(db, added.id)).resolves.toEqual(added)
       await expect(findOrganisation(db, UNKNOWN_ID)).resolves.toBeNull()
+    })
+
+    test('reads one a change is checked against from the primary, so a secondary that is behind cannot give an old revision', async () => {
+      const added = await add('Example Agency')
+      const findOne = vi.spyOn(
+        db.collection(collectionNames.organisations).constructor.prototype,
+        'findOne'
+      )
+
+      await expect(
+        findOrganisation(db, added.id, { forChange: true })
+      ).resolves.toEqual(added)
+      await findOrganisation(db, added.id)
+
+      expect(findOne.mock.calls[0][1].readPreference).toBe(
+        ReadPreference.PRIMARY
+      )
+      expect(findOne.mock.calls[1][1]).not.toHaveProperty('readPreference')
     })
 
     test('says whether one exists', async () => {

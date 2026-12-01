@@ -422,7 +422,9 @@ const changeRoute = {
   },
   handler: async (request, h) => {
     const { organisationId } = request.params
-    const stored = await findOrganisation(request.db, organisationId)
+    const stored = await findOrganisation(request.db, organisationId, {
+      forChange: true
+    })
 
     if (!stored) {
       throw notFoundError()

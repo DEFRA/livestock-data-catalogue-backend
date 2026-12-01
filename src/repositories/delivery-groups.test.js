@@ -1,5 +1,5 @@
 import { LockManager } from 'mongo-locks'
-import { MongoServerError, UUID } from 'mongodb'
+import { MongoServerError, ReadPreference, UUID } from 'mongodb'
 
 import { collectionNames } from '#/database/collection-names.js'
 import { setUpDatabase } from '#/database/set-up.js'
@@ -203,6 +203,24 @@ describe('#delivery groups repository', () => {
 
       await expect(findDeliveryGroup(db, added.id)).resolves.toEqual(added)
       await expect(findDeliveryGroup(db, UNKNOWN_ID)).resolves.toBeNull()
+    })
+
+    test('reads one a change is checked against from the primary, so a secondary that is behind cannot give an old revision', async () => {
+      const added = await add('Example Delivery Group')
+      const findOne = vi.spyOn(
+        db.collection(collectionNames.deliveryGroups).constructor.prototype,
+        'findOne'
+      )
+
+      await expect(
+        findDeliveryGroup(db, added.id, { forChange: true })
+      ).resolves.toEqual(added)
+      await findDeliveryGroup(db, added.id)
+
+      expect(findOne.mock.calls[0][1].readPreference).toBe(
+        ReadPreference.PRIMARY
+      )
+      expect(findOne.mock.calls[1][1]).not.toHaveProperty('readPreference')
     })
   })
 
