@@ -13,3 +13,17 @@ export function isDuplicateKey(error) {
     error instanceof MongoServerError && error.code === DUPLICATE_KEY_ERROR_CODE
   )
 }
+
+/**
+ * Whether MongoDB refused a write because the unique index on this field
+ * already holds the value, so a refusal by any other unique index added
+ * later is never reported as this one.
+ * @param {unknown} error
+ * @param {string} fieldName such as `name`
+ * @returns {boolean}
+ */
+export function isDuplicateKeyOn(error, fieldName) {
+  return (
+    isDuplicateKey(error) && Object.hasOwn(error.keyPattern ?? {}, fieldName)
+  )
+}

@@ -1,6 +1,7 @@
 import {
   changesAnything,
   changesToOrganisation,
+  isRemovableMember,
   unknownOrganisationTypeDetail,
   wouldBeOwnAncestor
 } from './organisations.js'
@@ -80,6 +81,24 @@ describe('#what a change does to an organisation', () => {
       expect(() => changesToOrganisation(STORED, { [member]: null })).toThrow(
         TypeError
       )
+    }
+  )
+})
+
+describe('#the members a change can remove', () => {
+  test.each([
+    'abbreviatedName',
+    'description',
+    'websiteReference',
+    'parentOrganisationId'
+  ])('can remove %s', (member) => {
+    expect(isRemovableMember(member)).toBe(true)
+  })
+
+  test.each(['name', 'organisationTypeCode', 'systemRevisionNumber'])(
+    'can never remove %s',
+    (member) => {
+      expect(isRemovableMember(member)).toBe(false)
     }
   )
 })

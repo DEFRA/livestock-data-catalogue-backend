@@ -1,8 +1,8 @@
 import { LOWER_CASE_UUID_PATTERN } from '#/common/constants/patterns.js'
 import { MAX_ORGANISATIONS_IN_HIERARCHY } from '#/common/constants/limits.js'
 import { collectionNames } from '#/database/collection-names.js'
-import { REMOVABLE_MEMBERS } from '#/domain/organisations.js'
-import { isDuplicateKey } from '#/repositories/duplicate-keys.js'
+import { isRemovableMember } from '#/domain/organisations.js'
+import { isDuplicateKeyOn } from '#/repositories/duplicate-keys.js'
 import { idFromText, idToText, newId } from '#/repositories/ids.js'
 import {
   caseInsensitiveQueryOptions,
@@ -98,7 +98,7 @@ function toStoredFields(fields) {
 }
 
 function assertRemovable(fieldNames) {
-  if (!fieldNames.every((name) => REMOVABLE_MEMBERS.has(name))) {
+  if (!fieldNames.every(isRemovableMember)) {
     throw new TypeError("Only an organisation's optional fields can be removed")
   }
 }
@@ -251,7 +251,7 @@ export async function addOrganisation(db, fields, { userId, now }) {
   try {
     await organisations(db).insertOne(document)
   } catch (error) {
-    if (isDuplicateKey(error)) {
+    if (isDuplicateKeyOn(error, 'name')) {
       return { added: false }
     }
     throw error
@@ -265,7 +265,7 @@ export async function addOrganisation(db, fields, { userId, now }) {
  * read, and records who changed it and when. The outcome says whether it
  * was updated, not found, or changed by someone else first. A new name
  * that's in use, ignoring case, throws MongoDB's duplicate key error
- * (`isDuplicateKey`): in a transaction, it must abort the transaction, so
+ * (`isDuplicateKeyOn(error, 'name')`): in a transaction, it must abort the transaction, so
  * the caller turns it into 409 NAME_IN_USE once the transaction is over.
  * Any other failure is thrown too.
  * @param {import('mongodb').Db} db

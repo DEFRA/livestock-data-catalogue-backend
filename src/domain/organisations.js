@@ -5,12 +5,21 @@ import { CODE_PATTERN } from '#/common/constants/patterns.js'
 
 // The members a change can remove. The name and the organisation type are
 // needed to save, so they can only be replaced
-export const REMOVABLE_MEMBERS = new Set([
+const REMOVABLE_MEMBERS = new Set([
   'abbreviatedName',
   'description',
   'websiteReference',
   'parentOrganisationId'
 ])
+
+/**
+ * Whether a change can remove this member of an organisation.
+ * @param {string} member
+ * @returns {boolean}
+ */
+export function isRemovableMember(member) {
+  return REMOVABLE_MEMBERS.has(member)
+}
 
 /**
  * What a change does to an organisation: the members it gives a new value,
@@ -28,7 +37,7 @@ export function changesToOrganisation(stored, requested) {
 
   for (const [member, value] of Object.entries(requested)) {
     if (value === null) {
-      if (!REMOVABLE_MEMBERS.has(member)) {
+      if (!isRemovableMember(member)) {
         throw new TypeError(`${member} is needed to save, so can't be removed`)
       }
       if (stored[member] !== undefined) {

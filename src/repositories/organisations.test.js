@@ -15,7 +15,7 @@ import {
   organisationExists,
   readHierarchy
 } from '#/repositories/organisations.js'
-import { isDuplicateKey } from '#/repositories/duplicate-keys.js'
+import { isDuplicateKeyOn } from '#/repositories/duplicate-keys.js'
 import { revisionOutcomes } from '#/repositories/system-attributes.js'
 import { inTransaction } from '#/repositories/transactions.js'
 import { connectToTestDatabase } from '#test/helpers/test-database.js'
@@ -358,7 +358,7 @@ describe('#organisations repository', () => {
         set: { name: 'EXAMPLE AGENCY' }
       }).catch((thrown) => thrown)
 
-      expect(isDuplicateKey(error)).toBe(true)
+      expect(isDuplicateKeyOn(error, 'name')).toBe(true)
       expect((await storedDocument(other.id)).name).toBe('Other Agency')
     })
 

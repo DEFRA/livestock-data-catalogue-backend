@@ -1474,6 +1474,7 @@ describe('#organisations', () => {
         return response
       })
       await waiting
+      // A little longer, to show it keeps waiting rather than giving up
       await wait(100)
       const finishedWhileLocked = finished
       await lock.free()
@@ -1990,10 +1991,13 @@ describe('#organisations logs', () => {
           })
         })
       ])
+      expect(logLines('Organisation changed')).toEqual([])
       const stored = await organisations.findOne({
         _id: idFromText(agency.id)
       })
       expect(stored).not.toHaveProperty('parentOrganisationId')
+      expect(stored.systemRevisionNumber).toBe(1)
+      expect(await server.db.collection('mongo-locks').countDocuments()).toBe(0)
     } finally {
       await organisations.deleteMany({
         _id: { $in: filler.map(({ _id }) => _id) }

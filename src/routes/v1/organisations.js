@@ -42,7 +42,7 @@ import {
   organisationExists,
   readHierarchy
 } from '#/repositories/organisations.js'
-import { isDuplicateKey } from '#/repositories/duplicate-keys.js'
+import { isDuplicateKeyOn } from '#/repositories/duplicate-keys.js'
 import { referenceValueExists } from '#/repositories/reference-values.js'
 import { revisionOutcomes } from '#/repositories/system-attributes.js'
 import { inTransaction } from '#/repositories/transactions.js'
@@ -351,7 +351,7 @@ async function saveChange(request, change) {
       (session) => checkAndChange(request.db, change, session)
     )
   } catch (error) {
-    if (isDuplicateKey(error)) {
+    if (isDuplicateKeyOn(error, 'name')) {
       return { outcome: ruleOutcomes.nameInUse }
     }
     throw error
