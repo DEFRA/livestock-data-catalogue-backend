@@ -110,6 +110,12 @@ export const config = convict({
       default: 'livestock-data-catalogue-backend',
       env: 'MONGO_DATABASE'
     },
+    queryTimeoutMilliseconds: {
+      doc: 'The longest a MongoDB query may run, in milliseconds (`maxTimeMS`), so a slow query fails rather than ties up the service',
+      format: 'positive-integer',
+      default: 5000,
+      env: 'MONGO_QUERY_TIMEOUT_MILLISECONDS'
+    },
     mongoOptions: {
       retryWrites: {
         doc: 'Enable Mongo write retries, overrides mongo URI when set.',
