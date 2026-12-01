@@ -1,9 +1,11 @@
 import Hapi from '@hapi/hapi'
+import Joi from 'joi'
 
 import { secureContext } from '@defra/hapi-secure-context'
 
 import { config } from '#/config.js'
 import { entraAuth } from '#/plugins/auth.js'
+import { jsonApi } from '#/plugins/json-api.js'
 import { router } from '#/plugins/router.js'
 import { requestLogger } from '#/plugins/request-logger.js'
 import { mongoDb } from '#/plugins/mongodb.js'
@@ -21,6 +23,12 @@ export async function createServer() {
         options: {
           abortEarly: false
         },
+        // No query parameters unless a route lists them: anything else gets
+        // 400 INVALID_QUERY_PARAMETER, as JSON:API requires. Hapi's default
+        // flat query parser is kept (never `qs` or a custom `query.parser`),
+        // so `filter[a][b]=x` is one parameter with a text value, never an
+        // object (threat model T33).
+        query: Joi.object({}),
         failAction
       },
       security: {
@@ -46,6 +54,7 @@ export async function createServer() {
   // pulse          - provides shutdown handlers
   // mongoDb        - sets up mongo connection pool and attaches to `server` and `request` objects
   // entraAuth      - validates Microsoft Entra ID access tokens; the default for every route
+  // jsonApi        - JSON:API content negotiation, error responses and Cache-Control
   // router         - routes used in the app
   await server.register([
     requestLogger,
@@ -61,6 +70,7 @@ export async function createServer() {
       plugin: entraAuth,
       options: config.get('entra')
     },
+    jsonApi,
     router
   ])
 

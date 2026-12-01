@@ -149,14 +149,15 @@ function callWithToken(server, url, token) {
   return callWithAuthorization(server, url, `Bearer ${token}`)
 }
 
+// Both refusals have the same body, so it never gives the reason
+const UNAUTHORIZED_DOCUMENT = {
+  errors: [{ status: '401', title: 'Unauthorized' }]
+}
+
 function expectMissingTokenResponse(response) {
   expect(response.statusCode).toBe(401)
   expect(response.headers['www-authenticate']).toBe('Bearer')
-  expect(JSON.parse(response.payload)).toEqual({
-    statusCode: 401,
-    error: 'Unauthorized',
-    message: 'Missing authentication'
-  })
+  expect(JSON.parse(response.payload)).toEqual(UNAUTHORIZED_DOCUMENT)
 }
 
 function expectInvalidTokenResponse(response) {
@@ -164,12 +165,7 @@ function expectInvalidTokenResponse(response) {
   expect(response.headers['www-authenticate']).toBe(
     'Bearer error="invalid_token"'
   )
-  expect(JSON.parse(response.payload)).toEqual({
-    statusCode: 401,
-    error: 'Unauthorized',
-    message: 'invalid_token',
-    attributes: { error: 'invalid_token' }
-  })
+  expect(JSON.parse(response.payload)).toEqual(UNAUTHORIZED_DOCUMENT)
 }
 
 beforeAll(async () => {
