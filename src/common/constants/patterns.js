@@ -12,6 +12,5 @@ export const DATA_ASSET_IDENTIFIER_PATTERN = /^DA[1-9A-HJKM-Z]{5}$/
 
 // A UUID as lower-case text, such as an internal ID in the API or a
 // Microsoft Entra Object ID. The text form lets other patterns include it
-export const LOWER_CASE_UUID_TEXT =
-  '[\\da-f]{8}-[\\da-f]{4}-[\\da-f]{4}-[\\da-f]{4}-[\\da-f]{12}'
+export const LOWER_CASE_UUID_TEXT = String.raw`[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}`
 export const LOWER_CASE_UUID_PATTERN = new RegExp(`^${LOWER_CASE_UUID_TEXT}$`)

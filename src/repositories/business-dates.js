@@ -32,10 +32,7 @@ export function businessDateFromText(text) {
   const parts = BUSINESS_DATE_PATTERN.exec(text)
   const date = parts && utcMidnight(...parts.slice(1).map(Number))
 
-  if (
-    !date ||
-    date.toISOString().slice(0, BUSINESS_DATE_TEXT_LENGTH) !== text
-  ) {
+  if (date?.toISOString().slice(0, BUSINESS_DATE_TEXT_LENGTH) !== text) {
     throw new TypeError('A business date must be a real date as YYYY-MM-DD')
   }
 

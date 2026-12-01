@@ -112,7 +112,7 @@ export const config = convict({
     },
     queryTimeoutMilliseconds: {
       doc: 'The longest a MongoDB query may run, and a transaction commit may wait, in milliseconds (`maxTimeMS` and `maxCommitTimeMS`), so a slow query fails rather than ties up the service',
-      format: 'positive-integer',
+      format: convictValidatePositiveInteger.name,
       default: 5000,
       env: 'MONGO_QUERY_TIMEOUT_MILLISECONDS'
     },
@@ -157,13 +157,13 @@ export const config = convict({
   rateLimit: {
     searchesPerMinute: {
       doc: 'How many searches, and separately how many people searches, each user can make in a minute on each instance',
-      format: 'positive-integer',
+      format: convictValidatePositiveInteger.name,
       default: 60,
       env: 'RATE_LIMIT_SEARCHES_PER_MINUTE'
     },
     changesPerMinute: {
       doc: 'How many changes each user can make in a minute on each instance',
-      format: 'positive-integer',
+      format: convictValidatePositiveInteger.name,
       default: 30,
       env: 'RATE_LIMIT_CHANGES_PER_MINUTE'
     }

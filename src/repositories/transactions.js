@@ -81,9 +81,9 @@ export async function writeWithFollowUp(
   if (transactionsSupported) {
     return client.withSession((session) =>
       session.withTransaction(async () => {
-        const result = await write(session)
-        await followUp(session, result)
-        return { result, followUpWritten: true }
+        const written = await write(session)
+        await followUp(session, written)
+        return { result: written, followUpWritten: true }
       }, transactionOptions())
     )
   }
