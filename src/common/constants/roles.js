@@ -24,3 +24,12 @@ export const catalogueRoles = Object.freeze([
  * roles or use this marker, or the service won't start.
  */
 export const everyone = catalogueRoles
+
+/**
+ * The user's catalogue roles, leaving out any other role, such as `DataOwner`.
+ * @param {string[]} userRoles
+ * @returns {string[]}
+ */
+export function catalogueRolesOf(userRoles) {
+  return catalogueRoles.filter((role) => userRoles.includes(role))
+}
