@@ -4,18 +4,16 @@ import {
   collectionNames,
   referenceCollectionNames
 } from '#/database/collection-names.js'
+import {
+  BEFORE_FIRST_IDENTIFIER,
+  DATA_ASSET_IDENTIFIER_SEQUENCE
+} from '#/database/identifier-sequence.js'
 import { referenceValues } from '#/reference-data/reference-values.js'
 import { newId } from '#/repositories/ids.js'
 import {
   SYSTEM_USER_ID,
   createdAttributes
 } from '#/repositories/system-attributes.js'
-
-// The sequence data asset identifiers are issued from (S05)
-export const DATA_ASSET_IDENTIFIER_SEQUENCE = 'dataAssetIdentifier'
-
-// Before the first identifier is issued, so the first is position 0, DA11111
-export const BEFORE_FIRST_IDENTIFIER = -1
 
 const DUPLICATE_KEY_ERROR_CODE = 11000
 

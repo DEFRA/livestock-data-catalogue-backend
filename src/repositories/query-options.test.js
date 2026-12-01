@@ -1,8 +1,10 @@
 import {
   CASE_INSENSITIVE_COLLATION,
+  sortOrder
+} from '#/common/constants/database.js'
+import {
   caseInsensitiveQueryOptions,
   queryOptions,
-  sortOrder,
   sortedByTitleOptions
 } from '#/repositories/query-options.js'
 

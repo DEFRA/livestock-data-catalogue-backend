@@ -3,7 +3,7 @@ import { MongoServerError, UUID } from 'mongodb'
 
 import { connectToTestDatabase } from '#test/helpers/test-database.js'
 import { referenceCollectionNames } from '#/database/collection-names.js'
-import { DATA_ASSET_IDENTIFIER_SEQUENCE } from '#/database/seed.js'
+import { DATA_ASSET_IDENTIFIER_SEQUENCE } from '#/database/identifier-sequence.js'
 import { setUpDatabase } from '#/database/set-up.js'
 import { referenceValues } from '#/reference-data/reference-values.js'
 import { newId } from '#/repositories/ids.js'

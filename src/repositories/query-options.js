@@ -1,15 +1,8 @@
+import {
+  CASE_INSENSITIVE_COLLATION,
+  sortOrder
+} from '#/common/constants/database.js'
 import { config } from '#/config.js'
-
-// Compares text ignoring case, and keeps accents different (data model,
-// section 4). MongoDB uses a collation index only when the operation names
-// the same collation, so every query that checks a name ignoring case, and
-// every sort by title or name, uses this one.
-export const CASE_INSENSITIVE_COLLATION = Object.freeze({
-  locale: 'en',
-  strength: 2
-})
-
-export const sortOrder = Object.freeze({ ascending: 1, descending: -1 })
 
 /**
  * Options for a MongoDB operation, with `maxTimeMS`, so a slow query fails

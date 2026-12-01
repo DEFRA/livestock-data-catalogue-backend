@@ -5,7 +5,7 @@ import {
 import {
   CASE_INSENSITIVE_COLLATION,
   sortOrder
-} from '#/repositories/query-options.js'
+} from '#/common/constants/database.js'
 
 // Every index the catalogue's queries need, each with an explicit name
 // `idx_<collection>_<field>[_<field>]` (data model, section 4). Changing an

@@ -1,5 +1,5 @@
 import { collectionNames } from '#/database/collection-names.js'
-import { BEFORE_FIRST_IDENTIFIER } from '#/database/seed.js'
+import { BEFORE_FIRST_IDENTIFIER } from '#/database/identifier-sequence.js'
 import {
   changeTypeCodes,
   itemChangeKindCodes,
