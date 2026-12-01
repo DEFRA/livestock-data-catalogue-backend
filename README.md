@@ -115,6 +115,8 @@ ncu --interactive --format group
 
 `package.json` has an `overrides` entry that makes `hapi-pulse` use the same `joi` version as this service, because no `hapi-pulse` release accepts the newer `joi`. When you update `joi` or `hapi-pulse`, check that `hapi-pulse` still starts (the server tests do this). Remove the override when a `hapi-pulse` release accepts this service's `joi` version.
 
+A second `overrides` entry pins the `cross-spawn` that `eslint` uses to 7.1.0. Remove it on or after 5 December 2026, when 7.1.0 is older than the 7-day `min-release-age`: delete the entry, run `npm install`, check that `package-lock.json` still has `cross-spawn` 7.1.0 or later, and review any newer version it picks (no install or `prepare` scripts).
+
 ### Formatting
 
 #### Windows prettier issue
