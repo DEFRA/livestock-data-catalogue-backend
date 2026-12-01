@@ -86,7 +86,9 @@ describe('#request fields', () => {
     test.each([
       ['Welsh', 'Gŵyl Defaid'],
       ['an accent', 'Café'],
-      ['punctuation', 'Disease & Testing (England)']
+      ['punctuation', 'Disease & Testing (England)'],
+      ['a curly apostrophe and a dash', 'Côte d’Ivoire – example'],
+      ['a circumflex on y', 'Llŷn Peninsula']
     ])('accepts a name with %s', (_description, name) => {
       expect(problemsWith(requestFields.name, name)).toEqual([])
     })
@@ -97,9 +99,22 @@ describe('#request fields', () => {
       ['a line break', 'Wel\r\nfare'],
       ['a tab', 'Wel\tfare'],
       ['a direction override, which shows text reversed', 'Welfare \u202Eeman'],
+      ['an Arabic letter mark', 'Wel\u061Cfare'],
       ['a zero-width space', 'Wel\u200Bfare'],
       ['only a zero-width space', '\u200B'],
-      ['a byte order mark inside it', 'Wel\uFEFFfare']
+      ['a byte order mark inside it', 'Wel\uFEFFfare'],
+      ['a soft hyphen', 'Wel\u00ADfare'],
+      ['tag characters, which can hide text', 'Welfare\u{E0041}\u{E0042}'],
+      ['only tag characters', '\u{E0041}\u{E0042}'],
+      ['a line separator', 'Wel\u2028fare'],
+      ['a paragraph separator', 'Wel\u2029fare'],
+      ['only a character that shows as blank', '\u3164'],
+      ['a braille blank', 'Wel\u2800fare'],
+      ['a variation selector', 'Wel\uFE0Ffare'],
+      ['a supplementary variation selector', 'Wel\u{E0100}fare'],
+      ['a combining grapheme joiner', 'Wel\u034Ffare'],
+      ['a private-use character', 'Wel\uE000fare'],
+      ['a lone surrogate', 'Wel\uD800fare']
     ])('refuses a name with %s', (_description, name) => {
       expect(problemsWith(requestFields.name, name)).toEqual([
         'string.pattern.invert.base'
@@ -125,7 +140,9 @@ describe('#request fields', () => {
       ['a null character', 'An example\u0000'],
       ['a tab', 'An\texample'],
       ['a direction override', 'An \u202Eexample'],
-      ['a zero-width space', 'An\u200Bexample']
+      ['a zero-width space', 'An\u200Bexample'],
+      ['tag characters', 'An example\u{E0041}'],
+      ['a paragraph separator instead of a line break', 'One\u2029Two']
     ])('refuses text with %s', (_description, text) => {
       expect(problemsWith(requestFields.text, text)).toEqual([
         'string.pattern.invert.base'

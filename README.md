@@ -261,7 +261,7 @@ A route that creates a resource validates its body with `newResourceDocument(att
 - a missing required member gets 400 `REQUIRED`; text that's too long 400 `TOO_LONG`; a value of the wrong type or format 400 `INVALID_FORMAT`; and an address that isn't an `https` or `http` web address 400 `INVALID_URI`
 - a `type` that isn't the address's gets 409 `ID_MISMATCH`, and then a client-generated `id` 403 `READ_ONLY`, because the service sets every ID
 
-Text is trimmed and normalised to Unicode NFC, and text that's empty once trimmed counts as not sent: a required member is then missing, and an optional one is left out. Text refuses control characters, and invisible formatting characters such as zero-width spaces and direction overrides, which could hide text or show it reversed (400 `INVALID_FORMAT`). Only longer text (`requestFields.text`) may hold line breaks, each kept as a new line. Codes are kept exactly as sent.
+Text is trimmed and normalised to Unicode NFC, and text that's empty once trimmed counts as not sent: a required member is then missing, and an optional one is left out. Text refuses characters a person can't see, or that change how the text around them is shown, because they could hide text, make one value look like another or show it reversed (400 `INVALID_FORMAT`): control characters, format characters (Unicode `Cf`: zero-width, direction and tag characters), lone surrogates, private-use characters, line and paragraph separators, characters that show as blank and variation selectors. Only longer text (`requestFields.text`) may hold line breaks, each kept as a new line. Codes are kept exactly as sent.
 
 ### Security headers
 

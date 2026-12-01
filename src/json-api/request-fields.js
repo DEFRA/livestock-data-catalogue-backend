@@ -30,21 +30,19 @@ function isWebAddress(value) {
   return webAddressRules.validate(value).error === undefined
 }
 
-// Invisible formatting characters: zero-width spaces and joiners, direction
-// marks, overrides and isolates, and the byte order mark. They can hide
-// text, or show it reversed, wherever it's displayed
-const INVISIBLE_FORMATTING = String.raw`\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF`
+// Characters a person can't see, or that change how the text around them
+// is shown: format characters (zero-width, direction and tag characters,
+// soft hyphens), lone surrogates, private use, line and paragraph
+// separators, characters that show as blank, and variation selectors and
+// the combining grapheme joiner, which change the character before them.
+// They can hide text, make a value look like another, or show it reversed
+const HIDDEN_CHARACTERS = String.raw`\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}\u115F\u1160\u2800\u3164\uFFA0`
+const HIDDEN = String.raw`[${HIDDEN_CHARACTERS}]|\u034F|\p{Variation_Selector}`
 // Anything typed text on one line can't hold: any control character
-const NOT_IN_ONE_LINE = new RegExp(
-  String.raw`[\p{Cc}${INVISIBLE_FORMATTING}]`,
-  'u'
-)
+const NOT_IN_ONE_LINE = new RegExp(String.raw`\p{Cc}|${HIDDEN}`, 'u')
 // Anything longer text can't hold: a control character other than a new
 // line
-const NOT_IN_LINES = new RegExp(
-  String.raw`[^\P{Cc}\n]|[${INVISIBLE_FORMATTING}]`,
-  'u'
-)
+const NOT_IN_LINES = new RegExp(String.raw`[^\P{Cc}\n]|${HIDDEN}`, 'u')
 const LINE_BREAK = /\r\n?/g
 
 // Text a person typed: trimmed and normalised to Unicode NFC (rules,
