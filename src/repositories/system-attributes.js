@@ -1,4 +1,4 @@
-import { UUID } from 'mongodb'
+import { ReadPreference, UUID } from 'mongodb'
 
 import { queryOptions } from '#/repositories/query-options.js'
 
@@ -19,8 +19,10 @@ const ALLOWED_UPDATE_OPERATORS = new Set([
   '$addToSet'
 ])
 
-// Fields only `updateAtRevision` itself sets, so who changed a record, when
-// and its revision can't be forged or removed
+// `_id` and the audit and revision attributes, which only
+// `updateAtRevision` itself sets, so who changed a record, when and its
+// revision can't be forged or removed. The search words are system
+// attributes too, but the service updates them with the content
 const PROTECTED_FIELDS = new Set([
   '_id',
   'systemCreatedDateTime',
@@ -70,7 +72,7 @@ function changesProtectedField(fields) {
 
 // Routes validate what users send, but the filter and update are checked
 // here too, so a value from a request can never turn the revision check
-// into a query operator, or change the system attributes
+// into a query operator, or change the audit and revision attributes
 function assertSafeChange({ id, revision, update }) {
   if (!(id instanceof UUID)) {
     throw new TypeError('A record ID must be a BSON UUID')
@@ -83,7 +85,9 @@ function assertSafeChange({ id, revision, update }) {
       throw new TypeError(`The update operator ${operator} is not allowed`)
     }
     if (changesProtectedField(fields)) {
-      throw new TypeError('An update cannot change the system attributes')
+      throw new TypeError(
+        'An update cannot change the audit and revision attributes'
+      )
     }
   }
 }
@@ -94,7 +98,8 @@ function assertSafeChange({ id, revision, update }) {
  * update also records who changed the record and when, and adds 1 to its
  * revision. If someone else saved first, nothing is written. The update may
  * only use `$set`, `$unset`, `$inc`, `$push`, `$pull` and `$addToSet`, and
- * never on `_id` or the system attributes: anything else throws.
+ * never on `_id` or the audit and revision attributes (`systemCreated…`,
+ * `systemUpdated…` and `systemRevisionNumber`): anything else throws.
  * @param {import('mongodb').Collection} collection
  * @param {object} change
  * @param {import('mongodb').UUID} change.id the record's internal ID
@@ -133,7 +138,11 @@ export async function updateAtRevision(
   // someone else just changed as not found
   const found = await collection.countDocuments(
     { _id: id },
-    queryOptions({ limit: 1, session, readPreference: 'primary' })
+    queryOptions({
+      limit: 1,
+      session,
+      readPreference: ReadPreference.PRIMARY
+    })
   )
 
   return {

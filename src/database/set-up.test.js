@@ -128,6 +128,10 @@ describe('#setUpDatabase', () => {
       }
     })
 
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
     afterAll(async () => {
       await testDatabase.drop()
     })
@@ -205,7 +209,6 @@ describe('#setUpDatabase', () => {
         {},
         expect.objectContaining({ readPreference: 'primary' })
       )
-      vi.restoreAllMocks()
     })
 
     test('logs that the database is set up, with no warnings', () => {
@@ -227,7 +230,6 @@ describe('#setUpDatabase', () => {
       expect(await databaseState(testDatabase.db)).toEqual(before)
       expect(collMod).not.toHaveBeenCalled()
       expect(createCollection).not.toHaveBeenCalled()
-      vi.restoreAllMocks()
     })
 
     test('puts back a validator that differs from the one in code', async () => {

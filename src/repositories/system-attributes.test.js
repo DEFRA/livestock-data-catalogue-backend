@@ -47,6 +47,10 @@ describe('#updateAtRevision', () => {
     records = testDatabase.db.collection('records')
   })
 
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
   afterAll(async () => {
     await testDatabase.drop()
   })
@@ -162,7 +166,29 @@ describe('#updateAtRevision', () => {
       { _id: record._id },
       expect.objectContaining({ readPreference: 'primary', maxTimeMS: 5000 })
     )
-    countDocuments.mockRestore()
+  })
+
+  test('says the revision no longer matches inside the caller’s transaction, reading from the primary as transactions require', async () => {
+    const record = await insertRecord()
+
+    const result = await testDatabase.client.withSession(async (session) => {
+      session.startTransaction()
+      const outcome = await updateAtRevision(records, {
+        id: record._id,
+        revision: 7,
+        update: { $set: { name: 'Too late' } },
+        userId: EDITOR_ID,
+        now: UPDATED_AT,
+        session
+      })
+      await session.abortTransaction()
+      return outcome
+    })
+
+    expect(result).toEqual({
+      outcome: revisionOutcomes.revisionMismatch,
+      document: null
+    })
   })
 
   describe('refusing a change that could get round the checks', () => {
@@ -225,7 +251,7 @@ describe('#updateAtRevision', () => {
     ])('refuses an update that tries to %s', async (_description, update) => {
       await expectRefused(
         { update },
-        'An update cannot change the system attributes'
+        'An update cannot change the audit and revision attributes'
       )
     })
   })

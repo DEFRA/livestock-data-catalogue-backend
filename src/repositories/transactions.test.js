@@ -1,3 +1,5 @@
+import { ClientSession } from 'mongodb'
+
 import { connectToTestDatabase } from '#test/helpers/test-database.js'
 import {
   supportsTransactions,
@@ -25,6 +27,7 @@ describe('#transactions', () => {
   })
 
   afterEach(async () => {
+    vi.restoreAllMocks()
     await mainRecords.deleteMany({})
     await followUps.deleteMany({})
   })
@@ -88,7 +91,6 @@ describe('#transactions', () => {
     })
 
     test('waits no longer than MONGO_QUERY_TIMEOUT_MILLISECONDS for the commit, and reads and writes with a majority', async () => {
-      const { ClientSession } = await import('mongodb')
       const withTransaction = vi.spyOn(
         ClientSession.prototype,
         'withTransaction'
@@ -102,7 +104,6 @@ describe('#transactions', () => {
         readPreference: 'primary',
         maxCommitTimeMS: 5000
       })
-      withTransaction.mockRestore()
     })
 
     test('saves neither when the follow-up fails, and passes the failure on', async () => {
@@ -160,12 +161,12 @@ describe('#transactions', () => {
     test('names the record whose follow-up is missing, with the internal IDs it is given, so the entry can be found', async () => {
       await writeWithFollowUp(database(), {
         ...writesFor('named', { followUpFails: true }),
-        logFields: { dataAsset: { id: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' } }
+        recordId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
       })
 
       expect(logger.error).toHaveBeenCalledWith(
         {
-          dataAsset: { id: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' },
+          record: { id: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' },
           error: expect.objectContaining({ type: 'Error' })
         },
         expect.any(String)

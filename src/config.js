@@ -111,7 +111,7 @@ export const config = convict({
       env: 'MONGO_DATABASE'
     },
     queryTimeoutMilliseconds: {
-      doc: 'The longest a MongoDB query may run, in milliseconds (`maxTimeMS`), so a slow query fails rather than ties up the service',
+      doc: 'The longest a MongoDB query may run, and a transaction commit may wait, in milliseconds (`maxTimeMS` and `maxCommitTimeMS`), so a slow query fails rather than ties up the service',
       format: 'positive-integer',
       default: 5000,
       env: 'MONGO_QUERY_TIMEOUT_MILLISECONDS'

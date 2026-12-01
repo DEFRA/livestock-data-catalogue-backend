@@ -1,3 +1,5 @@
+import { ReadPreference } from 'mongodb'
+
 import { errorLogFields } from '#/common/helpers/logging/unexpected-error.js'
 import { config } from '#/config.js'
 
@@ -13,7 +15,7 @@ function transactionOptions() {
   return {
     readConcern: { level: 'majority' },
     writeConcern: { w: 'majority' },
-    readPreference: 'primary',
+    readPreference: ReadPreference.PRIMARY,
     maxCommitTimeMS: config.get('mongo.queryTimeoutMilliseconds')
   }
 }
@@ -37,7 +39,10 @@ export async function supportsTransactions(db) {
  * Makes a main write and a follow-up write that belongs with it, such as a
  * data asset change and its change history entry (data model, section 6).
  *
- * With transactions, both are saved or neither is. Without them, the main
+ * With transactions, both are saved or neither is. One exception: if the
+ * commit runs past `MONGO_QUERY_TIMEOUT_MILLISECONDS`, the error is thrown
+ * but the writes may still have been saved, so a caller must never assume
+ * nothing was written when this throws. Without transactions, the main
  * write is saved first, then the follow-up. If the follow-up then fails, the
  * main write stays saved, the failure is logged as an error, and
  * `followUpWritten` is false, so the caller still sends its audit event.
@@ -45,9 +50,9 @@ export async function supportsTransactions(db) {
  * Each write is given the session to pass to every MongoDB operation it
  * makes, or `undefined` without transactions. With transactions it may be
  * called again if MongoDB asks for a retry, so it must not call another
- * service. `logFields` go in the error log if the follow-up fails, so the
- * missing entry can be found: internal IDs only, never a person's Entra
- * Object ID, name or email address.
+ * service. If the follow-up fails, the error log names `recordId`, the
+ * internal ID of the record the follow-up belongs to, so the missing entry
+ * can be found. Only an internal ID: never a person's Entra Object ID.
  * @template T
  * @param {object} database
  * @param {import('mongodb').MongoClient} database.client
@@ -56,12 +61,12 @@ export async function supportsTransactions(db) {
  * @param {object} writes
  * @param {(session?: import('mongodb').ClientSession) => Promise<T>} writes.write
  * @param {(session?: import('mongodb').ClientSession, result?: T) => Promise<void>} writes.followUp
- * @param {object} [writes.logFields] such as `{ dataAsset: { id } }`
+ * @param {string} [writes.recordId] the record's internal ID, as text
  * @returns {Promise<{ result: T, followUpWritten: boolean }>}
  */
 export async function writeWithFollowUp(
   { client, transactionsSupported, logger },
-  { write, followUp, logFields = {} }
+  { write, followUp, recordId }
 ) {
   if (transactionsSupported) {
     return client.withSession((session) =>
@@ -79,8 +84,9 @@ export async function writeWithFollowUp(
     await followUp(undefined, result)
     return { result, followUpWritten: true }
   } catch (error) {
+    const record = recordId === undefined ? {} : { record: { id: recordId } }
     logger.error(
-      { ...logFields, error: errorLogFields(error) },
+      { ...record, error: errorLogFields(error) },
       'A follow-up write failed after its main write was saved without a transaction, so a change history entry may be missing'
     )
     return { result, followUpWritten: false }

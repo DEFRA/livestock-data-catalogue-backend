@@ -6,7 +6,7 @@ import {
 } from '#/common/constants/limits.js'
 import {
   CODE_PATTERN,
-  LOWER_CASE_UUID_PATTERN
+  LOWER_CASE_UUID_TEXT
 } from '#/common/constants/patterns.js'
 
 // Building blocks for the `$jsonSchema` validators (data model, section 5).
@@ -68,8 +68,10 @@ export function documentWith({ required, properties }) {
 // Who saved a record: the user's Entra Object ID, in lower case as the
 // service reads it from the token, or `system` for seeded values (data
 // model, section 3.10). Never a name or anything else
-const UUID_TEXT = LOWER_CASE_UUID_PATTERN.source.slice(1, -1)
-const userId = { bsonType: 'string', pattern: `^(?:system|${UUID_TEXT})$` }
+const userId = {
+  bsonType: 'string',
+  pattern: `^(?:system|${LOWER_CASE_UUID_TEXT})$`
+}
 
 // Who created a record and when: on every business collection
 export const createdAttributes = {

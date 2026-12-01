@@ -126,6 +126,34 @@ describe('#mongoDb', () => {
 
       expect(closeSpy).toHaveBeenCalledWith(true)
     })
+
+    test('logs only the type of an error from closing the client, never its message', async () => {
+      const { createServer } = await import('#/server.js')
+      const stoppingServer = await createServer()
+      await stoppingServer.initialize()
+      const close = stoppingServer.mongoClient.close.bind(
+        stoppingServer.mongoClient
+      )
+      vi.spyOn(stoppingServer.mongoClient, 'close').mockImplementationOnce(
+        async () => {
+          await close(true)
+          throw new Error('close failed with private value')
+        }
+      )
+      const errorLog = vi.spyOn(stoppingServer.logger, 'error')
+
+      await stoppingServer.stop({ timeout: 0 })
+
+      // Hapi doesn't wait for 'stop' listeners, so wait for the log
+      await vi.waitFor(() =>
+        expect(errorLog).toHaveBeenCalledWith(
+          { error: expect.objectContaining({ type: 'Error' }) },
+          'Could not close the MongoDB client'
+        )
+      )
+      expect(JSON.stringify(errorLog.mock.calls)).not.toContain('private value')
+      vi.restoreAllMocks()
+    })
   })
 
   describe('When the lock indexes cannot be built', () => {
@@ -184,6 +212,28 @@ describe('#mongoDb', () => {
         'Could not take the database set-up lock'
       )
       expect(closeSpy).toHaveBeenCalledWith(true)
+      closeSpy.mockRestore()
+    })
+
+    test('still reports why start-up failed when closing the connection fails too', async () => {
+      vi.resetModules()
+      vi.doMock('#/database/set-up.js', () => ({
+        setUpDatabase: () =>
+          Promise.reject(new Error('Could not take the database set-up lock'))
+      }))
+      const { MongoClient: Client } = await import('mongodb')
+      const close = Client.prototype.close
+      const closeSpy = vi
+        .spyOn(Client.prototype, 'close')
+        .mockImplementation(async function (...options) {
+          await close.apply(this, options)
+          throw new Error('close failed')
+        })
+      const { createServer } = await import('#/server.js')
+
+      await expect(createServer()).rejects.toThrow(
+        'Could not take the database set-up lock'
+      )
       closeSpy.mockRestore()
     })
   })

@@ -1,6 +1,7 @@
 import { MongoClient } from 'mongodb'
 import { LockManager } from 'mongo-locks'
 
+import { errorLogFields } from '#/common/helpers/logging/unexpected-error.js'
 import { setUpDatabase } from '#/database/set-up.js'
 import { supportsTransactions } from '#/repositories/transactions.js'
 
@@ -23,8 +24,9 @@ export const mongoDb = {
       try {
         transactionsSupported = await prepareDatabase(db, locker, server.logger)
       } catch (error) {
-        // Start-up fails, so don't leave the connection open
-        await client.close(true)
+        // Start-up fails, so don't leave the connection open, and never let
+        // closing it hide why start-up failed
+        await closeClient(client, server.logger)
         throw error
       }
 
@@ -41,13 +43,22 @@ export const mongoDb = {
 
       server.events.on('stop', async () => {
         server.logger.info('Closing Mongo client')
-        try {
-          await client.close(true)
-        } catch (e) {
-          server.logger.error(e, 'failed to close mongo client')
-        }
+        await closeClient(client, server.logger)
       })
     }
+  }
+}
+
+// Logs only the error's type, code and call stack: its message can hold
+// values from the database (threat model T35)
+async function closeClient(client, logger) {
+  try {
+    await client.close(true)
+  } catch (error) {
+    logger.error(
+      { error: errorLogFields(error) },
+      'Could not close the MongoDB client'
+    )
   }
 }
 
