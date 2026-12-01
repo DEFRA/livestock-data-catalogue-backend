@@ -1119,25 +1119,25 @@ describe('#delivery groups', () => {
     test.each([
       [
         'a name over 200 characters',
-        { name: 'N'.repeat(201) },
         'TOO_LONG',
+        { name: 'N'.repeat(201) },
         NAME_POINTER
       ],
       [
         'a name that would show reversed',
-        { name: 'Example \u202EGroup' },
         'INVALID_FORMAT',
+        { name: 'Example \u202EGroup' },
         NAME_POINTER
       ],
       [
         'a description over 2,000 characters',
-        { description: 'D'.repeat(2001) },
         'TOO_LONG',
+        { description: 'D'.repeat(2001) },
         DESCRIPTION_POINTER
       ]
     ])(
       'refuses %s on a change with 400 %s',
-      async (_description, attributes, code, pointer) => {
+      async (_description, code, attributes, pointer) => {
         const deliveryGroup = await createDeliveryGroup(
           'Example Delivery Group'
         )
