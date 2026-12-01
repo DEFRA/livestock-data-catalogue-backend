@@ -113,6 +113,9 @@ describe('#request fields', () => {
       ['a variation selector', 'Wel\uFE0Ffare'],
       ['a supplementary variation selector', 'Wel\u{E0100}fare'],
       ['a combining grapheme joiner', 'Wel\u034Ffare'],
+      ['a Khmer vowel that does not show', 'Wel\u17B4fare'],
+      ['an unassigned tag-block character', 'Welfare\u{E0080}'],
+      ['a reserved invisible character', 'Wel\uFFF0fare'],
       ['a private-use character', 'Wel\uE000fare'],
       ['a lone surrogate', 'Wel\uD800fare']
     ])('refuses a name with %s', (_description, name) => {

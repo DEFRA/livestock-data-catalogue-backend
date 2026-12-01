@@ -33,11 +33,11 @@ function isWebAddress(value) {
 // Characters a person can't see, or that change how the text around them
 // is shown: format characters (zero-width, direction and tag characters,
 // soft hyphens), lone surrogates, private use, line and paragraph
-// separators, characters that show as blank, and variation selectors and
-// the combining grapheme joiner, which change the character before them.
-// They can hide text, make a value look like another, or show it reversed
-const HIDDEN_CHARACTERS = String.raw`\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}\u115F\u1160\u2800\u3164\uFFA0`
-const HIDDEN = String.raw`[${HIDDEN_CHARACTERS}]|\u034F|\p{Variation_Selector}`
+// separators, the braille blank, and every character Unicode says is drawn
+// as nothing, assigned or not (Default_Ignorable_Code_Point: fillers,
+// variation selectors and joiners). They can hide text, make a value look
+// like another, or show it reversed
+const HIDDEN = String.raw`[\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}\u2800]|\p{Default_Ignorable_Code_Point}`
 // Anything typed text on one line can't hold: any control character
 const NOT_IN_ONE_LINE = new RegExp(String.raw`\p{Cc}|${HIDDEN}`, 'u')
 // Anything longer text can't hold: a control character other than a new
