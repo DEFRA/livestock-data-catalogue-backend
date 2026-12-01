@@ -5,19 +5,13 @@ import { errorLogFields } from '#/common/helpers/logging/unexpected-error.js'
 // message or details, which can hold values from the database, such as the
 // value in a duplicate key error (threat model T35).
 
-function describe(error) {
-  return error instanceof Error
-    ? errorLogFields(error)
-    : { type: typeof error, stack_trace: '' }
-}
-
 /**
  * Logs why the service failed to start, at `fatal`.
  * @param {{ fatal: Function }} logger
  * @param {unknown} error
  */
 export function logStartUpFailure(logger, error) {
-  logger.fatal({ error: describe(error) }, 'The service failed to start')
+  logger.fatal({ error: errorLogFields(error) }, 'The service failed to start')
 }
 
 /**
@@ -26,5 +20,5 @@ export function logStartUpFailure(logger, error) {
  * @param {unknown} error
  */
 export function logUnhandledRejection(logger, error) {
-  logger.error({ error: describe(error) }, 'Unhandled rejection')
+  logger.error({ error: errorLogFields(error) }, 'Unhandled rejection')
 }

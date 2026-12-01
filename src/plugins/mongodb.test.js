@@ -5,6 +5,10 @@ describe('#mongoDb', () => {
   let server
 
   describe('Set up', () => {
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
     beforeAll(async () => {
       // Dynamic import needed due to config being updated by vitest-mongodb
       const { createServer } = await import('#/server.js')
@@ -93,7 +97,6 @@ describe('#mongoDb', () => {
       for (const call of databaseCalls) {
         expect(call).not.toHaveBeenCalled()
       }
-      vi.restoreAllMocks()
     })
 
     test('Should create the lock indexes before the server is ready', async () => {
@@ -112,6 +115,10 @@ describe('#mongoDb', () => {
   })
 
   describe('Shut down', () => {
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
     beforeAll(async () => {
       // Dynamic import needed due to config being updated by vitest-mongodb
       const { createServer } = await import('#/server.js')
@@ -152,7 +159,6 @@ describe('#mongoDb', () => {
         )
       )
       expect(JSON.stringify(errorLog.mock.calls)).not.toContain('private value')
-      vi.restoreAllMocks()
     })
   })
 
@@ -194,6 +200,7 @@ describe('#mongoDb', () => {
 
   describe('When the catalogue database cannot be set up', () => {
     afterEach(() => {
+      vi.restoreAllMocks()
       vi.doUnmock('#/database/set-up.js')
       vi.resetModules()
     })
@@ -212,7 +219,6 @@ describe('#mongoDb', () => {
         'Could not take the database set-up lock'
       )
       expect(closeSpy).toHaveBeenCalledWith(true)
-      closeSpy.mockRestore()
     })
 
     test('still reports why start-up failed when closing the connection fails too', async () => {
@@ -234,7 +240,7 @@ describe('#mongoDb', () => {
       await expect(createServer()).rejects.toThrow(
         'Could not take the database set-up lock'
       )
-      closeSpy.mockRestore()
+      expect(closeSpy).toHaveBeenCalledWith(true)
     })
   })
 

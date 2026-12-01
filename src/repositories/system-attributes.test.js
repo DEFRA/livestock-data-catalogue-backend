@@ -168,7 +168,7 @@ describe('#updateAtRevision', () => {
     )
   })
 
-  test('says the revision no longer matches inside the caller’s transaction, reading from the primary as transactions require', async () => {
+  test('says the revision no longer matches inside the caller’s transaction', async () => {
     const record = await insertRecord()
 
     const result = await testDatabase.client.withSession(async (session) => {

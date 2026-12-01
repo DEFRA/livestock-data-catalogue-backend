@@ -1,6 +1,7 @@
 import { ClientSession } from 'mongodb'
 
 import { connectToTestDatabase } from '#test/helpers/test-database.js'
+import { idFromText } from '#/repositories/ids.js'
 import {
   supportsTransactions,
   writeWithFollowUp
@@ -161,7 +162,7 @@ describe('#transactions', () => {
     test('names the record whose follow-up is missing, with the internal IDs it is given, so the entry can be found', async () => {
       await writeWithFollowUp(database(), {
         ...writesFor('named', { followUpFails: true }),
-        recordId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+        recordId: idFromText('aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee')
       })
 
       expect(logger.error).toHaveBeenCalledWith(

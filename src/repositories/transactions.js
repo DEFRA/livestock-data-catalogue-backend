@@ -2,6 +2,7 @@ import { ReadPreference } from 'mongodb'
 
 import { errorLogFields } from '#/common/helpers/logging/unexpected-error.js'
 import { config } from '#/config.js'
+import { idToText } from '#/repositories/ids.js'
 
 // MongoDB answers `hello` from a replica set member with the set's name, and
 // from a sharded cluster's router with this message. Both run multi-document
@@ -39,9 +40,11 @@ export async function supportsTransactions(db) {
  * Makes a main write and a follow-up write that belongs with it, such as a
  * data asset change and its change history entry (data model, section 6).
  *
- * With transactions, both are saved or neither is. One exception: if the
- * commit runs past `MONGO_QUERY_TIMEOUT_MILLISECONDS`, the error is thrown
- * but the writes may still have been saved, so a caller must never assume
+ * With transactions, both are saved or neither is, except when the
+ * commit's outcome is unknown: the error then has MongoDB's
+ * `UnknownTransactionCommitResult` label, for example when a commit attempt
+ * runs past `MONGO_QUERY_TIMEOUT_MILLISECONDS` or the connection drops, and
+ * the writes may still have been saved. So a caller must never assume
  * nothing was written when this throws. Without transactions, the main
  * write is saved first, then the follow-up. If the follow-up then fails, the
  * main write stays saved, the failure is logged as an error, and
@@ -52,7 +55,8 @@ export async function supportsTransactions(db) {
  * called again if MongoDB asks for a retry, so it must not call another
  * service. If the follow-up fails, the error log names `recordId`, the
  * internal ID of the record the follow-up belongs to, so the missing entry
- * can be found. Only an internal ID: never a person's Entra Object ID.
+ * can be found. It must be a BSON UUID, so only an internal ID can reach
+ * the log.
  * @template T
  * @param {object} database
  * @param {import('mongodb').MongoClient} database.client
@@ -61,7 +65,7 @@ export async function supportsTransactions(db) {
  * @param {object} writes
  * @param {(session?: import('mongodb').ClientSession) => Promise<T>} writes.write
  * @param {(session?: import('mongodb').ClientSession, result?: T) => Promise<void>} writes.followUp
- * @param {string} [writes.recordId] the record's internal ID, as text
+ * @param {import('mongodb').UUID} [writes.recordId] the record's internal ID
  * @returns {Promise<{ result: T, followUpWritten: boolean }>}
  */
 export async function writeWithFollowUp(
@@ -84,7 +88,8 @@ export async function writeWithFollowUp(
     await followUp(undefined, result)
     return { result, followUpWritten: true }
   } catch (error) {
-    const record = recordId === undefined ? {} : { record: { id: recordId } }
+    const record =
+      recordId === undefined ? {} : { record: { id: idToText(recordId) } }
     logger.error(
       { ...record, error: errorLogFields(error) },
       'A follow-up write failed after its main write was saved without a transaction, so a change history entry may be missing'
