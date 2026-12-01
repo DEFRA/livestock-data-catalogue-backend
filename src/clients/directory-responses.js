@@ -17,10 +17,10 @@ export async function readValidJson({ response, signal }, schema, failures) {
   let body
   try {
     body = await readJsonUntilAborted(response, signal)
-  } catch (error) {
+  } catch (readError) {
     throw new DirectoryUnavailableError(
       signal.aborted ? failures.timedOut : failures.invalid,
-      { cause: error }
+      { cause: readError }
     )
   }
 

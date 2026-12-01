@@ -54,6 +54,28 @@ function isDirectoryFailure(error) {
   return error instanceof DirectoryUnavailableError
 }
 
+// Marks the people in each group Graph couldn't answer for as
+// `unavailable`, and gives back the first directory failure, to log. Any
+// other error is a coding mistake, so it's thrown
+function markUnavailable(outcomes, groups, details) {
+  let failure = null
+
+  for (const [index, { status, reason }] of outcomes.entries()) {
+    if (status === 'fulfilled') {
+      continue
+    }
+    if (!isDirectoryFailure(reason)) {
+      throw reason
+    }
+    failure ??= reason
+    for (const entraObjectId of groups[index]) {
+      details.set(entraObjectId, UNAVAILABLE)
+    }
+  }
+
+  return failure
+}
+
 /**
  * People's names and email addresses from Microsoft Entra ID, for the
  * people API (S03, API, section 7). Nothing from it is ever stored or
@@ -133,20 +155,7 @@ export function createPeopleDirectory({ graph, cacheSeconds, now = Date.now }) {
     const outcomes = await Promise.allSettled(
       groups.map((group) => lookUp(caller, group, details))
     )
-    let failure = null
-
-    for (const [index, { status, reason }] of outcomes.entries()) {
-      if (status === 'fulfilled') {
-        continue
-      }
-      if (!isDirectoryFailure(reason)) {
-        throw reason
-      }
-      failure ??= reason
-      for (const entraObjectId of groups[index]) {
-        details.set(entraObjectId, UNAVAILABLE)
-      }
-    }
+    const failure = markUnavailable(outcomes, groups, details)
 
     return { details, failure }
   }

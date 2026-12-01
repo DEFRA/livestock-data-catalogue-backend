@@ -63,6 +63,82 @@ async function readEntraError(response) {
   }
 }
 
+// The backend's client assertion: its AWS web identity token. Without one
+// the exchange can't go ahead
+async function backendAssertion(clientAssertion) {
+  try {
+    const assertion = await clientAssertion()
+    if (typeof assertion === 'string' && assertion !== '') {
+      return assertion
+    }
+  } catch (error) {
+    throw new DirectoryUnavailableError(
+      directoryFailures.clientAssertionUnavailable,
+      { cause: error }
+    )
+  }
+
+  throw new DirectoryUnavailableError(
+    directoryFailures.clientAssertionUnavailable
+  )
+}
+
+// Sends the on-behalf-of exchange for the user's access token
+async function exchange(settings, accessToken) {
+  const body = new URLSearchParams({
+    grant_type: GRANT_TYPE,
+    client_id: settings.clientId,
+    client_assertion_type: CLIENT_ASSERTION_TYPE,
+    client_assertion: await backendAssertion(settings.clientAssertion),
+    assertion: accessToken,
+    scope: settings.scope,
+    requested_token_use: ON_BEHALF_OF
+  })
+  const signal = AbortSignal.timeout(settings.timeoutMilliseconds)
+
+  try {
+    const response = await fetchUntilAborted(
+      settings.tokenEndpoint,
+      {
+        method: 'POST',
+        headers: {
+          accept: 'application/json',
+          'content-type': 'application/x-www-form-urlencoded'
+        },
+        body,
+        redirect: 'error'
+      },
+      signal
+    )
+    return { response, signal }
+  } catch (error) {
+    throw new DirectoryUnavailableError(
+      signal.aborted
+        ? directoryFailures.tokenExchangeTimedOut
+        : directoryFailures.tokenExchangeUnreachable,
+      { cause: error }
+    )
+  }
+}
+
+// The Graph token and its lifetime from Entra ID's answer, or a failure
+// with Entra ID's error code
+async function readToken(sent) {
+  const { response } = sent
+
+  if (!response.ok) {
+    throw new DirectoryUnavailableError(
+      directoryFailures.tokenExchangeRefused,
+      { status: response.status, entraError: await readEntraError(response) }
+    )
+  }
+
+  return readValidJson(sent, TOKEN_RESPONSE, {
+    timedOut: directoryFailures.tokenExchangeTimedOut,
+    invalid: directoryFailures.tokenResponseInvalid
+  })
+}
+
 /**
  * Gets delegated Microsoft Graph tokens through the on-behalf-of exchange,
  * one for each signed-in user (BD8, ADR 0005). Only ever call it with a
@@ -85,92 +161,14 @@ async function readEntraError(response) {
  *   backend's web identity token
  * @param {() => number} [settings.now]
  */
-export function createGraphTokenSource({
-  tokenEndpoint,
-  clientId,
-  scope,
-  timeoutMilliseconds,
-  clientAssertion,
-  now = Date.now
-}) {
+export function createGraphTokenSource({ now = Date.now, ...settings }) {
   const tokens = createExpiringCache({ maxEntries: MAX_CACHED_USERS, now })
   // The exchange in flight for each user, by their Entra Object ID
   const exchanges = new Map()
 
-  async function backendAssertion() {
-    try {
-      const assertion = await clientAssertion()
-      if (typeof assertion === 'string' && assertion !== '') {
-        return assertion
-      }
-    } catch (error) {
-      throw new DirectoryUnavailableError(
-        directoryFailures.clientAssertionUnavailable,
-        { cause: error }
-      )
-    }
-
-    throw new DirectoryUnavailableError(
-      directoryFailures.clientAssertionUnavailable
-    )
-  }
-
-  async function exchange(accessToken) {
-    const body = new URLSearchParams({
-      grant_type: GRANT_TYPE,
-      client_id: clientId,
-      client_assertion_type: CLIENT_ASSERTION_TYPE,
-      client_assertion: await backendAssertion(),
-      assertion: accessToken,
-      scope,
-      requested_token_use: ON_BEHALF_OF
-    })
-    const signal = AbortSignal.timeout(timeoutMilliseconds)
-
-    try {
-      const response = await fetchUntilAborted(
-        tokenEndpoint,
-        {
-          method: 'POST',
-          headers: {
-            accept: 'application/json',
-            'content-type': 'application/x-www-form-urlencoded'
-          },
-          body,
-          redirect: 'error'
-        },
-        signal
-      )
-      return { response, signal }
-    } catch (error) {
-      throw new DirectoryUnavailableError(
-        signal.aborted
-          ? directoryFailures.tokenExchangeTimedOut
-          : directoryFailures.tokenExchangeUnreachable,
-        { cause: error }
-      )
-    }
-  }
-
-  async function readToken(sent) {
-    const { response } = sent
-
-    if (!response.ok) {
-      throw new DirectoryUnavailableError(
-        directoryFailures.tokenExchangeRefused,
-        { status: response.status, entraError: await readEntraError(response) }
-      )
-    }
-
-    return readValidJson(sent, TOKEN_RESPONSE, {
-      timedOut: directoryFailures.tokenExchangeTimedOut,
-      invalid: directoryFailures.tokenResponseInvalid
-    })
-  }
-
   async function newGraphToken({ userId, accessToken }) {
     const { access_token: graphToken, expires_in: lifetimeSeconds } =
-      await readToken(await exchange(accessToken))
+      await readToken(await exchange(settings, accessToken))
     const keepSeconds = lifetimeSeconds - EXPIRY_MARGIN_SECONDS
 
     if (keepSeconds > 0) {

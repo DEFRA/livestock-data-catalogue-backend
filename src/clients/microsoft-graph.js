@@ -150,29 +150,123 @@ async function discardBody(response) {
   }
 }
 
+function assertLookupIds(entraObjectIds) {
+  if (
+    !Array.isArray(entraObjectIds) ||
+    entraObjectIds.length === 0 ||
+    entraObjectIds.length > MAX_IDS_PER_LOOKUP
+  ) {
+    throw new TypeError(
+      `A lookup asks for 1 to ${MAX_IDS_PER_LOOKUP} Entra Object IDs`
+    )
+  }
+  entraObjectIds.forEach(assertObjectId)
+}
+
+// The address of one user, with only the fields that are read
+function userAddress(baseUrl, entraObjectId) {
+  assertObjectId(entraObjectId)
+  const query = graphQuery({ $select: SELECTED_FIELDS })
+  return `${baseUrl}/users/${encodeURIComponent(entraObjectId)}?${query}`
+}
+
+// The address of up to 15 users, by ID
+function usersAddress(baseUrl, entraObjectIds) {
+  assertLookupIds(entraObjectIds)
+  const ids = entraObjectIds.map((id) => `'${id}'`).join(',')
+  const query = graphQuery({
+    $filter: `id in (${ids})`,
+    $select: SELECTED_FIELDS
+  })
+  return `${baseUrl}/users?${query}`
+}
+
+// The address of the first page of a search by display name
+function searchAddress(baseUrl, words, pageSize) {
+  const query = graphQuery({
+    $search: directorySearchExpression(words),
+    $select: SELECTED_FIELDS,
+    $top: String(Math.min(pageSize, MAX_PAGE_SIZE))
+  })
+  return `${baseUrl}/users?${query}`
+}
+
+// One call's timeout, ended sooner by the deadline of the request it's
+// part of, if it has one
+function callSignal(timeoutMilliseconds, deadline) {
+  const timeout = AbortSignal.timeout(timeoutMilliseconds)
+  return deadline ? AbortSignal.any([timeout, deadline]) : timeout
+}
+
+// Sends a GET to Graph with the caller's token. Only ever call it with an
+// address already checked to be on Graph
+async function fetchFromGraph(address, token, { eventualConsistency, signal }) {
+  try {
+    return await fetchUntilAborted(
+      address,
+      {
+        method: 'GET',
+        headers: {
+          accept: 'application/json',
+          authorization: `Bearer ${token}`,
+          // `$search` needs it (Microsoft Graph advanced queries)
+          ...(eventualConsistency && { consistencylevel: 'eventual' })
+        },
+        // A redirect could take the token somewhere else
+        redirect: 'error'
+      },
+      signal
+    )
+  } catch (error) {
+    throw new DirectoryUnavailableError(
+      signal.aborted
+        ? directoryFailures.graphTimedOut
+        : directoryFailures.graphUnreachable,
+      { cause: error }
+    )
+  }
+}
+
+// The failure for a Graph answer that isn't a success. A 429 holds back the
+// caller's calls until its `Retry-After` has passed, and a 401 forgets
+// their Graph token, so the next call gets a new one
+function refusal(
+  caller,
+  { status, headers },
+  { throttledUsers, forgetGraphToken, now }
+) {
+  if (status === httpStatus.tooManyRequests) {
+    throttledUsers.set(
+      caller.userId,
+      true,
+      boundedRetryAfterMilliseconds(headers.get('retry-after'), now())
+    )
+    return new DirectoryUnavailableError(directoryFailures.graphThrottled, {
+      status
+    })
+  }
+
+  if (status === httpStatus.unauthorised) {
+    forgetGraphToken(caller)
+  }
+
+  return new DirectoryUnavailableError(directoryFailures.graphRefused, {
+    status
+  })
+}
+
 /**
- * Microsoft Graph, read with each signed-in user's own delegated token
- * (BD8, ADR 0005). Every call goes through the CDP proxy (Node's `fetch`,
- * with `NODE_USE_ENV_PROXY`) and has a timeout. Every address, including
- * Graph's next-page links, must be under the configured Graph base address
- * on `https://graph.microsoft.com`, or the call fails before the token is
- * asked for. A 429 makes that user's calls fail at once until its
- * `Retry-After` has passed. Responses are checked against a schema, and only users' IDs,
- * names and email addresses are kept. Any failure is a
- * `DirectoryUnavailableError`. Nothing is logged here.
- * @param {object} settings
- * @param {string} settings.baseUrl such as `https://graph.microsoft.com/v1.0`
- * @param {number} settings.timeoutMilliseconds for each call
- * @param {(caller: object) => Promise<string>} settings.graphTokenFor
- * @param {(caller: object) => void} settings.forgetGraphToken
- * @param {() => number} [settings.now]
+ * Reads JSON from Graph with each caller's own token: the address check,
+ * the per-user throttle, the timeout and the response check that every
+ * Graph call has.
+ * @param {Parameters<typeof createMicrosoftGraphClient>[0]} settings
  */
-export function createMicrosoftGraphClient({
+function createGraphReader({
   baseUrl,
   timeoutMilliseconds,
   graphTokenFor,
   forgetGraphToken,
-  now = Date.now
+  now
 }) {
   // The users Graph has throttled, until their `Retry-After` has passed.
   // Graph throttles each user of an app, so one user's calls never hold
@@ -181,11 +275,6 @@ export function createMicrosoftGraphClient({
     maxEntries: MAX_THROTTLED_USERS,
     now
   })
-
-  function callSignal(deadline) {
-    const timeout = AbortSignal.timeout(timeoutMilliseconds)
-    return deadline ? AbortSignal.any([timeout, deadline]) : timeout
-  }
 
   async function send(caller, address, { eventualConsistency, deadline }) {
     // Before the token is even asked for, so it's never sent anywhere else
@@ -198,58 +287,15 @@ export function createMicrosoftGraphClient({
     }
 
     const token = await graphTokenFor(caller)
-    const signal = callSignal(deadline)
-
-    try {
-      const response = await fetchUntilAborted(
-        address,
-        {
-          method: 'GET',
-          headers: {
-            accept: 'application/json',
-            authorization: `Bearer ${token}`,
-            // `$search` needs it (Microsoft Graph advanced queries)
-            ...(eventualConsistency && { consistencylevel: 'eventual' })
-          },
-          // A redirect could take the token somewhere else
-          redirect: 'error'
-        },
-        signal
-      )
-      return { response, signal }
-    } catch (error) {
-      throw new DirectoryUnavailableError(
-        signal.aborted
-          ? directoryFailures.graphTimedOut
-          : directoryFailures.graphUnreachable,
-        { cause: error }
-      )
-    }
-  }
-
-  function refusal(caller, { status, headers }) {
-    if (status === httpStatus.tooManyRequests) {
-      throttledUsers.set(
-        caller.userId,
-        true,
-        boundedRetryAfterMilliseconds(headers.get('retry-after'), now())
-      )
-      return new DirectoryUnavailableError(directoryFailures.graphThrottled, {
-        status
-      })
-    }
-
-    // The user's Graph token was refused, so the next call gets a new one
-    if (status === httpStatus.unauthorised) {
-      forgetGraphToken(caller)
-    }
-
-    return new DirectoryUnavailableError(directoryFailures.graphRefused, {
-      status
+    const signal = callSignal(timeoutMilliseconds, deadline)
+    const response = await fetchFromGraph(address, token, {
+      eventualConsistency,
+      signal
     })
+    return { response, signal }
   }
 
-  async function getJson(
+  return async function getJson(
     caller,
     address,
     schema,
@@ -265,7 +311,11 @@ export function createMicrosoftGraphClient({
 
     if (!response.ok) {
       await discardBody(response)
-      throw refusal(caller, response)
+      throw refusal(caller, response, {
+        throttledUsers,
+        forgetGraphToken,
+        now
+      })
     }
 
     return readValidJson(sent, schema, {
@@ -273,6 +323,28 @@ export function createMicrosoftGraphClient({
       invalid: directoryFailures.graphResponseInvalid
     })
   }
+}
+
+/**
+ * Microsoft Graph, read with each signed-in user's own delegated token
+ * (BD8, ADR 0005). Every call goes through the CDP proxy (Node's `fetch`,
+ * with `NODE_USE_ENV_PROXY`) and has a timeout. Every address, including
+ * Graph's next-page links, must be under the configured Graph base address
+ * on `https://graph.microsoft.com`, or the call fails before the token is
+ * asked for. A 429 makes that user's calls fail at once until its
+ * `Retry-After` has passed. Responses are checked against a schema, and
+ * only users' IDs, names and email addresses are kept. Any failure is a
+ * `DirectoryUnavailableError`. Nothing is logged here.
+ * @param {object} settings
+ * @param {string} settings.baseUrl such as `https://graph.microsoft.com/v1.0`
+ * @param {number} settings.timeoutMilliseconds for each call
+ * @param {(caller: object) => Promise<string>} settings.graphTokenFor
+ * @param {(caller: object) => void} settings.forgetGraphToken
+ * @param {() => number} [settings.now]
+ */
+export function createMicrosoftGraphClient({ now = Date.now, ...settings }) {
+  const { baseUrl, timeoutMilliseconds } = settings
+  const getJson = createGraphReader({ ...settings, now })
 
   /**
    * One user, or `null` if Microsoft Entra ID doesn't know the ID, such as
@@ -282,8 +354,7 @@ export function createMicrosoftGraphClient({
    * @returns {Promise<{ id: string, name: string | null, emailAddress: string | null } | null>}
    */
   async function findUser(caller, entraObjectId) {
-    assertObjectId(entraObjectId)
-    const address = `${baseUrl}/users/${encodeURIComponent(entraObjectId)}?${graphQuery({ $select: SELECTED_FIELDS })}`
+    const address = userAddress(baseUrl, entraObjectId)
     const user = await getJson(caller, address, DIRECTORY_USER, {
       notFoundIsNull: true
     })
@@ -299,23 +370,7 @@ export function createMicrosoftGraphClient({
    * @returns {Promise<{ id: string, name: string | null, emailAddress: string | null }[]>}
    */
   async function findUsers(caller, entraObjectIds) {
-    if (
-      !Array.isArray(entraObjectIds) ||
-      entraObjectIds.length === 0 ||
-      entraObjectIds.length > MAX_IDS_PER_LOOKUP
-    ) {
-      throw new TypeError(
-        `A lookup asks for 1 to ${MAX_IDS_PER_LOOKUP} Entra Object IDs`
-      )
-    }
-    entraObjectIds.forEach(assertObjectId)
-
-    const ids = entraObjectIds.map((id) => `'${id}'`).join(',')
-    const filter = `id in (${ids})`
-    const address = `${baseUrl}/users?${graphQuery({
-      $filter: filter,
-      $select: SELECTED_FIELDS
-    })}`
+    const address = usersAddress(baseUrl, entraObjectIds)
     const { value } = await getJson(caller, address, USER_PAGE)
 
     return value.map(toDirectoryUser)
@@ -332,11 +387,7 @@ export function createMicrosoftGraphClient({
    *   false if there were more pages than `maxPages`
    */
   async function searchUsers(caller, words, { pageSize, maxPages }) {
-    let address = `${baseUrl}/users?${graphQuery({
-      $search: directorySearchExpression(words),
-      $select: SELECTED_FIELDS,
-      $top: String(Math.min(pageSize, MAX_PAGE_SIZE))
-    })}`
+    let address = searchAddress(baseUrl, words, pageSize)
     const users = []
     const deadline = AbortSignal.timeout(
       timeoutMilliseconds * SEARCH_DEADLINE_IN_CALL_TIMEOUTS
