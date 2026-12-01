@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 
+import { MAX_REFERENCE_LIST_VALUES } from '#/common/constants/limits.js'
 import { roles } from '#/common/constants/roles.js'
 import {
   collectionNames,
@@ -11,6 +12,7 @@ import {
   updateFrequencies
 } from '#/reference-data/code-lists.js'
 import { referenceValues } from '#/reference-data/reference-values.js'
+import { newId } from '#/repositories/ids.js'
 import {
   bearerHeaders,
   entraEnv,
@@ -339,6 +341,7 @@ describe('#reference data', () => {
         await expectResponseToMatchOpenApi(response, listOperation(path))
         expect(response.headers['content-type']).toBe(JSON_API)
         expect(response.headers['cache-control']).toBe(LIST_CACHE_CONTROL)
+        expect(response.headers.vary).toMatch(/\bauthorization\b/i)
 
         const { data, meta } = JSON.parse(response.payload)
         const seededCodes = referenceValues[type].map(({ code }) => code)
@@ -430,6 +433,7 @@ describe('#reference data', () => {
         expect(response.statusCode).toBe(200)
         await expectResponseToMatchOpenApi(response, listOperation(path))
         expect(response.headers['cache-control']).toBe(LIST_CACHE_CONTROL)
+        expect(response.headers.vary).toMatch(/\bauthorization\b/i)
         expect(JSON.parse(response.payload)).toEqual({
           data: values.map((value) => ({
             type,
@@ -1184,5 +1188,142 @@ describe('#reference data rate limit', () => {
     expect(second.statusCode).toBe(429)
     await expectResponseToMatchOpenApi(second, addOperation(DOMAINS_ADDRESS))
     expect(second.headers['retry-after']).toMatch(/^\d+$/)
+  })
+})
+
+describe('#reference data logs', () => {
+  let server
+  let lines
+
+  // Captures what the service writes to stdout, as CDP's log sidecar reads it
+  function captureLogLines() {
+    const captured = []
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+      captured.push(...String(chunk).split('\n').filter(Boolean))
+      return true
+    })
+    return captured
+  }
+
+  function logLine(message) {
+    return lines
+      .map((line) => JSON.parse(line))
+      .find((line) => line.message === message)
+  }
+
+  beforeAll(async () => {
+    vi.resetModules()
+    for (const [name, value] of Object.entries({
+      ...entraEnv,
+      MONGO_DATABASE: `test-${randomUUID()}`,
+      LOG_ENABLED: 'true',
+      LOG_FORMAT: 'ecs',
+      LOG_LEVEL: 'info'
+    })) {
+      vi.stubEnv(name, value)
+    }
+    await serveSigningKeys()
+    const { createServer } = await import('#/server.js')
+    server = await createServer()
+    await server.initialize()
+  })
+
+  beforeEach(() => {
+    lines = captureLogLines()
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  afterAll(async () => {
+    await server.db.dropDatabase()
+    await server.stop({ timeout: 0 })
+    vi.unstubAllEnvs()
+    globalThis.fetchMock.resetMocks()
+  })
+
+  test('logs one line when an administrator adds a value: the list, its code and who added it, never its name or description', async () => {
+    const response = await server.inject({
+      method: 'POST',
+      url: DOMAINS_ADDRESS,
+      headers: {
+        'content-type': JSON_API,
+        ...(await bearerHeaders([roles.administrator]))
+      },
+      payload: JSON.stringify({
+        data: {
+          type: domains,
+          attributes: {
+            code: 'WELFARE',
+            name: 'Private looking name',
+            description: 'Private looking description'
+          }
+        }
+      })
+    })
+
+    expect(response.statusCode).toBe(201)
+    expect(logLine('Reference value added')).toEqual(
+      expect.objectContaining({
+        'log.level': 'info',
+        event: expect.objectContaining({
+          action: 'reference-value-added',
+          outcome: 'success'
+        }),
+        user: { id: testUser.oid },
+        referenceValue: { list: domains, code: 'WELFARE' }
+      })
+    )
+    expect(lines.join('\n')).not.toMatch(/Private looking/)
+  })
+
+  test('warns when a list reaches the most values it sends, so values left out are noticed', async () => {
+    const seeded = referenceValues[domains].length
+    const added = Array.from(
+      { length: MAX_REFERENCE_LIST_VALUES - seeded },
+      (_value, index) => ({
+        _id: newId(),
+        code: `EXAMPLE_${index}`,
+        name: `Example domain ${index}`,
+        systemCreatedDateTime: new Date(),
+        systemCreatedByUserId: testUser.oid
+      })
+    )
+    await server.db.collection(domains).insertMany(added)
+
+    const response = await server.inject({
+      method: 'GET',
+      url: DOMAINS_ADDRESS,
+      headers: await bearerHeaders([roles.catalogueUser])
+    })
+
+    expect(response.statusCode).toBe(200)
+    expect(JSON.parse(response.payload).data).toHaveLength(
+      MAX_REFERENCE_LIST_VALUES
+    )
+    expect(
+      logLine(
+        `The ${domains} list has reached the ${MAX_REFERENCE_LIST_VALUES} values a list sends, so any more are left out`
+      )
+    ).toEqual(
+      expect.objectContaining({
+        'log.level': 'warn',
+        referenceValue: { list: domains }
+      })
+    )
+  })
+
+  test('does not warn about a list below the most values it sends', async () => {
+    const response = await server.inject({
+      method: 'GET',
+      url: '/v1/licences',
+      headers: await bearerHeaders([roles.catalogueUser])
+    })
+
+    expect(response.statusCode).toBe(200)
+    expect(lines.map((line) => JSON.parse(line)['log.level'])).not.toContain(
+      'warn'
+    )
   })
 })

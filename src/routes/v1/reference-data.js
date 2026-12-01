@@ -1,4 +1,5 @@
 import { httpStatus } from '#/common/constants/http-status.js'
+import { MAX_REFERENCE_LIST_VALUES } from '#/common/constants/limits.js'
 import { everyone, roles } from '#/common/constants/roles.js'
 import {
   collectionNames,
@@ -101,15 +102,49 @@ function listRoute(type, readValues) {
     },
     handler: async (request, h) => {
       const values = await readValues(request)
+      warnIfListIsCut(request, type, values)
 
+      // `public` lets a shared cache keep a response to a request with a
+      // token, so it must only give it to a request with one too
       return h
         .response({
           data: values.map((value) => toResource(type, value)),
           meta: { total: values.length }
         })
         .header('cache-control', REFERENCE_LIST_CACHE_CONTROL)
+        .vary('authorization')
     }
   }
+}
+
+// A list holds tens of values, so one that reaches the most a list sends
+// has values left out, which someone needs to know about
+function warnIfListIsCut(request, type, values) {
+  if (values.length >= MAX_REFERENCE_LIST_VALUES) {
+    request.logger.warn(
+      { referenceValue: { list: type } },
+      `The ${type} list has reached the ${MAX_REFERENCE_LIST_VALUES} values a list sends, so any more are left out`
+    )
+  }
+}
+
+// One line for each value added, with only the list, the code and who
+// added it, never the typed name or description. The audit event for the
+// Security Operations Centre comes with the audit plugin (B8)
+function logValueAdded(request, type, { code }) {
+  request.logger.info(
+    {
+      event: {
+        category: ['database'],
+        type: ['creation'],
+        action: 'reference-value-added',
+        outcome: 'success'
+      },
+      user: { id: request.auth.credentials.user.id },
+      referenceValue: { list: type, code }
+    },
+    'Reference value added'
+  )
 }
 
 function attributeRulesFor(type) {
@@ -161,6 +196,8 @@ function addRoute(type) {
       if (!result.added) {
         throw inUseError(result)
       }
+
+      logValueAdded(request, type, result.value)
 
       // No Location header: a reference value has no address of its own
       return h
