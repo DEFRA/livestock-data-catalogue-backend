@@ -148,9 +148,14 @@ function linkage(type, id) {
   return id === undefined ? null : { type, id }
 }
 
-// An organisation as a JSON:API resource. It always has both
-// relationships, with `null` data when it has no parent
-function toResource(organisation) {
+/**
+ * An organisation as a JSON:API resource. It always has both relationships,
+ * with `null` data when it has no parent. Other resources include it, such
+ * as a person's organisation, so every response shows it the same way.
+ * @param {object} organisation as the organisations repository gives it
+ * @returns {object}
+ */
+export function organisationResource(organisation) {
   const { id, parentOrganisationId, organisationTypeCode } = organisation
 
   return {
@@ -168,7 +173,7 @@ function toResource(organisation) {
 
 function organisationResponse(h, organisation) {
   return withEntityTag(
-    h.response({ data: toResource(organisation) }),
+    h.response({ data: organisationResource(organisation) }),
     organisation.systemRevisionNumber
   )
 }
@@ -356,7 +361,7 @@ const listRoute = {
     })
 
     return {
-      data: organisations.map(toResource),
+      data: organisations.map(organisationResource),
       ...pageLinksAndMeta(LIST_ADDRESS, page, total)
     }
   }
