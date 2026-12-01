@@ -313,7 +313,7 @@ Every time the service starts, before it listens for requests, [src/database/set
 2. creates any missing collection with its `$jsonSchema` validator (`validationLevel: strict`, `validationAction: error`), and runs `collMod` on any whose validator differs from the code
 3. creates the named indexes. Names that must be unique ignoring case (titles, names and reference value names) use a collation index with `{ locale: 'en', strength: 2 }`
 4. seeds the reference lists and the identifier sequence
-5. frees the lock
+5. frees the lock. If it can't, it logs a warning, and the lock expires on its own
 
 Each step can run again safely: a second start changes nothing. The validators are a second line of defence behind the API's validation: they check each field's type, required fields, unknown fields (also inside embedded documents), the identifier and code patterns, the code lists, lengths and list limits. `GET /health` never touches the database.
 
@@ -326,18 +326,18 @@ Each step can run again safely: a second start changes nothing. The validators a
 
 ### Writing to the database
 
-Repositories ([src/repositories](./src/repositories)) are the only code that queries MongoDB. They share these helpers:
+Routes reach MongoDB only through repositories ([src/repositories](./src/repositories)). Apart from the start-up set-up in [src/database](./src/database), nothing else queries it. The repositories share these helpers:
 
 - `queryOptions` adds `maxTimeMS` from `MONGO_QUERY_TIMEOUT_MILLISECONDS` to every query, and `caseInsensitiveQueryOptions` and `sortedByTitleOptions` add the case-insensitive collation, so uniqueness checks and sorts by title or name use their index
-- `updateAtRevision` saves a change only at the revision the user last read (`systemRevisionNumber`), and says whether the record was updated, not found or changed by someone else
+- `updateAtRevision` saves a change only at the revision the user last read (`systemRevisionNumber`), and says whether the record was updated, not found or changed by someone else. It refuses an ID that isn't a BSON UUID, a revision that isn't a whole number, any update operator other than `$set`, `$unset`, `$inc`, `$push`, `$pull` and `$addToSet`, and any change to `_id` or the system attributes
 - `createdAttributes` and `createdAndUpdatedAttributes` set the system attributes on new records
-- `writeWithFollowUp` saves 2 writes that belong together, such as a change and its change history entry
+- `writeWithFollowUp` saves 2 writes that belong together, such as a change and its change history entry. In a transaction, reads and writes use a majority, and the commit waits no longer than `MONGO_QUERY_TIMEOUT_MILLISECONDS`
 
 ### If MongoDB refuses validators or transactions
 
 CDP hasn't yet said whether the service's MongoDB user can create collections with validators or run `collMod`, or whether its MongoDB runs transactions (BQ7). The service works either way and logs which way it's working:
 
-- **Validators refused:** a collection is created without its validator, or keeps the one it has, and one warning at start-up names each collection affected. Only MongoDB's "unauthorised" error does this: any other error stops start-up. The API's validation still checks everything.
+- **Validators refused:** a collection is created without its validator, or keeps the one it has, and one warning at start-up names each collection affected, with `event.reason` `ERR_DATABASE_VALIDATOR_REFUSED` so it can be alerted on. Only MongoDB's "unauthorised" error does this: any other error stops start-up. The API's validation still checks everything. If the service's user can create a collection with a validator but can't run `collMod`, validators stay as the first release set them, so a later release that adds a field would have its writes refused: check this when CDP answers.
 - **No transactions:** the service asks MongoDB at start-up (`server.transactionsSupported`). Without transactions, `writeWithFollowUp` saves the main write first, then the follow-up. If the follow-up fails, the main write stays saved and an error is logged, and the caller still sends its audit event.
 
 ### Changing the data model, and rolling back
