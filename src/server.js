@@ -6,6 +6,8 @@ import { secureContext } from '@defra/hapi-secure-context'
 import { config } from '#/config.js'
 import { entraAuth } from '#/plugins/auth.js'
 import { jsonApi } from '#/plugins/json-api.js'
+import { JSON_API_MEDIA_TYPE } from '#/json-api/media-type.js'
+import { securityHeaders } from '#/plugins/security-headers.js'
 import { router } from '#/plugins/router.js'
 import { requestLogger } from '#/plugins/request-logger.js'
 import { mongoDb } from '#/plugins/mongodb.js'
@@ -13,6 +15,10 @@ import { failAction } from '#/common/helpers/fail-action.js'
 import { pulse } from '#/plugins/pulse.js'
 import { requestTracing } from '#/plugins/request-tracing.js'
 import { metrics } from '@defra/cdp-metrics'
+
+// Request bodies are at most 64 KB (API, section 10): anything larger gets
+// 413 TOO_LARGE before it's read
+const MAX_PAYLOAD_BYTES = 64 * 1024
 
 export async function createServer() {
   const server = Hapi.server({
@@ -31,13 +37,22 @@ export async function createServer() {
         query: Joi.object({}),
         failAction
       },
+      payload: {
+        maxBytes: MAX_PAYLOAD_BYTES,
+        // The json-api plugin refuses any other Content-Type first. This
+        // stops Hapi parsing anything else if that check were ever bypassed.
+        allow: [JSON_API_MEDIA_TYPE],
+        defaultContentType: JSON_API_MEDIA_TYPE
+      },
       security: {
         hsts: {
           maxAge: 31536000,
           includeSubDomains: true,
           preload: false
         },
-        xss: 'enabled',
+        // Sends `X-XSS-Protection: 0`: OWASP advises turning the browser's
+        // XSS auditor off, as it can itself be abused (TODO-PLAN 5.3)
+        xss: 'disabled',
         noSniff: true,
         xframe: true
       }
@@ -54,6 +69,7 @@ export async function createServer() {
   // pulse          - provides shutdown handlers
   // mongoDb        - sets up mongo connection pool and attaches to `server` and `request` objects
   // entraAuth      - validates Microsoft Entra ID access tokens; the default for every route
+  // securityHeaders - Content-Security-Policy on every response
   // jsonApi        - JSON:API content negotiation, error responses and Cache-Control
   // router         - routes used in the app
   await server.register([
@@ -70,6 +86,7 @@ export async function createServer() {
       plugin: entraAuth,
       options: config.get('entra')
     },
+    securityHeaders,
     jsonApi,
     router
   ])
