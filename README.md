@@ -428,7 +428,7 @@ Every time the service starts, before it listens for requests, [src/database/set
 4. seeds the reference lists and the identifier sequence
 5. frees the lock. If it can't, it logs a warning, and the lock expires on its own
 
-Each step can run again safely: a second start changes nothing. The validators are a second line of defence behind the API's validation: they check each field's type, required fields, unknown fields (also inside embedded documents), the identifier and code patterns, the code lists, lengths and list limits. `GET /health` never touches the database.
+Each step can run again safely: a second start changes nothing. The validators are a second line of defence behind the API's validation: they check each field's type, required fields, unknown fields (also inside embedded documents), the identifier and code patterns, the code lists, lengths and list limits. A change history entry's list item changes accept only the fields that identify an item in its list (a code, an item's ID and name, a person's or organisation's internal ID, a role, dates, a relationship's target and type, and a changed distribution's members), so a person's name can never be stored there. `GET /health` never touches the database.
 
 ### Seeded values
 

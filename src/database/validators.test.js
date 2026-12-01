@@ -411,6 +411,79 @@ describe('#the database validators and unique indexes', () => {
       })
     })
 
+    test('accepts a list item change held by what identifies it in each list', async () => {
+      const day = new Date('2026-11-01T00:00:00.000Z')
+
+      await expect(
+        insert('dataAssetChanges', {
+          ...validDocument('dataAssetChanges'),
+          itemChanges: [
+            {
+              memberName: 'categories',
+              changeKindCode: 'ADDED',
+              code: 'CATTLE'
+            },
+            {
+              memberName: 'keywords',
+              changeKindCode: 'REMOVED',
+              itemId: newId(),
+              itemName: 'cattle'
+            },
+            {
+              memberName: 'governanceAssignments',
+              changeKindCode: 'WITHDRAWN',
+              itemId: newId(),
+              personId: newId(),
+              governanceRoleCode: 'DATA_STEWARD',
+              effectiveFromDate: day,
+              effectiveToDate: day
+            },
+            {
+              memberName: 'custodians',
+              changeKindCode: 'ADDED',
+              itemId: newId(),
+              organisationId: newId(),
+              effectiveFromDate: day
+            },
+            {
+              memberName: 'distributions',
+              changeKindCode: 'CHANGED',
+              itemId: newId(),
+              itemName: 'Example movements API',
+              attributeChanges: [
+                {
+                  attributeName: 'licence',
+                  previousValue: null,
+                  newValue: 'OGL'
+                }
+              ]
+            },
+            {
+              memberName: 'dataAssetRelationships',
+              changeKindCode: 'ADDED',
+              itemId: newId(),
+              targetResourceIdentifier: 'DA11112',
+              relationshipTypeCode: 'DERIVED_FROM'
+            }
+          ]
+        })
+      ).resolves.toBeTruthy()
+    })
+
+    test('refuses a list item change with a field the data model does not have, such as a person’s name', async () => {
+      await expectRefused('dataAssetChanges', {
+        ...validDocument('dataAssetChanges'),
+        itemChanges: [
+          {
+            memberName: 'governanceAssignments',
+            changeKindCode: 'ADDED',
+            personId: newId(),
+            personName: 'Example Person'
+          }
+        ]
+      })
+    })
+
     test('refuses an identifier sequence before -1', async () => {
       await expectRefused('identifierSequences', {
         ...validDocument('identifierSequences'),
