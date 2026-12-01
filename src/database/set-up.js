@@ -1,5 +1,6 @@
 import { setTimeout as wait } from 'node:timers/promises'
 
+import { errorLogFields } from '#/common/helpers/logging/unexpected-error.js'
 import { catalogueCollections } from '#/database/catalogue-collections.js'
 import { ensureCollections, ensureIndexes } from '#/database/collections.js'
 import {
@@ -46,8 +47,29 @@ function logValidatorFallbacks(logger, fallbacks) {
     .join(', ')
 
   logger.warn(
+    {
+      event: {
+        category: ['database'],
+        type: ['change'],
+        outcome: 'failure',
+        reason: 'ERR_DATABASE_VALIDATOR_REFUSED'
+      }
+    },
     `MongoDB refused to set these collections' validators, so the API's validation is their only check until the permission is granted: ${collections}`
   )
+}
+
+// A lock that can't be freed expires on its own within 2 minutes. Never let
+// this hide why set-up failed, if it did
+async function freeLock(lock, logger) {
+  try {
+    await lock.free()
+  } catch (error) {
+    logger.warn(
+      { error: errorLogFields(error) },
+      'Could not free the database set-up lock: it expires within 2 minutes'
+    )
+  }
 }
 
 /**
@@ -81,6 +103,6 @@ export async function setUpDatabase({
     logValidatorFallbacks(logger, fallbacks)
     logger.info('Database set up')
   } finally {
-    await lock.free()
+    await freeLock(lock, logger)
   }
 }

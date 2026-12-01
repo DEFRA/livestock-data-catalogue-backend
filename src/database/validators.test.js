@@ -296,6 +296,31 @@ describe('#the database validators and unique indexes', () => {
     })
   })
 
+  describe('who saved a record', () => {
+    test.each([
+      ['a name', 'Example Person'],
+      [
+        'an Entra Object ID in capitals',
+        'AAAAAAAA-1111-4111-8111-111111111111'
+      ],
+      ['an email address', 'person@example.gov.uk']
+    ])('refuses %s as who created a record', async (_description, userId) => {
+      await expectRefused('keywords', {
+        ...validDocument('keywords'),
+        systemCreatedByUserId: userId
+      })
+    })
+
+    test('accepts the system as who created a seeded value', async () => {
+      await expect(
+        insert('domains', {
+          ...validDocument('domains'),
+          systemCreatedByUserId: 'system'
+        })
+      ).resolves.toBeTruthy()
+    })
+  })
+
   describe('other collections', () => {
     test('refuses a person’s Entra Object ID in capitals', async () => {
       await expectRefused('people', {

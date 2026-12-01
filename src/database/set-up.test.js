@@ -65,6 +65,13 @@ const expectedIndexNames = {
   identifierSequences: ['idx_identifierSequences_name']
 }
 
+const validatorRefusedEvent = {
+  category: ['database'],
+  type: ['change'],
+  outcome: 'failure',
+  reason: 'ERR_DATABASE_VALIDATOR_REFUSED'
+}
+
 function refused() {
   return new MongoServerError({
     message: 'not authorised to run this command',
@@ -183,6 +190,22 @@ describe('#setUpDatabase', () => {
             name === 'idx_dataAssets_publicationStateCode_modificationDate'
         ).key
       ).toEqual({ publicationStateCode: 1, modificationDate: -1 })
+    })
+
+    test('reads which collections exist from the primary, so a secondary that is behind cannot hide one', async () => {
+      const listCollections = vi.spyOn(testDatabase.db, 'listCollections')
+
+      await setUpDatabase({
+        db: testDatabase.db,
+        locker: testDatabase.locker,
+        logger: silentLogger()
+      })
+
+      expect(listCollections).toHaveBeenCalledWith(
+        {},
+        expect.objectContaining({ readPreference: 'primary' })
+      )
+      vi.restoreAllMocks()
     })
 
     test('logs that the database is set up, with no warnings', () => {
@@ -312,6 +335,41 @@ describe('#setUpDatabase', () => {
     })
   })
 
+  describe('when the lock cannot be freed', () => {
+    let testDatabase
+
+    beforeEach(async () => {
+      testDatabase = await newTestDatabase()
+    })
+
+    afterEach(async () => {
+      vi.restoreAllMocks()
+      await testDatabase.drop()
+    })
+
+    test('still reports why set-up failed, and logs a warning that the lock will expire', async () => {
+      const logger = silentLogger()
+      vi.spyOn(testDatabase.locker, 'lock').mockResolvedValue({
+        free: () => Promise.reject(new Error('connection lost'))
+      })
+      vi.spyOn(testDatabase.db, 'listCollections').mockImplementation(() => {
+        throw new Error('database unavailable')
+      })
+
+      await expect(
+        setUpDatabase({
+          db: testDatabase.db,
+          locker: testDatabase.locker,
+          logger
+        })
+      ).rejects.toThrow('database unavailable')
+      expect(logger.warn).toHaveBeenCalledWith(
+        { error: expect.objectContaining({ type: 'Error' }) },
+        'Could not free the database set-up lock: it expires within 2 minutes'
+      )
+    })
+  })
+
   describe('when MongoDB refuses to set validators (BQ7)', () => {
     let testDatabase
     let logger
@@ -354,13 +412,13 @@ describe('#setUpDatabase', () => {
         )
       ).toContain('idx_dataAssets_titleName')
       expect(logger.warn).toHaveBeenCalledTimes(1)
-      expect(logger.warn.mock.calls[0][0]).toMatch(
+      const [fields, message] = logger.warn.mock.calls[0]
+      expect(fields).toEqual({ event: validatorRefusedEvent })
+      expect(message).toMatch(
         /^MongoDB refused to set these collections' validators, so the API's validation is their only check until the permission is granted: /
       )
-      expect(logger.warn.mock.calls[0][0]).toContain(
-        'dataAssets (created without its validator)'
-      )
-      expect(logger.warn.mock.calls[0][0]).toContain(
+      expect(message).toContain('dataAssets (created without its validator)')
+      expect(message).toContain(
         'identifierSequences (created without its validator)'
       )
     })
@@ -387,8 +445,40 @@ describe('#setUpDatabase', () => {
       expect(options.validator).toEqual(oldValidator)
       expect(logger.warn).toHaveBeenCalledTimes(1)
       expect(logger.warn).toHaveBeenCalledWith(
+        { event: validatorRefusedEvent },
         "MongoDB refused to set these collections' validators, so the API's validation is their only check until the permission is granted: keywords (kept its existing validator)"
       )
+    })
+
+    test('says a collection created without its validator still has none on the next start, when collMod is refused too', async () => {
+      const createCollection = testDatabase.db.createCollection.bind(
+        testDatabase.db
+      )
+      const command = testDatabase.db.command.bind(testDatabase.db)
+      vi.spyOn(testDatabase.db, 'createCollection').mockImplementation(
+        (name, options) =>
+          options?.validator
+            ? Promise.reject(refused())
+            : createCollection(name, options)
+      )
+      vi.spyOn(testDatabase.db, 'command').mockImplementation((document) =>
+        document.collMod ? Promise.reject(refused()) : command(document)
+      )
+      await setUpDatabase({
+        db: testDatabase.db,
+        locker: testDatabase.locker,
+        logger: silentLogger()
+      })
+
+      await setUpDatabase({
+        db: testDatabase.db,
+        locker: testDatabase.locker,
+        logger
+      })
+
+      const [, message] = logger.warn.mock.calls[0]
+      expect(message).toContain('keywords (still has no validator)')
+      expect(message).not.toContain('kept its existing validator')
     })
 
     test('stops start-up when creating a collection fails for any other reason', async () => {

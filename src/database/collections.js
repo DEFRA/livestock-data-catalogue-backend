@@ -1,5 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 
+import { ReadPreference } from 'mongodb'
+
 // Validators refuse a bad document outright (data model, section 5)
 const VALIDATION_OPTIONS = Object.freeze({
   validationLevel: 'strict',
@@ -13,7 +15,8 @@ const UNAUTHORISED_ERROR_CODE = 13
 
 export const validatorFallbacks = Object.freeze({
   createdWithoutValidator: 'created without its validator',
-  keptExistingValidator: 'kept its existing validator'
+  keptExistingValidator: 'kept its existing validator',
+  stillWithoutValidator: 'still has no validator'
 })
 
 function isRefused(error) {
@@ -58,7 +61,9 @@ async function updateValidator(db, { name, validator }, options) {
     if (!isRefused(error)) {
       throw error
     }
-    return validatorFallbacks.keptExistingValidator
+    return options.validator
+      ? validatorFallbacks.keptExistingValidator
+      : validatorFallbacks.stillWithoutValidator
   }
 }
 
@@ -72,7 +77,14 @@ async function updateValidator(db, { name, validator }, options) {
  *   collections whose validator couldn't be set, and what happened instead
  */
 export async function ensureCollections(db, collections) {
-  const existing = await db.listCollections({}, { nameOnly: false }).toArray()
+  // From the primary, so a secondary that's behind can't hide a collection
+  // that exists, which would then fail to be created again
+  const existing = await db
+    .listCollections(
+      {},
+      { nameOnly: false, readPreference: ReadPreference.PRIMARY }
+    )
+    .toArray()
   const optionsByName = new Map(
     existing.map(({ name, options }) => [name, options])
   )

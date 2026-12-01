@@ -33,7 +33,8 @@ const attributeChange = documentWith({
 // identify the item depend on the list (a code, a keyword's ID and name, a
 // distribution's ID and name, and so on), and the data model doesn't name
 // them yet, so this is the one embedded document that accepts other fields.
-// The change history pull request (B8) names them and closes it.
+// The change history pull request (B8, LDATSPR-19) names them and closes
+// it: a validator change, so its rollback needs a forward fix (README).
 const itemChange = {
   bsonType: 'object',
   required: ['memberName', 'changeKindCode'],
