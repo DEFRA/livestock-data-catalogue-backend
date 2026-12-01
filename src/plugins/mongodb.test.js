@@ -48,6 +48,54 @@ describe('#mongoDb', () => {
       await checks.drop()
     })
 
+    test('sets up the catalogue’s collections and seeds its reference lists before the server is ready', async () => {
+      const names = (await server.db.listCollections().toArray()).map(
+        ({ name }) => name
+      )
+
+      expect(names).toEqual(
+        expect.arrayContaining([
+          'dataAssets',
+          'organisations',
+          'categories',
+          'licences',
+          'dataAssetChanges',
+          'identifierSequences'
+        ])
+      )
+      expect(
+        await server.db
+          .collection('publicationStates')
+          .countDocuments({ code: 'DRAFT' })
+      ).toBe(1)
+      expect(
+        await server.db
+          .collection('identifierSequences')
+          .countDocuments({ name: 'dataAssetIdentifier' })
+      ).toBe(1)
+    })
+
+    test('chooses transactions for writes that belong together on a replica set', () => {
+      expect(server.transactionsSupported).toBe(true)
+    })
+
+    test('answers the health check without touching the database', async () => {
+      const databaseCalls = [
+        vi.spyOn(server.mongoClient, 'db'),
+        vi.spyOn(server.db, 'collection'),
+        vi.spyOn(server.db, 'command'),
+        vi.spyOn(server.db, 'admin')
+      ]
+
+      const response = await server.inject({ method: 'GET', url: '/health' })
+
+      expect(response.statusCode).toBe(200)
+      for (const call of databaseCalls) {
+        expect(call).not.toHaveBeenCalled()
+      }
+      vi.restoreAllMocks()
+    })
+
     test('Should create the lock indexes before the server is ready', async () => {
       const indexes = await server.db.collection('mongo-locks').indexes()
 
@@ -95,8 +143,10 @@ describe('#mongoDb', () => {
         }
       }))
       const mongodb = await import('mongodb')
+      const close = vi.fn()
       vi.spyOn(mongodb.MongoClient, 'connect').mockResolvedValue({
-        db: () => ({ collection: () => ({}) })
+        db: () => ({ collection: () => ({}) }),
+        close
       })
       const { default: hapi } = await import('@hapi/hapi')
       const { mongoDb } = await import('#/plugins/mongodb.js')
@@ -110,6 +160,58 @@ describe('#mongoDb', () => {
           options: { mongoUrl: 'mongodb://unused', databaseName: 'test' }
         })
       ).rejects.toThrow('index build failed')
+      expect(close).toHaveBeenCalledWith(true)
+    })
+  })
+
+  describe('When the catalogue database cannot be set up', () => {
+    afterEach(() => {
+      vi.doUnmock('#/database/set-up.js')
+      vi.resetModules()
+    })
+
+    test('stops start-up and closes the connection', async () => {
+      vi.resetModules()
+      vi.doMock('#/database/set-up.js', () => ({
+        setUpDatabase: () =>
+          Promise.reject(new Error('Could not take the database set-up lock'))
+      }))
+      const { MongoClient: Client } = await import('mongodb')
+      const closeSpy = vi.spyOn(Client.prototype, 'close')
+      const { createServer } = await import('#/server.js')
+
+      await expect(createServer()).rejects.toThrow(
+        'Could not take the database set-up lock'
+      )
+      expect(closeSpy).toHaveBeenCalledWith(true)
+      closeSpy.mockRestore()
+    })
+  })
+
+  describe('When MongoDB cannot run transactions', () => {
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    test('chooses the fallback for writes that belong together', async () => {
+      const { Db } = await import('mongodb')
+      const command = Db.prototype.command
+      // A standalone server answers `hello` without a replica set name
+      vi.spyOn(Db.prototype, 'command').mockImplementation(function (
+        document,
+        ...rest
+      ) {
+        return document.hello
+          ? Promise.resolve({ isWritablePrimary: true })
+          : command.call(this, document, ...rest)
+      })
+      const { createServer } = await import('#/server.js')
+
+      const standaloneServer = await createServer()
+      await standaloneServer.initialize()
+
+      expect(standaloneServer.transactionsSupported).toBe(false)
+      await standaloneServer.stop({ timeout: 0 })
     })
   })
 })
