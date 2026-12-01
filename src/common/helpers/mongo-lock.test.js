@@ -1,4 +1,9 @@
-import { acquireLock, requireLock } from './mongo-lock.js'
+import {
+  acquireLock,
+  freeLock,
+  requireLock,
+  waitForLock
+} from './mongo-lock.js'
 
 describe('Lock Functions', () => {
   let locker
@@ -9,7 +14,8 @@ describe('Lock Functions', () => {
       lock: vi.fn()
     }
     logger = {
-      error: vi.fn()
+      error: vi.fn(),
+      warn: vi.fn()
     }
   })
 
@@ -64,6 +70,72 @@ describe('Lock Functions', () => {
         `Failed to acquire lock for ${resource}`
       )
       expect(locker.lock).toHaveBeenCalledWith(resource)
+    })
+  })
+
+  describe('waitForLock', () => {
+    const lockWait = {
+      attempts: 3,
+      intervalMilliseconds: 1,
+      failureMessage: 'Could not take the example lock'
+    }
+
+    test('takes a free lock at once', async () => {
+      const lock = { id: 'lockId' }
+      locker.lock.mockResolvedValue(lock)
+
+      await expect(waitForLock(locker, 'example', lockWait)).resolves.toBe(lock)
+      expect(locker.lock).toHaveBeenCalledTimes(1)
+      expect(locker.lock).toHaveBeenCalledWith('example')
+    })
+
+    test('tries again while someone else holds the lock, and takes it when it is freed', async () => {
+      const lock = { id: 'lockId' }
+      locker.lock
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(lock)
+
+      await expect(waitForLock(locker, 'example', lockWait)).resolves.toBe(lock)
+      expect(locker.lock).toHaveBeenCalledTimes(3)
+    })
+
+    test('gives up with its failure message once every attempt finds the lock held', async () => {
+      locker.lock.mockResolvedValue(null)
+
+      await expect(waitForLock(locker, 'example', lockWait)).rejects.toThrow(
+        'Could not take the example lock'
+      )
+      expect(locker.lock).toHaveBeenCalledTimes(3)
+    })
+  })
+
+  describe('freeLock', () => {
+    test('frees the lock', async () => {
+      const lock = { free: vi.fn().mockResolvedValue(true) }
+
+      await freeLock(lock, logger, 'Could not free the example lock')
+
+      expect(lock.free).toHaveBeenCalledTimes(1)
+      expect(logger.warn).not.toHaveBeenCalled()
+    })
+
+    test('warns rather than throws when the lock cannot be freed, never logging the error’s message', async () => {
+      const lock = {
+        free: vi.fn().mockRejectedValue(new Error('private detail'))
+      }
+
+      await expect(
+        freeLock(lock, logger, 'Could not free the example lock')
+      ).resolves.toBeUndefined()
+
+      expect(logger.warn).toHaveBeenCalledWith(
+        { error: expect.objectContaining({ type: 'Error' }) },
+        'Could not free the example lock'
+      )
+      expect(JSON.stringify(logger.warn.mock.calls)).not.toContain(
+        'private detail'
+      )
     })
   })
 })
