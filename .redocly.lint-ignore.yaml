@@ -1,0 +1,19 @@
+# This file instructs Redocly's linter to ignore the rules contained for specific parts of your API.
+# See https://redocly.com/docs/cli/ for more information.
+#
+# Each entry is one place where a rule is knowingly not met. Say why next to
+# it. Never add an entry to hide a real problem in the API.
+openapi/openapi.yaml:
+  operation-4xx-response:
+    # GET /health has no client errors to document: it takes no token, no
+    # parameters and no body, and only CDP's container health check calls
+    # it. Every other operation must still document its 4xx responses.
+    - '#/paths/~1health/get/responses'
+  rule/operation-x-roles:
+    # GET /health is the one operation with no catalogue role: CDP's container
+    # health check calls it without a token (`security: []`).
+    - '#/paths/~1health/get/x-roles'
+  rule/operation-security-inherited:
+    # GET /health sets `security: []` because CDP's container health check
+    # calls it without a token. It's the only operation that may.
+    - '#/paths/~1health/get/security'

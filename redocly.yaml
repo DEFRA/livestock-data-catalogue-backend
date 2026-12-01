@@ -1,0 +1,50 @@
+# Redocly CLI configuration: lints the API's OpenAPI document.
+# Run it with `npm run lint:openapi`. The pre-commit hook and the pull
+# request check run it too.
+#
+# Rules: Redocly's recommended ruleset, unchanged, in its strict form, plus 2
+# rules of our own below. `recommended-strict` has the same rules as
+# `recommended`, with every warning raised to an error. With plain
+# `recommended`, a warning still lets the command pass, so CI couldn't hold the
+# document to no warnings. Only switch a rule off here with a written reason,
+# never to hide a real problem.
+#
+# Ignored problems: `.redocly.lint-ignore.yaml` lists each single place where
+# a rule is knowingly not met, with the reason. Keep it short.
+extends:
+  - recommended-strict
+
+# Don't send usage data to Redocly: neither CI nor developers' machines need
+# to call that third party. `npm run lint:openapi` also sets
+# REDOCLY_TELEMETRY=off, so nothing is sent even if this file can't be read.
+telemetry: off
+
+# Our own rules, so an operation can't be added without its authorisation
+# written down: every operation lists the catalogue roles that can call it, and
+# none drops the token check that applies to the whole API.
+rules:
+  rule/operation-x-roles:
+    subject:
+      type: Operation
+      property: x-roles
+    assertions:
+      defined: true
+      minLength: 1
+      enum:
+        - CatalogueUser
+        - DataSteward
+        - Administrator
+    message: Every operation must list, in `x-roles`, the catalogue roles that can call it.
+    severity: error
+  rule/operation-security-inherited:
+    subject:
+      type: Operation
+      property: security
+    assertions:
+      defined: false
+    message: Operations inherit the API's security. Only GET /health may set its own.
+    severity: error
+
+apis:
+  catalogue@v1:
+    root: openapi/openapi.yaml
