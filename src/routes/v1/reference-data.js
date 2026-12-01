@@ -128,19 +128,19 @@ function warnIfListIsCut(request, type, values) {
   }
 }
 
-// One line for each value added, with only the list, the code and who
-// added it, never the typed name or description. The audit event for the
+// One line for each value added, with only the list and the code, never the
+// typed name or description. Who added it is in the record: BQ25 allows a
+// user's Entra Object ID in security events only. The audit event for the
 // Security Operations Centre comes with the audit plugin (B8)
 function logValueAdded(request, type, { code }) {
   request.logger.info(
     {
       event: {
         category: ['database'],
-        type: ['creation'],
+        type: ['change'],
         action: 'reference-value-added',
         outcome: 'success'
       },
-      user: { id: request.auth.credentials.user.id },
       referenceValue: { list: type, code }
     },
     'Reference value added'

@@ -1243,7 +1243,7 @@ describe('#reference data logs', () => {
     globalThis.fetchMock.resetMocks()
   })
 
-  test('logs one line when an administrator adds a value: the list, its code and who added it, never its name or description', async () => {
+  test('logs one line when an administrator adds a value: the list and its code, never its name, description or who added it', async () => {
     const response = await server.inject({
       method: 'POST',
       url: DOMAINS_ADDRESS,
@@ -1264,17 +1264,22 @@ describe('#reference data logs', () => {
     })
 
     expect(response.statusCode).toBe(201)
-    expect(logLine('Reference value added')).toEqual(
+    const added = logLine('Reference value added')
+    expect(added).toEqual(
       expect.objectContaining({
         'log.level': 'info',
-        event: expect.objectContaining({
+        event: {
+          category: ['database'],
+          type: ['change'],
           action: 'reference-value-added',
           outcome: 'success'
-        }),
-        user: { id: testUser.oid },
+        },
         referenceValue: { list: domains, code: 'WELFARE' }
       })
     )
+    // BQ25 allows a user's Entra Object ID in security events only: who
+    // added a value is in the record, and in the audit event from B8
+    expect(added).not.toHaveProperty('user')
     expect(lines.join('\n')).not.toMatch(/Private looking/)
   })
 
