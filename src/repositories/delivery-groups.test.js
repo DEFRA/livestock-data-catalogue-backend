@@ -128,22 +128,25 @@ describe('#delivery groups repository', () => {
         { organisationId: UNKNOWN_ID.toUpperCase() }
       ],
       ['a description that is not text', { description: 7 }]
-    ])('refuses %s, so nothing else can reach the database', async (_d, f) => {
-      await expect(
-        addDeliveryGroup(
-          db,
-          {
-            name: 'Example Delivery Group',
-            organisationId: ORGANISATION_ID,
-            ...f
-          },
-          ADDED_BY
-        )
-      ).rejects.toThrow(TypeError)
-      expect(
-        await db.collection(collectionNames.deliveryGroups).countDocuments()
-      ).toBe(0)
-    })
+    ])(
+      'refuses %s, so nothing else can reach the database',
+      async (_scenario, fields) => {
+        await expect(
+          addDeliveryGroup(
+            db,
+            {
+              name: 'Example Delivery Group',
+              organisationId: ORGANISATION_ID,
+              ...fields
+            },
+            ADDED_BY
+          )
+        ).rejects.toThrow(TypeError)
+        expect(
+          await db.collection(collectionNames.deliveryGroups).countDocuments()
+        ).toBe(0)
+      }
+    )
 
     test('passes on any other failure', async () => {
       // The database's validator refuses a name over 200 characters

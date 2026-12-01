@@ -1071,19 +1071,38 @@ describe('#delivery groups', () => {
     )
 
     test.each([
-      ['another organisation', () => UNKNOWN_ID],
-      ['its own organisation', () => organisation.id]
+      [
+        'another organisation',
+        () => ({
+          attributes: { name: 'Example Renamed Delivery Group' },
+          relationships: { organisation: organisationLinkage(UNKNOWN_ID) }
+        })
+      ],
+      [
+        'its own organisation',
+        () => ({
+          attributes: { name: 'Example Renamed Delivery Group' },
+          relationships: { organisation: organisationLinkage(organisation.id) }
+        })
+      ],
+      [
+        'only its organisation, with no attributes',
+        () => ({
+          relationships: { organisation: organisationLinkage(organisation.id) }
+        })
+      ],
+      [
+        'a null organisation',
+        () => ({ relationships: { organisation: { data: null } } })
+      ]
     ])(
       'its organisation never changes: refuses %s with 403 READ_ONLY',
-      async (_description, organisationId) => {
+      async (_description, members) => {
         const deliveryGroup = await createDeliveryGroup(
           'Example Delivery Group'
         )
 
-        const response = await change(deliveryGroup, {
-          attributes: { name: 'Example Renamed Delivery Group' },
-          relationships: { organisation: organisationLinkage(organisationId()) }
-        })
+        const response = await change(deliveryGroup, members())
 
         expect(response.statusCode).toBe(403)
         await expectResponseToMatchOpenApi(response, CHANGE)
@@ -1097,22 +1116,42 @@ describe('#delivery groups', () => {
       }
     )
 
-    test('refuses a description over 2,000 characters with 400 TOO_LONG', async () => {
-      const deliveryGroup = await createDeliveryGroup('Example Delivery Group')
+    test.each([
+      [
+        'a name over 200 characters',
+        { name: 'N'.repeat(201) },
+        'TOO_LONG',
+        NAME_POINTER
+      ],
+      [
+        'a name that would show reversed',
+        { name: 'Example \u202EGroup' },
+        'INVALID_FORMAT',
+        NAME_POINTER
+      ],
+      [
+        'a description over 2,000 characters',
+        { description: 'D'.repeat(2001) },
+        'TOO_LONG',
+        DESCRIPTION_POINTER
+      ]
+    ])(
+      'refuses %s on a change with 400 %s',
+      async (_description, attributes, code, pointer) => {
+        const deliveryGroup = await createDeliveryGroup(
+          'Example Delivery Group'
+        )
 
-      const response = await change(deliveryGroup, {
-        attributes: { description: 'D'.repeat(2001) }
-      })
+        const response = await change(deliveryGroup, { attributes })
 
-      expect(response.statusCode).toBe(400)
-      await expectResponseToMatchOpenApi(response, CHANGE)
-      expect(errorsOf(response)).toEqual([
-        expect.objectContaining({
-          code: 'TOO_LONG',
-          source: { pointer: DESCRIPTION_POINTER }
-        })
-      ])
-    })
+        expect(response.statusCode).toBe(400)
+        await expectResponseToMatchOpenApi(response, CHANGE)
+        expect(errorsOf(response)).toEqual([
+          expect.objectContaining({ code, source: { pointer } })
+        ])
+        expect(await currentOf(deliveryGroup)).toEqual(deliveryGroup)
+      }
+    )
 
     test('refuses an unknown member with 400 UNKNOWN_MEMBER', async () => {
       const deliveryGroup = await createDeliveryGroup('Example Delivery Group')
