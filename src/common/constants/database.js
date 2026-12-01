@@ -9,3 +9,6 @@ export const CASE_INSENSITIVE_COLLATION = Object.freeze({
 
 // The order of an index key or a sort
 export const sortOrder = Object.freeze({ ascending: 1, descending: -1 })
+
+// MongoDB's error code when a write would break a unique index
+export const DUPLICATE_KEY_ERROR_CODE = 11000
