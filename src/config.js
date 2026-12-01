@@ -99,9 +99,9 @@ export const config = convict({
   },
   mongo: {
     mongoUrl: {
-      doc: 'URI for mongodb',
+      doc: "URI for mongodb. The default connects to compose.yml's replica set from the host",
       format: String,
-      default: 'mongodb://127.0.0.1:27017/',
+      default: 'mongodb://127.0.0.1:27017/?directConnection=true',
       env: 'MONGO_URI'
     },
     databaseName: {
