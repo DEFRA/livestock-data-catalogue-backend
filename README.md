@@ -207,16 +207,20 @@ Tests hold the service to the document:
 
 ## API endpoints
 
-| Endpoint                                    | Description                                                                        | Authentication                                     |
-| :------------------------------------------ | :--------------------------------------------------------------------------------- | :------------------------------------------------- |
-| `GET: /health`                              | Health, answered as plain JSON                                                     | None (CDP health check)                            |
-| `GET: /v1/me`                               | The signed-in user's Entra Object ID and catalogue roles                           | Entra ID access token and any catalogue role       |
-| `GET: /v1/{reference list}`                 | Every value in one of the 16 reference lists below                                 | Entra ID access token and any catalogue role       |
-| `POST: /v1/{reference list}`                | Add a value to one of the 13 reference lists held in the database (not code lists) | Entra ID access token and the `Administrator` role |
-| `GET: /v1/organisations`                    | A page of organisations, by name                                                   | Entra ID access token and any catalogue role       |
-| `POST: /v1/organisations`                   | Create an organisation                                                             | Entra ID access token and the `Administrator` role |
-| `GET: /v1/organisations/{organisationId}`   | One organisation                                                                   | Entra ID access token and any catalogue role       |
-| `PATCH: /v1/organisations/{organisationId}` | Rename an organisation, or change its details, type or parent                      | Entra ID access token and the `Administrator` role |
+| Endpoint                                       | Description                                                                        | Authentication                                     |
+| :--------------------------------------------- | :--------------------------------------------------------------------------------- | :------------------------------------------------- |
+| `GET: /health`                                 | Health, answered as plain JSON                                                     | None (CDP health check)                            |
+| `GET: /v1/me`                                  | The signed-in user's Entra Object ID and catalogue roles                           | Entra ID access token and any catalogue role       |
+| `GET: /v1/{reference list}`                    | Every value in one of the 16 reference lists below                                 | Entra ID access token and any catalogue role       |
+| `POST: /v1/{reference list}`                   | Add a value to one of the 13 reference lists held in the database (not code lists) | Entra ID access token and the `Administrator` role |
+| `GET: /v1/organisations`                       | A page of organisations, by name                                                   | Entra ID access token and any catalogue role       |
+| `POST: /v1/organisations`                      | Create an organisation                                                             | Entra ID access token and the `Administrator` role |
+| `GET: /v1/organisations/{organisationId}`      | One organisation                                                                   | Entra ID access token and any catalogue role       |
+| `PATCH: /v1/organisations/{organisationId}`    | Rename an organisation, or change its details, type or parent                      | Entra ID access token and the `Administrator` role |
+| `GET: /v1/delivery-groups`                     | A page of delivery groups, by name                                                 | Entra ID access token and any catalogue role       |
+| `POST: /v1/delivery-groups`                    | Create a delivery group in an organisation                                         | Entra ID access token and the `Administrator` role |
+| `GET: /v1/delivery-groups/{deliveryGroupId}`   | One delivery group                                                                 | Entra ID access token and any catalogue role       |
+| `PATCH: /v1/delivery-groups/{deliveryGroupId}` | Rename a delivery group, or change its description                                 | Entra ID access token and the `Administrator` role |
 
 `GET /v1/me` tells the frontend which catalogue roles the user has, so it can decide what to show: with two App Registrations, the frontend's own sign-in token has no roles. It never returns the user's name or email address. Every route still checks the roles itself.
 
@@ -252,6 +256,18 @@ Tests hold the service to the document:
 - A `PATCH` is checked in this order: the body's shape (400, by Hapi before the handler runs, so a malformed body gets 400 even without `If-Match`), the organisation exists (404), its revision (428 or 412), the body's `type` and `id` (409 `ID_MISMATCH`), whether it changes anything (if not, 200 with the organisation as it is, D40), the type and parent exist (404), the name (409), then the hierarchy (422). The rules (section 5) check "no change" after the references, names and hierarchy; checking it first gives the same answer, because saved values were valid when saved and organisations are never deleted.
 - Data assets, people, delivery groups and child organisations link to an organisation by its internal ID, so a rename keeps every link.
 - Each organisation created or changed logs one line (`Organisation created` or `Organisation changed`, both with ECS `event.type` `change`, told apart by `event.action`) with its ID, never its name or what was typed. Who created and last changed it are saved with it (`systemCreatedByUserId` and `systemUpdatedByUserId`), but not logged or returned. The audit event for the Security Operations Centre comes with the audit plugin.
+
+### Delivery groups
+
+[src/routes/v1/delivery-groups.js](./src/routes/v1/delivery-groups.js) serves the delivery groups that support data assets, each within an organisation (S04). Everyone with a catalogue role can list and read them. Only a catalogue administrator can create them and change them, rate-limited as a change. They're never deleted in Phase 1, so there's no `DELETE`.
+
+- A delivery group has a `name` (needed) and a `description`, and the relationship `organisation` (needed to create one). Its `meta` has its system attributes, and its `ETag` is its revision.
+- Names are unique ignoring case, across every organisation, also on a rename (409 `NAME_IN_USE`). The unique index decides when 2 saves of the same name happen at once.
+- The organisation must exist: a linkage `id` that isn't a UUID counts as one that doesn't (404 `UNKNOWN_ORGANISATION`: "the Organisation does not exist"). It's checked before the name, as the rules order them. An organisation can have any number of delivery groups, or none.
+- `PATCH` sends only the members to change. `null` removes the description. The name can't be removed: `null`, or a blank name, gets 400 `REQUIRED`. The organisation never changes: a change that sends it, even unchanged, gets 403 `READ_ONLY`. Saving the values it already has changes nothing, and keeps the revision (D40).
+- A `PATCH` is checked in this order: the body's shape (400, by Hapi), the delivery group exists (404), its revision (428 or 412), the body's `type` and `id` (409 `ID_MISMATCH`), the organisation not sent (403 `READ_ONLY`), whether it changes anything (if not, 200 with the delivery group as it is), then the name (409).
+- Data assets link to a delivery group by its internal ID, so a rename keeps every link (S07).
+- Each delivery group created or changed logs one line (`Delivery group created` or `Delivery group changed`) with its ID in `deliveryGroup.id`, never its name or what was typed. Who created and last changed it are saved with it, but not logged or returned. The audit event comes with the audit plugin.
 
 ## How every route behaves
 
@@ -398,6 +414,7 @@ Routes reach MongoDB only through repositories ([src/repositories](./src/reposit
 - `readPageByName` reads a page of a collection by a name or title, A to Z ignoring case, with how many records there are, and doesn't ask MongoDB for a page past the last. `shownFieldsProjection` and `onlyShownFields` read and give back only the fields the API shows, never who created or changed a record
 - `listReferenceValues` and `addReferenceValue` read and add reference values, and `referenceValueExists` checks a code is in its list. They accept only a reference collection, and only that list's fields as text. A value whose code or name is in use isn't added, and the result says which, or both
 - [src/repositories/organisations.js](./src/repositories/organisations.js) lists, reads, adds and changes organisations, checks a name is in use ignoring case, and reads the hierarchy. It accepts only an organisation's own fields, as text, and a parent's internal ID, and gives back only the fields the API shows. A new organisation whose name is in use isn't saved, and the result says so. A change is saved only at the revision the user last read. A change to a name in use throws MongoDB's duplicate key error (`isDuplicateKey`), because in a transaction it must abort it: the route turns it into 409 `NAME_IN_USE` once the transaction is over
+- [src/repositories/delivery-groups.js](./src/repositories/delivery-groups.js) lists, reads, adds and changes delivery groups. It accepts only a delivery group's name and description, as text, and its organisation's internal ID when it's added, and gives back only the fields the API shows. A change can never set the organisation. A new delivery group whose name is in use isn't saved, and the result says so. A change is saved only at the revision the user last read, and a change to a name in use throws MongoDB's duplicate key error, which the route turns into 409 `NAME_IN_USE`
 - `inTransaction` runs a check and the write it allows in one transaction, with majority reads and writes, where MongoDB runs transactions, and on its own where it doesn't. A check that reads other documents also needs a lock, because transactions only conflict when they write the same document
 - `writeWithFollowUp` saves 2 writes that belong together, such as a change and its change history entry. In a transaction, reads and writes use a majority, and each commit attempt waits no longer than `MONGO_QUERY_TIMEOUT_MILLISECONDS`. If the commit's outcome is unknown (the error has MongoDB's `UnknownTransactionCommitResult` label, for example after a commit attempt runs past that time or the connection drops), the error is thrown but the writes may still have been saved, so callers must never assume nothing was written
 

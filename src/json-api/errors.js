@@ -68,6 +68,11 @@ const ERRORS = Object.freeze({
     title: 'Unknown code',
     detail: 'The code is not recognised'
   },
+  UNKNOWN_ORGANISATION: {
+    status: 404,
+    title: 'Unknown organisation',
+    detail: 'The Organisation does not exist'
+  },
   UNKNOWN_PARENT_ORGANISATION: {
     status: 404,
     title: 'Unknown parent organisation',
