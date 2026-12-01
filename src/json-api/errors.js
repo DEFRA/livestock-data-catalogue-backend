@@ -1,5 +1,7 @@
 import Boom from '@hapi/boom'
 
+import { MAX_PAYLOAD_BYTES } from '#/common/constants/limits.js'
+
 // Every error the service answers with, by its stable code. The UI decides by
 // the code, never by the status alone. Titles and details hold nothing from
 // the request and nothing about the service's internals. Route-specific codes
@@ -59,7 +61,7 @@ const ERRORS = Object.freeze({
   TOO_LARGE: {
     status: 413,
     title: 'Content too large',
-    detail: 'The request body must be 64 KB or smaller'
+    detail: `The request body must be ${MAX_PAYLOAD_BYTES / 1024} KB or smaller`
   },
   UNSUPPORTED_MEDIA_TYPE: {
     status: 415,

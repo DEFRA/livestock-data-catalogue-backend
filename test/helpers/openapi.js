@@ -93,7 +93,8 @@ export async function documentedResponse({ method, path, status }) {
  * Checks a `server.inject` response against the document: its status is
  * documented for the operation, its media type is one the status documents,
  * its body matches that media type's schema, and every error code is one
- * the response lists in `x-error-codes`.
+ * the response lists in `x-error-codes`. A status documented with no body,
+ * such as 204, must have none.
  * @param {import('@hapi/shot').ResponseObject} response
  * @param {{ method: string, path: string }} operation The route's method and path template
  */
@@ -108,6 +109,16 @@ export async function expectResponseToMatchOpenApi(response, { method, path }) {
 
   if (!documented) {
     throw new Error(`${name} does not document status ${response.statusCode}`)
+  }
+
+  // A response documented with no body, such as 204
+  if (!documented.response.content) {
+    if (response.payload !== '') {
+      throw new Error(
+        `${name} ${response.statusCode} documents no body, but one was sent`
+      )
+    }
+    return
   }
 
   const mediaType = response.headers['content-type']?.split(';')[0]

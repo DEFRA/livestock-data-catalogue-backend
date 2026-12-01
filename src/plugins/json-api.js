@@ -24,8 +24,12 @@ export const plainJsonRoute = Object.freeze({
  * Makes every route other than `GET /health` follow JSON:API 1.1: content
  * negotiation (415 and 406), the JSON:API media type on every response, and
  * every error, including Hapi's own, as JSON:API error objects with a stable
- * code and nothing about the service's internals. Every response is sent with
- * `Cache-Control: no-store`, unless its route set its own.
+ * code and nothing about the service's internals.
+ *
+ * Every response is sent with `Cache-Control: no-store`, unless its handler
+ * set the header itself with `h.response(…).header('cache-control', …)`.
+ * A route's `cache` option and `response.ttl()` have no effect, because Hapi
+ * only applies them when no Cache-Control header is set yet.
  */
 export const jsonApi = {
   plugin: {

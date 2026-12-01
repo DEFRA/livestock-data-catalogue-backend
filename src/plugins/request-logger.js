@@ -27,6 +27,9 @@ function logResponse(request) {
     ? response.output.statusCode
     : response.statusCode
 
+  // Every 403 is a security event: a role or object refused (FORBIDDEN, and
+  // codes such as DATA_STEWARD_ONLY), or a change the API never allows (such
+  // as READ_ONLY), which only a tampered request sends
   if (statusCode === 403) {
     logSecurityEvent(request, {
       reason: response.source?.errors?.[0]?.code ?? 'FORBIDDEN',

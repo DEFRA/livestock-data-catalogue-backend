@@ -57,14 +57,51 @@ describe('#failAction', () => {
   test('does not log a path that holds a control character', () => {
     const request = requestWithLogger()
     const error = validationFailure('query', [
-      { path: ['line\nbreak'], type: 'object.unknown' }
+      { path: ['line\nbreak'], type: 'string.max' }
     ])
 
     expect(() => failAction(request, {}, error)).toThrow()
 
     expect(request.logger.warn.mock.calls[0][0].validation.problems).toEqual([
+      { type: 'string.max' }
+    ])
+  })
+
+  test('logs where an unknown member or query parameter was found, never the name the caller chose', () => {
+    const request = requestWithLogger()
+    const error = validationFailure('payload', [
+      {
+        path: ['data', 'attributes', 'Private Person Name'],
+        type: 'object.unknown'
+      },
+      { path: ['Another Private Name'], type: 'object.unknown' }
+    ])
+
+    expect(() => failAction(request, {}, error)).toThrow()
+
+    expect(request.logger.warn.mock.calls[0][0].validation.problems).toEqual([
+      { path: 'data.attributes', type: 'object.unknown' },
       { type: 'object.unknown' }
     ])
+    expect(JSON.stringify(request.logger.warn.mock.calls)).not.toContain(
+      'Private'
+    )
+  })
+
+  test('logs at most 10 problems, however many there are', () => {
+    const request = requestWithLogger()
+    const details = Array.from({ length: 30 }, (_, index) => ({
+      path: ['data', `member${index}`],
+      type: 'string.max'
+    }))
+
+    expect(() =>
+      failAction(request, {}, validationFailure('payload', details))
+    ).toThrow()
+
+    expect(
+      request.logger.warn.mock.calls[0][0].validation.problems
+    ).toHaveLength(10)
   })
 
   test('answers with a JSON:API error, not the message from Joi', () => {

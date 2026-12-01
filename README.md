@@ -215,7 +215,7 @@ These apply to every route except `GET /health`, without each route doing anythi
 
 - a request with a body must send `Content-Type: application/vnd.api+json`, with no media type parameter other than `profile`, or it gets 415 `UNSUPPORTED_MEDIA_TYPE`
 - an `Accept` header must allow `application/vnd.api+json` with no media type parameters (`*/*` does), or the request gets 406 `NOT_ACCEPTABLE`
-- every response is sent as `application/vnd.api+json`, with `Cache-Control: no-store` unless its route sets its own
+- every response is sent as `application/vnd.api+json`, with `Cache-Control: no-store`. A route that needs another value (such as the reference lists' `public, max-age=300`) sets the header itself with `h.response(…).header('cache-control', …)`: a route's `cache` option and `response.ttl()` have no effect
 - a request body is at most 64 KB (413 `TOO_LARGE`)
 - a route accepts no query parameters unless its Joi schema lists them: anything else gets 400 `INVALID_QUERY_PARAMETER`. Hapi's default flat query parser is kept, so `filter[a][b]=x` is one parameter called `filter[a][b]`, never an object. Never add `qs` or a custom `query.parser`
 
@@ -262,7 +262,8 @@ Every POST, PUT, PATCH or DELETE route must name a kind. Over the limit, the use
 ### Logging
 
 - Each request is logged once, with the method, the route's path template (such as `/v1/data-assets/{dataAssetIdentifier}`), the status and the time taken. The address and its query string are never logged: search words go in query strings. `GET /health` isn't logged.
-- Security events are logged at `warn` with a reason code in `event.reason` and, once a token has been accepted, the user's Entra Object ID in `user.id`, never their name or email address: a refused role (`FORBIDDEN`), a request that fails validation (`ERR_VALIDATION_FAILED`, with each failing path and Joi's error type, never the value sent) and a rate limit reached (`ERR_RATE_LIMIT_REACHED`). Refused tokens are described under [Authentication](#authentication).
+- Security events are logged at `warn` with a reason code in `event.reason` and, once a token has been accepted, the user's Entra Object ID in `user.id`, never their name or email address: every 403, with its error code (such as `FORBIDDEN`), a request that fails validation (`ERR_VALIDATION_FAILED`, with up to 10 failing paths and Joi's error types, never the value sent, and never the name of an unknown member or query parameter) and a rate limit reached (`ERR_RATE_LIMIT_REACHED`). Refused tokens are described under [Authentication](#authentication).
+- An unexpected error is logged once at `error` with its type, code and call stack, never its message, which can hold values from the request or the database.
 - Log objects are built from fixed fields. Never spread request data into a log call: CDP sends any line whose `log.level` is `audit` to the audit stream, so a request must never be able to set a field.
 - The redaction list has no environment variable, so a setting can't turn redaction off. A test fails if one is added.
 

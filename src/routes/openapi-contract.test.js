@@ -2,6 +2,7 @@ import { catalogueRoles } from '#/common/constants/roles.js'
 import {
   documentedOperations,
   documentedResponse,
+  expectResponseToMatchOpenApi,
   loadOpenApiContract,
   schemaValidator
 } from '#test/helpers/openapi.js'
@@ -192,5 +193,56 @@ describe('#OpenAPI contract', () => {
 
     expect(document.openapi).toBe('3.1.0')
     expect(uncompiled).toEqual([])
+  })
+
+  describe('the response checker', () => {
+    const deleteDataAsset = {
+      method: 'DELETE',
+      path: '/v1/data-assets/{dataAssetIdentifier}'
+    }
+
+    test('accepts an empty response for a status documented with no body, such as 204', async () => {
+      await expect(
+        expectResponseToMatchOpenApi(
+          { statusCode: 204, headers: {}, payload: '' },
+          deleteDataAsset
+        )
+      ).resolves.toBeUndefined()
+    })
+
+    test('refuses a body for a status documented with none', async () => {
+      await expect(
+        expectResponseToMatchOpenApi(
+          { statusCode: 204, headers: {}, payload: '{}' },
+          deleteDataAsset
+        )
+      ).rejects.toThrow('documents no body, but one was sent')
+    })
+
+    test('refuses a status the operation does not document', async () => {
+      await expect(
+        expectResponseToMatchOpenApi(
+          { statusCode: 418, headers: {}, payload: '' },
+          deleteDataAsset
+        )
+      ).rejects.toThrow('does not document status 418')
+    })
+
+    test('refuses an error code the response does not list', async () => {
+      const body = {
+        errors: [{ status: '403', code: 'READ_ONLY', title: 'Read only' }]
+      }
+
+      await expect(
+        expectResponseToMatchOpenApi(
+          {
+            statusCode: 403,
+            headers: { 'content-type': 'application/vnd.api+json' },
+            payload: JSON.stringify(body)
+          },
+          { method: 'GET', path: '/v1/me' }
+        )
+      ).rejects.toThrow('sent READ_ONLY, which it does not document')
+    })
   })
 })

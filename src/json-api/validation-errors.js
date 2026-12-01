@@ -3,6 +3,8 @@ import { errorObject, jsonApiError } from './errors.js'
 // One request can't make an unbounded number of errors: a 64 KB body could
 // hold thousands of unknown members. No real request has this many problems.
 export const MAX_VALIDATION_ERRORS = 50
+// Fewer are logged, so one request writes a small log line
+const MAX_LOGGED_PROBLEMS = 10
 
 // A name from the request (a query parameter or a member) is only sent back,
 // or logged, when it's short printable ASCII, so it can't carry control
@@ -10,8 +12,11 @@ export const MAX_VALIDATION_ERRORS = 50
 const MAX_ECHOED_NAME_LENGTH = 100
 const PRINTABLE_ASCII = /^[\x20-\x7E]+$/
 
+// Joi's error type for a member or query parameter the schema doesn't list
+const UNKNOWN_KEY = 'object.unknown'
+
 const CODE_FOR_BODY_PROBLEM = new Map([
-  ['object.unknown', 'UNKNOWN_MEMBER'],
+  [UNKNOWN_KEY, 'UNKNOWN_MEMBER'],
   ['any.required', 'REQUIRED'],
   ['string.max', 'TOO_LONG'],
   ['array.max', 'TOO_MANY_ITEMS']
@@ -38,14 +43,20 @@ export function validationError(source, details = []) {
 
 /**
  * Describes what failed validation, for the logs: each failing path and
- * Joi's error type, never Joi's message or the value sent.
+ * Joi's error type, never Joi's message or the value sent. An unknown
+ * member or query parameter is logged by where it was found, not its name,
+ * because the caller chose the name: it could be anything, even a person's
+ * name (threat model T35).
  * @param {{ path: (string | number)[], type: string }[]} [details]
  * @returns {{ path?: string, type: string }[]}
  */
 export function describeValidationProblems(details = []) {
-  return details.slice(0, MAX_VALIDATION_ERRORS).map(({ path, type }) => {
-    const names = path.map(String)
-    return names.every(isEchoable) ? { path: names.join('.'), type } : { type }
+  return details.slice(0, MAX_LOGGED_PROBLEMS).map(({ path, type }) => {
+    const knownPath = type === UNKNOWN_KEY ? path.slice(0, -1) : path
+    const names = knownPath.map(String)
+    return names.length > 0 && names.every(isEchoable)
+      ? { path: names.join('.'), type }
+      : { type }
   })
 }
 
@@ -83,8 +94,7 @@ function queryErrors(details) {
 
   return [...parameters].map(([parameter, type]) =>
     errorObject('INVALID_QUERY_PARAMETER', {
-      detail:
-        type === 'object.unknown' ? undefined : INVALID_QUERY_VALUE_DETAIL,
+      detail: type === UNKNOWN_KEY ? undefined : INVALID_QUERY_VALUE_DETAIL,
       source: isEchoable(parameter) ? { parameter } : undefined
     })
   )

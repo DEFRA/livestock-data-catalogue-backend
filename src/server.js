@@ -13,14 +13,11 @@ import { router } from '#/plugins/router.js'
 import { requestLogger } from '#/plugins/request-logger.js'
 import { mongoDb } from '#/plugins/mongodb.js'
 import { failAction } from '#/common/helpers/fail-action.js'
+import { MAX_PAYLOAD_BYTES } from '#/common/constants/limits.js'
 import { assertEveryRouteIsProtected } from '#/common/helpers/start-up-checks.js'
 import { pulse } from '#/plugins/pulse.js'
 import { requestTracing } from '#/plugins/request-tracing.js'
 import { metrics } from '@defra/cdp-metrics'
-
-// Request bodies are at most 64 KB (API, section 10): anything larger gets
-// 413 TOO_LARGE before it's read
-const MAX_PAYLOAD_BYTES = 64 * 1024
 
 export async function createServer() {
   const server = Hapi.server({

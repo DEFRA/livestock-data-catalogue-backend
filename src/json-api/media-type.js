@@ -32,13 +32,29 @@ export function acceptsJsonApi(acceptHeader) {
     return true
   }
 
-  return acceptHeader.split(',').some(isAcceptableMediaRange)
+  const mediaRanges = acceptHeader.split(',').map(parseMediaType)
+
+  // The most specific range applies (RFC 9110, section 12.5.1), so a
+  // wildcard can't override JSON:API refused with a weight of 0
+  if (mediaRanges.some(refusesJsonApi)) {
+    return false
+  }
+
+  return mediaRanges.some(isAcceptableMediaRange)
 }
 
-function isAcceptableMediaRange(mediaRange) {
-  const { mediaType, parameterNames, quality } = parseMediaType(mediaRange)
+function refusesJsonApi({ mediaType, parameterNames, quality }) {
+  return (
+    mediaType === JSON_API_MEDIA_TYPE &&
+    onlySupported(parameterNames) &&
+    quality === 0
+  )
+}
 
-  if (quality === 0) {
+// A weight that isn't a number above 0, such as `q=0` or `q=x`, isn't
+// acceptable
+function isAcceptableMediaRange({ mediaType, parameterNames, quality }) {
+  if (!(quality > 0)) {
     return false
   }
 
