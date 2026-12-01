@@ -43,7 +43,10 @@ export function changesToOrganisation(stored, requested) {
       if (stored[member] !== undefined) {
         unset.push(member)
       }
-    } else if (value !== stored[member]) {
+      continue
+    }
+
+    if (value !== stored[member]) {
       set[member] = value
     }
   }
