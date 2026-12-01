@@ -27,6 +27,8 @@ The Livestock Data Catalogue's backend: the REST API the catalogue's frontend, `
 - [How every route behaves](#how-every-route-behaves)
   - [JSON:API requests and responses](#jsonapi-requests-and-responses)
   - [Errors](#errors)
+  - [Lists in pages](#lists-in-pages)
+  - [Changes: ETag and If-Match](#changes-etag-and-if-match)
   - [Security headers](#security-headers)
   - [Rate limits](#rate-limits)
   - [Logging](#logging)
@@ -205,12 +207,16 @@ Tests hold the service to the document:
 
 ## API endpoints
 
-| Endpoint                     | Description                                                                        | Authentication                                     |
-| :--------------------------- | :--------------------------------------------------------------------------------- | :------------------------------------------------- |
-| `GET: /health`               | Health, answered as plain JSON                                                     | None (CDP health check)                            |
-| `GET: /v1/me`                | The signed-in user's Entra Object ID and catalogue roles                           | Entra ID access token and any catalogue role       |
-| `GET: /v1/{reference list}`  | Every value in one of the 16 reference lists below                                 | Entra ID access token and any catalogue role       |
-| `POST: /v1/{reference list}` | Add a value to one of the 13 reference lists held in the database (not code lists) | Entra ID access token and the `Administrator` role |
+| Endpoint                                    | Description                                                                        | Authentication                                     |
+| :------------------------------------------ | :--------------------------------------------------------------------------------- | :------------------------------------------------- |
+| `GET: /health`                              | Health, answered as plain JSON                                                     | None (CDP health check)                            |
+| `GET: /v1/me`                               | The signed-in user's Entra Object ID and catalogue roles                           | Entra ID access token and any catalogue role       |
+| `GET: /v1/{reference list}`                 | Every value in one of the 16 reference lists below                                 | Entra ID access token and any catalogue role       |
+| `POST: /v1/{reference list}`                | Add a value to one of the 13 reference lists held in the database (not code lists) | Entra ID access token and the `Administrator` role |
+| `GET: /v1/organisations`                    | A page of organisations, by name                                                   | Entra ID access token and any catalogue role       |
+| `POST: /v1/organisations`                   | Create an organisation                                                             | Entra ID access token and the `Administrator` role |
+| `GET: /v1/organisations/{organisationId}`   | One organisation                                                                   | Entra ID access token and any catalogue role       |
+| `PATCH: /v1/organisations/{organisationId}` | Rename an organisation, or change its details, type or parent                      | Entra ID access token and the `Administrator` role |
 
 `GET /v1/me` tells the frontend which catalogue roles the user has, so it can decide what to show: with two App Registrations, the frontend's own sign-in token has no roles. It never returns the user's name or email address. Every route still checks the roles itself.
 
@@ -232,6 +238,20 @@ Tests hold the service to the document:
 - Vocabulary, jurisdiction and licence references must be `https` or `http` addresses, at most 2,048 characters, else 400 `INVALID_URI` (BQ24).
 - New publication states and governance roles can be added, as the stories allow, but have no behaviour until a story gives them some (BQ12).
 - Values are never changed or removed in Phase 1.
+
+### Organisations
+
+[src/routes/v1/organisations.js](./src/routes/v1/organisations.js) serves the organisations that own data assets, employ the people who govern them and act as Data Custodians (S01, S02). Everyone with a catalogue role can list and read them. Only a catalogue administrator can create and change them, rate-limited as a change. They're never deleted in Phase 1, so there's no `DELETE`.
+
+- An organisation has a `name` (needed), an `abbreviatedName`, a `description` and a `websiteReference`, and the relationships `organisationType` (needed) and `parentOrganisation`. Its `meta` has its system attributes, and its `ETag` is its revision.
+- Names are unique ignoring case, also on a rename (409 `NAME_IN_USE`). The unique index decides when 2 saves of the same name happen at once.
+- The type must be in `/v1/organisation-types` (404 `UNKNOWN_CODE`: `"CHARITY" is not a recognised Organisation Type`). The parent must be an organisation that exists: a linkage `id` that isn't a UUID counts as one that doesn't (404 `UNKNOWN_PARENT_ORGANISATION`).
+- An organisation can't be its own ancestor (422 `CIRCULAR_HIERARCHY`). The check reads the whole hierarchy, up to 10,000 organisations, and refuses a change it can't check. A change of parent takes the `organisation-hierarchy` lock in `mongo-locks` for its check and its write, in one transaction where MongoDB runs them, so 2 changes at once can't each pass the check and together make a cycle. A change waits up to 5 seconds for the lock, then fails with 500 `UNEXPECTED`, logged with the error type `LockUnavailableError` and code `ERR_LOCK_UNAVAILABLE` (a hierarchy too large to check logs `HierarchyTooLargeError` and `ERR_HIERARCHY_TOO_LARGE`). Other changes don't take the lock.
+- A website reference must be an `https` or `http` address, at most 2,048 characters (400 `INVALID_URI`, BQ24).
+- `PATCH` sends only the members to change. `null` removes an optional attribute or the parent. The name and type can't be removed: `null`, or a blank name, gets 400 `REQUIRED`. Saving the values it already has changes nothing, and keeps the revision.
+- A `PATCH` is checked in this order: the body's shape (400, by Hapi before the handler runs, so a malformed body gets 400 even without `If-Match`), the organisation exists (404), its revision (428 or 412), the body's `type` and `id` (409 `ID_MISMATCH`), whether it changes anything (if not, 200 with the organisation as it is, D40), the type and parent exist (404), the name (409), then the hierarchy (422). The rules (section 5) check "no change" after the references, names and hierarchy; checking it first gives the same answer, because saved values were valid when saved and organisations are never deleted.
+- Data assets, people, delivery groups and child organisations link to an organisation by its internal ID, so a rename keeps every link.
+- Each organisation created or changed logs one line (`Organisation created` or `Organisation changed`, both with ECS `event.type` `change`, told apart by `event.action`) with its ID, never its name or what was typed. Who created and last changed it are saved with it (`systemCreatedByUserId` and `systemUpdatedByUserId`), but not logged or returned. The audit event for the Security Operations Centre comes with the audit plugin.
 
 ## How every route behaves
 
@@ -255,13 +275,23 @@ To answer with a specific error, throw `jsonApiError([errorObject('CODE', { sour
 
 ### Request bodies
 
-A route that creates a resource validates its body with `newResourceDocument(attributes)` from [src/json-api/new-resource.js](./src/json-api/new-resource.js), built from the Joi fields in [src/json-api/request-fields.js](./src/json-api/request-fields.js), then calls `attributesOfNewResource(payload, type)`:
+A route that creates a resource validates its body with `newResourceDocument(attributes, relationships)` from [src/json-api/new-resource.js](./src/json-api/new-resource.js), built from the Joi fields in [src/json-api/request-fields.js](./src/json-api/request-fields.js) and `toOneRelationship` in [src/json-api/relationships.js](./src/json-api/relationships.js), then calls `attributesOfNewResource(payload, type)`, or `newResourceContent(payload, type)` for its attributes and relationships. A route that changes one (PATCH) uses `changedResourceDocument({ attributes, relationships })` and `changeContent(payload, { type, id })` from [src/json-api/changed-resource.js](./src/json-api/changed-resource.js):
 
 - an unknown member, anywhere in the document, gets 400 `UNKNOWN_MEMBER`: it's never ignored
 - a missing required member gets 400 `REQUIRED`; text that's too long 400 `TOO_LONG`; a value of the wrong type or format 400 `INVALID_FORMAT`; and an address that isn't an `https` or `http` web address 400 `INVALID_URI`
 - a `type` that isn't the address's gets 409 `ID_MISMATCH`, and then a client-generated `id` 403 `READ_ONLY`, because the service sets every ID
+- on a change, a `type` or `id` that isn't the address's gets 409 `ID_MISMATCH`. `null` removes an optional member. A member wrapped in `notRemovable(…)`, such as a name, gets 400 `REQUIRED` for `null` or blank text, rather than being taken as not sent
+- a to-one relationship's linkage of another type gets 400 `INVALID_FORMAT`
 
 Text is trimmed and normalised to Unicode NFC, and text that's empty once trimmed counts as not sent: a required member is then missing, and an optional one is left out. Text refuses characters a person can't see, or that change how the text around them is shown, because they could hide text, make one value look like another or show it reversed (400 `INVALID_FORMAT`): control characters, format characters (Unicode `Cf`: zero-width, direction and tag characters), lone surrogates, private-use characters, line and paragraph separators, and characters Unicode says are drawn as nothing (`Default_Ignorable_Code_Point`, which includes blank fillers and variation selectors). Only longer text (`requestFields.text`) may hold line breaks, each kept as a new line. Codes are kept exactly as sent.
+
+### Lists in pages
+
+A list that's paged accepts `page[number]` (from 1) and `page[size]` (1 to 100, 10 by default), with the Joi rules in `pageQueryParameters` from [src/json-api/pages.js](./src/json-api/pages.js). Anything else gets 400 `INVALID_QUERY_PARAMETER`. `pageLinksAndMeta` gives the `links` (`self`, `first`, `prev`, `next` and `last`) and `meta` (`total`, and `page` with `number`, `size` and `totalPages`). A page past the last has no items, still gives the total, and its `prev` link is the last page.
+
+### Changes: ETag and If-Match
+
+[src/json-api/entity-tags.js](./src/json-api/entity-tags.js) applies [ADR 0003](./docs/adr/0003-optimistic-concurrency.md). A resource that can change is sent with its revision as a strong `ETag`, such as `"7"` (`withEntityTag`). A change must send exactly that value in `If-Match` (`matchingRevision`): without it, 428 `REVISION_REQUIRED`; with anything else, including `*`, a weak tag or a list of tags, or if someone else saved first, 412 `REVISION_MISMATCH`, logged as a security event. A read with the current `ETag` in `If-None-Match` gets 304 with no body.
 
 ### Security headers
 
@@ -300,7 +330,7 @@ Every route that changes data (any method other than GET, HEAD or OPTIONS) must 
 ### Logging
 
 - Each request is logged once, with the method, the route's path template (such as `/v1/data-assets/{dataAssetIdentifier}`), the status and the time taken. The address and its query string are never logged: search words go in query strings. `GET /health` isn't logged.
-- Security events are logged at `warn` with a reason code in `event.reason` and, once a token has been accepted, the user's Entra Object ID in `user.id`, never their name or email address: every 403, with its error code (such as `FORBIDDEN`), a request that fails validation (`ERR_VALIDATION_FAILED`, with up to 10 failing paths and Joi's error types, never the value sent, and never the name of an unknown member or query parameter) and a rate limit reached (`ERR_RATE_LIMIT_REACHED`). Refused tokens are described under [Authentication](#authentication).
+- Security events are logged at `warn` with a reason code in `event.reason` and, once a token has been accepted, the user's Entra Object ID in `user.id`, never their name or email address: every 403, with its error code (such as `FORBIDDEN`), a request that fails validation (`ERR_VALIDATION_FAILED`, with up to 10 failing paths and Joi's error types, never the value sent, and never the name of an unknown member or query parameter), a change against an old revision (`ERR_REVISION_MISMATCH`) and a rate limit reached (`ERR_RATE_LIMIT_REACHED`). Refused tokens are described under [Authentication](#authentication).
 - An unexpected error is logged once at `error` with its type, code and call stack, never its message, which can hold values from the request or the database. Hapi's own plain-text debug output to stderr is off. The same goes for a failure to start, logged at `fatal`, and an unhandled promise rejection: the process prints only a generic message to stderr.
 - `trace.id` is CDP's request ID, from the `x-cdp-request-id` header. It's only logged when it's 1 to 64 letters, digits, `_` or `-`, so a caller can't put other text in the logs.
 - Log objects are built from fixed fields. Never spread request data into a log call: CDP sends any line whose `log.level` is `audit` to the audit stream, so a request must never be able to set a field.
@@ -362,7 +392,9 @@ Routes reach MongoDB only through repositories ([src/repositories](./src/reposit
 - `queryOptions` adds `maxTimeMS` from `MONGO_QUERY_TIMEOUT_MILLISECONDS` to every query, and `caseInsensitiveQueryOptions` and `sortedByTitleOptions` add the case-insensitive collation, so uniqueness checks and sorts by title or name use their index
 - `updateAtRevision` saves a change only at the revision the user last read (`systemRevisionNumber`), and says whether the record was updated, not found or changed by someone else. It refuses an ID that isn't a BSON UUID, a revision that isn't a whole number, any update operator other than `$set`, `$unset`, `$inc`, `$push`, `$pull` and `$addToSet`, and any change to `_id` or the audit and revision attributes (`systemCreated…`, `systemUpdated…` and `systemRevisionNumber`)
 - `createdAttributes` and `createdAndUpdatedAttributes` set the system attributes on new records
-- `listReferenceValues` and `addReferenceValue` read and add reference values. They accept only a reference collection, and only that list's fields as text. A value whose code or name is in use isn't added, and the result says which, or both
+- `listReferenceValues` and `addReferenceValue` read and add reference values, and `referenceValueExists` checks a code is in its list. They accept only a reference collection, and only that list's fields as text. A value whose code or name is in use isn't added, and the result says which, or both
+- [src/repositories/organisations.js](./src/repositories/organisations.js) lists, reads, adds and changes organisations, checks a name is in use ignoring case, and reads the hierarchy. It accepts only an organisation's own fields, as text, and a parent's internal ID, and gives back only the fields the API shows. A new organisation whose name is in use isn't saved, and the result says so. A change is saved only at the revision the user last read. A change to a name in use throws MongoDB's duplicate key error (`isDuplicateKey`), because in a transaction it must abort it: the route turns it into 409 `NAME_IN_USE` once the transaction is over
+- `inTransaction` runs a check and the write it allows in one transaction, with majority reads and writes, where MongoDB runs transactions, and on its own where it doesn't. A check that reads other documents also needs a lock, because transactions only conflict when they write the same document
 - `writeWithFollowUp` saves 2 writes that belong together, such as a change and its change history entry. In a transaction, reads and writes use a majority, and each commit attempt waits no longer than `MONGO_QUERY_TIMEOUT_MILLISECONDS`. If the commit's outcome is unknown (the error has MongoDB's `UnknownTransactionCommitResult` label, for example after a commit attempt runs past that time or the connection drops), the error is thrown but the writes may still have been saved, so callers must never assume nothing was written
 
 ### If MongoDB refuses validators or transactions
@@ -594,6 +626,8 @@ async function doStuff(server) {
 ```
 
 Keep it small and atomic.
+
+To wait while someone else holds a lock, use `waitForLock(locker, resource, { attempts, intervalMilliseconds, failureMessage })`, which throws a `LockUnavailableError` (code `ERR_LOCK_UNAVAILABLE`) if it's still held after the last attempt, and free it with `freeLock(lock, logger, failureMessage)`, which logs a warning rather than throwing ([src/common/helpers/mongo-lock.js](./src/common/helpers/mongo-lock.js)). Database set-up uses the `catalogue-database-set-up` lock, and a change of parent organisation the `organisation-hierarchy` lock.
 
 You may use **using** for the lock resource management.
 Note test coverage reports do not like that syntax.

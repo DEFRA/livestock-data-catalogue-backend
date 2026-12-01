@@ -1,6 +1,4 @@
-import { setTimeout as wait } from 'node:timers/promises'
-
-import { errorLogFields } from '#/common/helpers/logging/unexpected-error.js'
+import { freeLock, waitForLock } from '#/common/helpers/mongo-lock.js'
 import { catalogueCollections } from '#/database/catalogue-collections.js'
 import { ensureCollections, ensureIndexes } from '#/database/collections.js'
 import {
@@ -20,22 +18,6 @@ const DEFAULT_LOCK_WAIT = Object.freeze({
   attempts: 65,
   intervalMilliseconds: 2000
 })
-
-async function takeLock(locker, { attempts, intervalMilliseconds }) {
-  for (let attempt = 1; attempt <= attempts; attempt++) {
-    const lock = await locker.lock(SET_UP_LOCK_RESOURCE)
-    if (lock) {
-      return lock
-    }
-    if (attempt < attempts) {
-      await wait(intervalMilliseconds)
-    }
-  }
-
-  throw new Error(
-    'Could not take the database set-up lock: another instance is still setting up the database'
-  )
-}
 
 function logValidatorFallbacks(logger, fallbacks) {
   if (fallbacks.length === 0) {
@@ -59,19 +41,6 @@ function logValidatorFallbacks(logger, fallbacks) {
   )
 }
 
-// A lock that can't be freed expires on its own within 2 minutes. Never let
-// this hide why set-up failed, if it did
-async function freeLock(lock, logger) {
-  try {
-    await lock.free()
-  } catch (error) {
-    logger.warn(
-      { error: errorLogFields(error) },
-      'Could not free the database set-up lock: it expires within 2 minutes'
-    )
-  }
-}
-
 /**
  * Sets up the catalogue's database at start-up, under a lock so only one
  * instance does it at a time: creates the collections with their
@@ -92,7 +61,11 @@ export async function setUpDatabase({
   now = () => new Date(),
   lockWait = DEFAULT_LOCK_WAIT
 }) {
-  const lock = await takeLock(locker, lockWait)
+  const lock = await waitForLock(locker, SET_UP_LOCK_RESOURCE, {
+    ...lockWait,
+    failureMessage:
+      'Could not take the database set-up lock: another instance is still setting up the database'
+  })
 
   try {
     const fallbacks = await ensureCollections(db, catalogueCollections)
@@ -103,6 +76,11 @@ export async function setUpDatabase({
     logValidatorFallbacks(logger, fallbacks)
     logger.info('Database set up')
   } finally {
-    await freeLock(lock, logger)
+    // Never let failing to free the lock hide why set-up failed, if it did
+    await freeLock(
+      lock,
+      logger,
+      'Could not free the database set-up lock: it expires within 2 minutes'
+    )
   }
 }

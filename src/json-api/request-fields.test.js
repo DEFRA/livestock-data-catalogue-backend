@@ -1,6 +1,10 @@
 import Joi from 'joi'
 
-import { NOT_A_WEB_ADDRESS, requestFields } from './request-fields.js'
+import {
+  NOT_A_WEB_ADDRESS,
+  notRemovable,
+  requestFields
+} from './request-fields.js'
 
 // The Joi error types a value gets, as Hapi validates a request: every
 // problem, with conversions such as trimming applied
@@ -219,5 +223,30 @@ describe('#request fields', () => {
         'string.max'
       ])
     })
+  })
+})
+
+describe('#a member a change cannot remove', () => {
+  const name = notRemovable(requestFields.name)
+
+  test.each([
+    ['empty text', ''],
+    ['text that is empty once trimmed', '   '],
+    ['null', null]
+  ])('reports %s as missing', (_description, value) => {
+    expect(problemsWith(name, value)).toEqual(['any.required'])
+  })
+
+  test('keeps the member’s other rules', () => {
+    expect(problemsWith(name, 'N'.repeat(201))).toEqual(['string.max'])
+    expect(problemsWith(name, 7)).toEqual(['string.base'])
+    expect(convertedValue(name, '  Example Agency  ')).toBe('Example Agency')
+  })
+
+  test('reports a null linkage as missing', () => {
+    const linkage = notRemovable(Joi.object({ id: Joi.string() }))
+
+    expect(problemsWith(linkage, null)).toEqual(['any.required'])
+    expect(problemsWith(linkage, 'text')).toEqual(['object.base'])
   })
 })

@@ -1,8 +1,6 @@
-import { MongoServerError } from 'mongodb'
-
-import { DUPLICATE_KEY_ERROR_CODE } from '#/common/constants/database.js'
 import { MAX_REFERENCE_LIST_VALUES } from '#/common/constants/limits.js'
 import { referenceValueFieldNames } from '#/database/validators/reference-values.js'
+import { isDuplicateKey } from '#/repositories/duplicate-keys.js'
 import { newId } from '#/repositories/ids.js'
 import {
   caseInsensitiveQueryOptions,
@@ -77,12 +75,6 @@ async function findWhatIsInUse(collection, { code, name }, duplicateKeyError) {
   return { codeInUse, nameInUse }
 }
 
-function isDuplicateKey(error) {
-  return (
-    error instanceof MongoServerError && error.code === DUPLICATE_KEY_ERROR_CODE
-  )
-}
-
 /**
  * Every value in a reference list, by name A to Z ignoring case, which the
  * list's unique name index serves.
@@ -145,4 +137,25 @@ export async function addReferenceValue(
   }
 
   return { added: true, value: { ...fields, systemCreatedDateTime: now } }
+}
+
+/**
+ * Whether a reference list holds a value with this code, exactly as typed,
+ * such as an organisation's type (S02).
+ * @param {import('mongodb').Db} db
+ * @param {string} collectionName one of the 13 reference collections
+ * @param {string} code
+ * @returns {Promise<boolean>}
+ */
+export async function referenceValueExists(db, collectionName, code) {
+  fieldNamesOf(collectionName)
+
+  if (typeof code !== 'string') {
+    throw new TypeError("A reference value's code is text")
+  }
+
+  const count = await db
+    .collection(collectionName)
+    .countDocuments({ code }, queryOptions({ limit: ONE_DOCUMENT }))
+  return count > 0
 }

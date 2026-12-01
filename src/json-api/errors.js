@@ -63,6 +63,16 @@ const ERRORS = Object.freeze({
     title: 'Not found',
     detail: 'The resource does not exist'
   },
+  UNKNOWN_CODE: {
+    status: 404,
+    title: 'Unknown code',
+    detail: 'The code is not recognised'
+  },
+  UNKNOWN_PARENT_ORGANISATION: {
+    status: 404,
+    title: 'Unknown parent organisation',
+    detail: 'The parent Organisation does not exist'
+  },
   NOT_ACCEPTABLE: {
     status: 406,
     title: 'Not acceptable',
@@ -84,6 +94,11 @@ const ERRORS = Object.freeze({
     title: 'Name already in use',
     detail: 'The name is already in use'
   },
+  REVISION_MISMATCH: {
+    status: 412,
+    title: 'Revision mismatch',
+    detail: 'Someone else has saved a change since you opened this page'
+  },
   TOO_LARGE: {
     status: 413,
     title: 'Content too large',
@@ -95,10 +110,20 @@ const ERRORS = Object.freeze({
     detail:
       'The request body must be sent as application/vnd.api+json with no media type parameters other than profile'
   },
+  CIRCULAR_HIERARCHY: {
+    status: 422,
+    title: 'Circular hierarchy',
+    detail: 'An Organisation cannot be its own ancestor'
+  },
   DELIVERY_MECHANISM_NOT_A_TYPE: {
     status: 422,
     title: 'Not a data asset type',
     detail: 'Delivery mechanisms belong to Distribution Type'
+  },
+  REVISION_REQUIRED: {
+    status: 428,
+    title: 'Revision required',
+    detail: 'Send the ETag from your last read in the If-Match header'
   },
   TOO_MANY_REQUESTS: {
     status: 429,

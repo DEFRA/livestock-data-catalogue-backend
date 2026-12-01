@@ -3,6 +3,7 @@ import { ClientSession } from 'mongodb'
 import { connectToTestDatabase } from '#test/helpers/test-database.js'
 import { idFromText } from '#/repositories/ids.js'
 import {
+  inTransaction,
   supportsTransactions,
   writeWithFollowUp
 } from '#/repositories/transactions.js'
@@ -208,6 +209,60 @@ describe('#transactions', () => {
         })
       ).rejects.toThrow('main write refused')
       expect(followUp).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('reads and writes that must see one consistent database', () => {
+    test('run in one transaction, with majority reads and writes, and give its result', async () => {
+      const withTransaction = vi.spyOn(
+        ClientSession.prototype,
+        'withTransaction'
+      )
+
+      const result = await inTransaction(
+        { client: testDatabase.client, transactionsSupported: true },
+        async (session) => {
+          expect(session).toBeInstanceOf(ClientSession)
+          await mainRecords.insertOne({ label: 'consistent' }, { session })
+          return 'saved'
+        }
+      )
+
+      expect(result).toBe('saved')
+      expect(await mainRecords.countDocuments({ label: 'consistent' })).toBe(1)
+      expect(withTransaction).toHaveBeenCalledWith(expect.any(Function), {
+        readConcern: { level: 'majority' },
+        writeConcern: { w: 'majority' },
+        readPreference: 'primary',
+        maxCommitTimeMS: 5000
+      })
+    })
+
+    test('save nothing when the work fails in a transaction, and pass the failure on', async () => {
+      await expect(
+        inTransaction(
+          { client: testDatabase.client, transactionsSupported: true },
+          async (session) => {
+            await mainRecords.insertOne({ label: 'rolled back' }, { session })
+            throw new Error('check refused')
+          }
+        )
+      ).rejects.toThrow('check refused')
+
+      expect(await mainRecords.countDocuments({})).toBe(0)
+    })
+
+    test('run once with no session without transactions', async () => {
+      const work = vi.fn().mockResolvedValue('saved')
+
+      await expect(
+        inTransaction(
+          { client: testDatabase.client, transactionsSupported: false },
+          work
+        )
+      ).resolves.toBe('saved')
+      expect(work).toHaveBeenCalledTimes(1)
+      expect(work).toHaveBeenCalledWith(undefined)
     })
   })
 })
