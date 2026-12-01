@@ -10,6 +10,7 @@ import {
   addOrganisation,
   changeOrganisation,
   findOrganisation,
+  findOrganisations,
   isNameInUse,
   listOrganisations,
   organisationExists,
@@ -229,6 +230,42 @@ describe('#organisations repository', () => {
 
       await expect(organisationExists(db, added.id)).resolves.toBe(true)
       await expect(organisationExists(db, UNKNOWN_ID)).resolves.toBe(false)
+    })
+
+    test('finds several by their internal IDs, each once, leaving out an ID that names none', async () => {
+      const agency = await add('Example Agency')
+      const department = await add('Example Department')
+
+      const found = await findOrganisations(db, [
+        agency.id,
+        department.id,
+        agency.id,
+        UNKNOWN_ID
+      ])
+
+      expect(found.sort((a, b) => a.name.localeCompare(b.name))).toEqual([
+        agency,
+        department
+      ])
+    })
+
+    test('reads nothing for no IDs', async () => {
+      const find = vi.spyOn(
+        db.collection(collectionNames.organisations).constructor.prototype,
+        'find'
+      )
+
+      await expect(findOrganisations(db, [])).resolves.toEqual([])
+      expect(find).not.toHaveBeenCalled()
+    })
+
+    test.each([
+      ['more than 100 IDs', Array.from({ length: 101 }, () => UNKNOWN_ID)],
+      ['IDs that are not a list', UNKNOWN_ID],
+      ['an ID that is not a UUID', ['APHA']],
+      ['a query operator', [{ $ne: null }]]
+    ])('refuses %s', async (_scenario, ids) => {
+      await expect(findOrganisations(db, ids)).rejects.toThrow(TypeError)
     })
   })
 

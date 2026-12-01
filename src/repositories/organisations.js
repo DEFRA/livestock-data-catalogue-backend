@@ -34,6 +34,8 @@ const TEXT_FIELDS = Object.freeze([
 ])
 const PARENT_FIELD = 'parentOrganisationId'
 const ONE_DOCUMENT = 1
+// A page holds at most 100 records, each with one organisation
+const MAX_ORGANISATIONS_READ_AT_ONCE = 100
 
 // What the API shows: never who created or changed it
 const SHOWN_FIELDS = shownFieldsProjection([
@@ -153,6 +155,35 @@ export async function findOrganisation(db, id, { forChange = false } = {}) {
   )
 
   return document && toOrganisation(document)
+}
+
+/**
+ * The organisations with these IDs, such as the organisations of a page of
+ * people, in no particular order. An ID that names none is left out.
+ * @param {import('mongodb').Db} db
+ * @param {string[]} ids internal IDs, as lower-case UUID text, at most 100
+ * @returns {Promise<object[]>}
+ */
+export async function findOrganisations(db, ids) {
+  if (!Array.isArray(ids) || ids.length > MAX_ORGANISATIONS_READ_AT_ONCE) {
+    throw new TypeError(
+      `At most ${MAX_ORGANISATIONS_READ_AT_ONCE} organisations are read at once`
+    )
+  }
+
+  const uniqueIds = [...new Set(ids)]
+  if (uniqueIds.length === 0) {
+    return []
+  }
+
+  const documents = await organisations(db)
+    .find(
+      { _id: { $in: uniqueIds.map(idFromText) } },
+      queryOptions({ projection: SHOWN_FIELDS, limit: uniqueIds.length })
+    )
+    .toArray()
+
+  return documents.map(toOrganisation)
 }
 
 /**

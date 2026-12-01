@@ -12,12 +12,6 @@ import {
 // the list must be empty once B13 is done. A test fails if a route on it is
 // registered, so it can't go stale.
 const NOT_BUILT_YET = new Set([
-  // B7: people and the directory search
-  'listPeople',
-  'registerPerson',
-  'searchPeople',
-  'getPerson',
-  'searchDirectoryUsers',
   // B8: create, read and delete draft data assets
   'createDataAsset',
   'getDataAsset',

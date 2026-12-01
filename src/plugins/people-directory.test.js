@@ -1,8 +1,13 @@
 import Hapi from '@hapi/hapi'
 import { WebIdentityTokenProvider } from '@defra/hapi-auth-oidc'
 
-import { directoryFailures } from '#/clients/directory-failures.js'
 import {
+  DirectoryUnavailableError,
+  directoryFailures
+} from '#/clients/directory-failures.js'
+import {
+  callDirectory,
+  describePeople,
   directoryCallerOf,
   peopleDirectory
 } from '#/plugins/people-directory.js'
@@ -162,5 +167,79 @@ describe('#peopleDirectory plugin', () => {
       /^https:\/\/graph\.microsoft\.com\/v1\.0\/users\//
     )
     expect(graphCall.headers.get('authorization')).toBe('Bearer graph.token')
+  })
+})
+
+describe('#callDirectory', () => {
+  function requestWith(peopleDirectoryStandIn) {
+    return {
+      auth: {
+        credentials: { user: { id: USER_ID } },
+        artifacts: { accessToken: ACCESS_TOKEN }
+      },
+      logger: { error: vi.fn() },
+      peopleDirectory: peopleDirectoryStandIn
+    }
+  }
+
+  test('gives the call the directory and the caller, and passes on its answer', async () => {
+    const directory = { readPerson: vi.fn().mockResolvedValue('answer') }
+    const request = requestWith(directory)
+
+    await expect(
+      callDirectory(request, (given, caller) => given.readPerson(caller))
+    ).resolves.toBe('answer')
+    expect(directory.readPerson).toHaveBeenCalledWith({
+      userId: USER_ID,
+      accessToken: ACCESS_TOKEN
+    })
+  })
+
+  test('answers a directory failure with 503 DIRECTORY_UNAVAILABLE, and logs it', async () => {
+    const request = requestWith({})
+
+    const error = await callDirectory(request, () => {
+      throw new DirectoryUnavailableError(directoryFailures.graphTimedOut)
+    }).catch((caught) => caught)
+
+    expect(error.output.statusCode).toBe(503)
+    expect(error.data.jsonApiErrors).toEqual([
+      expect.objectContaining({ code: 'DIRECTORY_UNAVAILABLE' })
+    ])
+    expect(request.logger.error).toHaveBeenCalledTimes(1)
+  })
+
+  test('passes on any other error, such as a coding mistake', async () => {
+    const bug = new TypeError('a coding mistake')
+    const request = requestWith({})
+
+    await expect(
+      callDirectory(request, () => {
+        throw bug
+      })
+    ).rejects.toBe(bug)
+    expect(request.logger.error).not.toHaveBeenCalled()
+  })
+})
+
+describe('#describePeople', () => {
+  test('logs a directory failure and still gives the details it has', async () => {
+    const details = new Map()
+    const failure = new DirectoryUnavailableError(
+      directoryFailures.graphThrottled
+    )
+    const request = {
+      auth: {
+        credentials: { user: { id: USER_ID } },
+        artifacts: { accessToken: ACCESS_TOKEN }
+      },
+      logger: { error: vi.fn() },
+      peopleDirectory: {
+        describePeople: vi.fn().mockResolvedValue({ details, failure })
+      }
+    }
+
+    await expect(describePeople(request, [PERSON_ID])).resolves.toBe(details)
+    expect(request.logger.error).toHaveBeenCalledTimes(1)
   })
 })

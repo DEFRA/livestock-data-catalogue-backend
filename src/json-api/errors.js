@@ -28,6 +28,16 @@ const ERRORS = Object.freeze({
     title: 'Invalid URI',
     detail: 'The reference must be a valid URI'
   },
+  SEARCH_TERMS_TOO_LONG: {
+    status: 400,
+    title: 'Search terms too long',
+    detail: 'Search terms must be 100 characters or fewer'
+  },
+  SEARCH_TERMS_TOO_SHORT: {
+    status: 400,
+    title: 'Search terms too short',
+    detail: 'Enter at least 2 characters'
+  },
   REQUIRED: {
     status: 400,
     title: 'Required',
@@ -99,6 +109,11 @@ const ERRORS = Object.freeze({
     title: 'Name already in use',
     detail: 'The name is already in use'
   },
+  PERSON_ALREADY_REGISTERED: {
+    status: 409,
+    title: 'Person already registered',
+    detail: 'That Person is already registered'
+  },
   REVISION_MISMATCH: {
     status: 412,
     title: 'Revision mismatch',
@@ -125,6 +140,11 @@ const ERRORS = Object.freeze({
     title: 'Not a data asset type',
     detail: 'Delivery mechanisms belong to Distribution Type'
   },
+  PERSON_NOT_IN_DIRECTORY: {
+    status: 422,
+    title: 'Person not in Entra ID',
+    detail: 'The person was not found in Entra ID'
+  },
   REVISION_REQUIRED: {
     status: 428,
     title: 'Revision required',
@@ -139,6 +159,11 @@ const ERRORS = Object.freeze({
     status: 500,
     title: 'Unexpected error',
     detail: 'Something went wrong'
+  },
+  DIRECTORY_UNAVAILABLE: {
+    status: 503,
+    title: 'Directory unavailable',
+    detail: 'Microsoft Entra ID could not be reached. Try again later'
   }
 })
 

@@ -11,5 +11,6 @@ export const httpStatus = Object.freeze({
   contentTooLarge: 413,
   unsupportedMediaType: 415,
   tooManyRequests: 429,
-  internalServerError: 500
+  internalServerError: 500,
+  serviceUnavailable: 503
 })

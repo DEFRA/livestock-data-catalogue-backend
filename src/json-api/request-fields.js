@@ -11,10 +11,40 @@ import {
   CODE_PATTERN,
   WEB_ADDRESS_PATTERN
 } from '#/common/constants/patterns.js'
+import { searchTextProblems, tidySearchText } from '#/domain/people-searches.js'
 
 // The Joi error type for an address that isn't an allowed web address. The
 // service answers it with 400 INVALID_URI (rules, section 5.1)
 export const NOT_A_WEB_ADDRESS = 'string.webAddress'
+
+// The Joi error types for search text that's too short or too long. The
+// service answers them with 400 SEARCH_TERMS_TOO_SHORT and
+// SEARCH_TERMS_TOO_LONG (rules, section 10)
+export const SEARCH_TEXT_TOO_SHORT = 'searchText.tooShort'
+export const SEARCH_TEXT_TOO_LONG = 'searchText.tooLong'
+const SEARCH_TEXT_NOT_ALLOWED = 'string.pattern.base'
+
+const SEARCH_TEXT_ERROR_TYPES = Object.freeze({
+  [searchTextProblems.tooShort]: SEARCH_TEXT_TOO_SHORT,
+  [searchTextProblems.tooLong]: SEARCH_TEXT_TOO_LONG,
+  [searchTextProblems.notAllowed]: SEARCH_TEXT_NOT_ALLOWED
+})
+
+function toSearchText(value, helpers) {
+  const { text, problem } = tidySearchText(value)
+  return problem ? helpers.error(SEARCH_TEXT_ERROR_TYPES[problem]) : text
+}
+
+// Joi refuses empty text before the search text rules run: it's too short,
+// not missing
+function reportEmptyAsTooShort(problems) {
+  for (const problem of problems) {
+    if (problem.code === 'string.empty') {
+      problem.code = SEARCH_TEXT_TOO_SHORT
+    }
+  }
+  return problems
+}
 
 const WEB_ADDRESS_SCHEMES = ['https', 'http']
 
@@ -81,7 +111,17 @@ export const requestFields = Object.freeze({
       isWebAddress(value) ? value : helpers.error(NOT_A_WEB_ADDRESS)
     )
     .messages({ [NOT_A_WEB_ADDRESS]: '{{#label}} must be a web address' })
-    .empty('')
+    .empty(''),
+  // Words to find in people's names, tidied (`tidySearchText`). Empty or
+  // blank text is too short, not missing
+  searchText: Joi.string()
+    .custom(toSearchText)
+    .messages({
+      [SEARCH_TEXT_TOO_SHORT]: '{{#label}} is too short',
+      [SEARCH_TEXT_TOO_LONG]: '{{#label}} is too long',
+      [SEARCH_TEXT_NOT_ALLOWED]: '{{#label}} has characters a name never has'
+    })
+    .error(reportEmptyAsTooShort)
 })
 
 // Joi's error type for a member that's missing. The service answers it with
