@@ -1,3 +1,4 @@
+import { logSecurityEvent } from '#/common/helpers/logging/security-event.js'
 import {
   describeValidationProblems,
   validationError
@@ -14,15 +15,16 @@ import {
 export function failAction(request, _h, error) {
   const source = error.output?.payload?.validation?.source
 
-  request.logger.warn(
-    {
+  logSecurityEvent(request, {
+    reason: 'ERR_VALIDATION_FAILED',
+    message: 'Request validation failed',
+    fields: {
       validation: {
         source,
         problems: describeValidationProblems(error.details)
       }
-    },
-    'Request validation failed'
-  )
+    }
+  })
 
   throw validationError(source, error.details)
 }

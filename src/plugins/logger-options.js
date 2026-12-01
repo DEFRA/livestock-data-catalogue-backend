@@ -19,6 +19,12 @@ const formatters = {
 export const loggerOptions = {
   enabled: logConfig.isEnabled,
   ignorePaths: ['/health'],
+  // The request logger writes its own line for each request, with fixed
+  // fields. hapi-pino's would hold the address with its query string.
+  logRequestComplete: false,
+  // hapi-pino would otherwise add the whole request, with its query values,
+  // to every line a request logs
+  getChildBindings: () => ({}),
   redact: {
     paths: logConfig.redact,
     remove: true

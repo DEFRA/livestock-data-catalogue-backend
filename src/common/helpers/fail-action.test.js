@@ -8,8 +8,13 @@ function validationFailure(source, details) {
   }
 }
 
+const USER_ID = '00000000-0000-4000-8000-000000000001'
+
 function requestWithLogger() {
-  return { logger: { warn: vi.fn() } }
+  return {
+    auth: { credentials: { user: { id: USER_ID }, scope: [] } },
+    logger: { warn: vi.fn() }
+  }
 }
 
 describe('#failAction', () => {
@@ -28,6 +33,13 @@ describe('#failAction', () => {
 
     expect(request.logger.warn).toHaveBeenCalledWith(
       {
+        event: {
+          category: ['web'],
+          type: ['denied'],
+          outcome: 'failure',
+          reason: 'ERR_VALIDATION_FAILED'
+        },
+        user: { id: USER_ID },
         validation: {
           source: 'payload',
           problems: [
