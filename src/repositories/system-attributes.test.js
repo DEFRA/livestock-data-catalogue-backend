@@ -146,6 +146,90 @@ describe('#updateAtRevision', () => {
     expect(matching).toBe(1)
   })
 
+  test('checks whether the record exists on the primary, so a secondary that is behind cannot say it is not found', async () => {
+    const record = await insertRecord()
+    const countDocuments = vi.spyOn(records, 'countDocuments')
+
+    await updateAtRevision(records, {
+      id: record._id,
+      revision: 7,
+      update: { $set: { name: 'Too late' } },
+      userId: EDITOR_ID,
+      now: UPDATED_AT
+    })
+
+    expect(countDocuments).toHaveBeenCalledWith(
+      { _id: record._id },
+      expect.objectContaining({ readPreference: 'primary', maxTimeMS: 5000 })
+    )
+    countDocuments.mockRestore()
+  })
+
+  describe('refusing a change that could get round the checks', () => {
+    async function expectRefused(change, message) {
+      const record = await insertRecord()
+
+      await expect(
+        updateAtRevision(records, {
+          id: record._id,
+          revision: 1,
+          update: { $set: { name: 'Should not be saved' } },
+          userId: EDITOR_ID,
+          now: UPDATED_AT,
+          ...change
+        })
+      ).rejects.toThrow(message)
+      expect(await records.findOne({ _id: record._id })).toEqual(record)
+    }
+
+    test.each([
+      ['a query operator', { $gte: 1 }],
+      ['text', '1'],
+      ['revision 0', 0],
+      ['a fraction', 1.5]
+    ])('refuses %s as the revision', async (_description, revision) => {
+      await expectRefused(
+        { revision },
+        'A revision must be a whole number of 1 or more'
+      )
+    })
+
+    test('refuses an ID that is text rather than a BSON UUID', async () => {
+      await expectRefused(
+        { id: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' },
+        'A record ID must be a BSON UUID'
+      )
+    })
+
+    test.each([
+      ['$rename', { $rename: { name: 'title' } }],
+      ['$setOnInsert', { $setOnInsert: { name: 'Inserted' } }],
+      ['$currentDate', { $currentDate: { systemUpdatedDateTime: true } }]
+    ])('refuses the %s update operator', async (operator, update) => {
+      await expectRefused(
+        { update },
+        `The update operator ${operator} is not allowed`
+      )
+    })
+
+    test.each([
+      ['set who created it', { $set: { systemCreatedByUserId: EDITOR_ID } }],
+      ['remove when it was created', { $unset: { systemCreatedDateTime: '' } }],
+      ['move its revision on', { $inc: { systemRevisionNumber: 5 } }],
+      ['change its ID', { $set: { _id: newId() } }],
+      [
+        'change part of a system attribute',
+        { $set: { 'systemCreatedDateTime.x': 1 } }
+      ],
+      ['use an operator as a field', { $set: { $where: 'true' } }]
+    ])('refuses an update that tries to %s', async (_description, update) => {
+      await expectRefused(
+        { update },
+        'An update cannot change the system attributes'
+      )
+    })
+  })
+
   test('applies the change inside the caller’s transaction when given its session', async () => {
     const record = await insertRecord()
 

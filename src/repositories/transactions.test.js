@@ -87,6 +87,24 @@ describe('#transactions', () => {
       expect(await followUps.countDocuments({ mainId: outcome.result })).toBe(1)
     })
 
+    test('waits no longer than MONGO_QUERY_TIMEOUT_MILLISECONDS for the commit, and reads and writes with a majority', async () => {
+      const { ClientSession } = await import('mongodb')
+      const withTransaction = vi.spyOn(
+        ClientSession.prototype,
+        'withTransaction'
+      )
+
+      await writeWithFollowUp(database(), writesFor('bounded'))
+
+      expect(withTransaction).toHaveBeenCalledWith(expect.any(Function), {
+        readConcern: { level: 'majority' },
+        writeConcern: { w: 'majority' },
+        readPreference: 'primary',
+        maxCommitTimeMS: 5000
+      })
+      withTransaction.mockRestore()
+    })
+
     test('saves neither when the follow-up fails, and passes the failure on', async () => {
       await expect(
         writeWithFollowUp(
@@ -136,6 +154,21 @@ describe('#transactions', () => {
       )
       expect(JSON.stringify(logger.error.mock.calls)).not.toContain(
         'private value'
+      )
+    })
+
+    test('names the record whose follow-up is missing, with the internal IDs it is given, so the entry can be found', async () => {
+      await writeWithFollowUp(database(), {
+        ...writesFor('named', { followUpFails: true }),
+        logFields: { dataAsset: { id: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' } }
+      })
+
+      expect(logger.error).toHaveBeenCalledWith(
+        {
+          dataAsset: { id: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' },
+          error: expect.objectContaining({ type: 'Error' })
+        },
+        expect.any(String)
       )
     })
 
