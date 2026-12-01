@@ -1,5 +1,6 @@
 import Boom from '@hapi/boom'
 
+import { httpStatus } from '#/common/constants/http-status.js'
 import { MAX_PAYLOAD_BYTES } from '#/common/constants/limits.js'
 
 // Every error the service answers with, by its stable code. The UI decides by
@@ -88,14 +89,14 @@ const ERRORS = Object.freeze({
 // malformed request, and any server error as unexpected, so no undocumented
 // code is ever sent.
 const CODE_FOR_STATUS = new Map([
-  [400, 'INVALID_DOCUMENT'],
-  [403, 'FORBIDDEN'],
-  [404, 'NOT_FOUND'],
-  [405, 'NOT_FOUND'],
-  [406, 'NOT_ACCEPTABLE'],
-  [413, 'TOO_LARGE'],
-  [415, 'UNSUPPORTED_MEDIA_TYPE'],
-  [429, 'TOO_MANY_REQUESTS']
+  [httpStatus.badRequest, 'INVALID_DOCUMENT'],
+  [httpStatus.forbidden, 'FORBIDDEN'],
+  [httpStatus.notFound, 'NOT_FOUND'],
+  [httpStatus.methodNotAllowed, 'NOT_FOUND'],
+  [httpStatus.notAcceptable, 'NOT_ACCEPTABLE'],
+  [httpStatus.contentTooLarge, 'TOO_LARGE'],
+  [httpStatus.unsupportedMediaType, 'UNSUPPORTED_MEDIA_TYPE'],
+  [httpStatus.tooManyRequests, 'TOO_MANY_REQUESTS']
 ])
 
 // RFC 6750: a refused token gets no reason, so the 401 body has no code
@@ -154,11 +155,15 @@ export function toErrorDocument(error) {
 
   const status = error.output.statusCode
 
-  if (status === 401) {
-    return { statusCode: 401, document: { errors: [UNAUTHORIZED_ERROR] } }
+  if (status === httpStatus.unauthorised) {
+    return {
+      statusCode: httpStatus.unauthorised,
+      document: { errors: [UNAUTHORIZED_ERROR] }
+    }
   }
 
-  const fallbackCode = status >= 500 ? 'UNEXPECTED' : 'INVALID_DOCUMENT'
+  const fallbackCode =
+    status >= httpStatus.internalServerError ? 'UNEXPECTED' : 'INVALID_DOCUMENT'
   const errorForStatus = errorObject(
     CODE_FOR_STATUS.get(status) ?? fallbackCode
   )

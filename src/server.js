@@ -54,7 +54,7 @@ export async function createServer() {
           preload: false
         },
         // Sends `X-XSS-Protection: 0`: OWASP advises turning the browser's
-        // XSS auditor off, as it can itself be abused (TODO-PLAN 5.3)
+        // XSS auditor off, as it can itself be abused
         xss: 'disabled',
         noSniff: true,
         xframe: true

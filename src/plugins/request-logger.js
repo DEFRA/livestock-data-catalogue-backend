@@ -1,6 +1,7 @@
 import hapiPino from 'hapi-pino'
 
 import { config } from '#/config.js'
+import { httpStatus } from '#/common/constants/http-status.js'
 import { logSecurityEvent } from '#/common/helpers/logging/security-event.js'
 import { wellFormedTraceId } from '#/common/helpers/logging/trace-id.js'
 import { loggerOptions } from './logger-options.js'
@@ -33,7 +34,7 @@ function logResponse(request) {
   // Every 403 is a security event: a role or object refused (FORBIDDEN, and
   // codes such as DATA_STEWARD_ONLY), or a change the API never allows (such
   // as READ_ONLY), which only a tampered request sends
-  if (statusCode === 403) {
+  if (statusCode === httpStatus.forbidden) {
     logSecurityEvent(request, {
       reason: response.source?.errors?.[0]?.code ?? 'FORBIDDEN',
       message: 'Access refused'

@@ -1,3 +1,4 @@
+import { httpStatus } from '#/common/constants/http-status.js'
 import { logUnexpectedError } from '#/common/helpers/logging/unexpected-error.js'
 import {
   errorObject,
@@ -103,5 +104,8 @@ function errorResponse(request, h, error) {
 // A server error a route chose to send, such as 503 DIRECTORY_UNAVAILABLE,
 // carries its JSON:API errors and is logged by the route
 function isUnexpected(error) {
-  return error.output.statusCode >= 500 && !error.data?.jsonApiErrors
+  return (
+    error.output.statusCode >= httpStatus.internalServerError &&
+    !error.data?.jsonApiErrors
+  )
 }
