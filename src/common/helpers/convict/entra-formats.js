@@ -26,3 +26,22 @@ export const convictValidateScopeName = {
     }
   }
 }
+
+// Client IDs allowed to call the API (`azp`), separated by commas. Each must be
+// a GUID. Empty means "not configured" outside production.
+export const convictValidateGuidList = {
+  name: 'guid-list',
+  coerce: (value) =>
+    value
+      .split(',')
+      .map((clientId) => clientId.trim())
+      .filter((clientId) => clientId !== ''),
+  validate: function validateGuidList(value) {
+    if (
+      !Array.isArray(value) ||
+      !value.every((clientId) => GUID_PATTERN.test(clientId))
+    ) {
+      throw new Error('must be a list of GUIDs separated by commas, or empty')
+    }
+  }
+}

@@ -2,14 +2,19 @@ import convict from 'convict'
 import convictFormatWithValidator from 'convict-format-with-validator'
 
 import { convictValidateMongoUri } from '#/common/helpers/convict/validate-mongo-uri.js'
+import { convictValidatePositiveInteger } from '#/common/helpers/convict/positive-integer.js'
+import { findUnsafeSettings } from '#/common/helpers/start-up-checks.js'
 import {
+  convictValidateGuidList,
   convictValidateOptionalGuid,
   convictValidateScopeName
 } from '#/common/helpers/convict/entra-formats.js'
 
 convict.addFormat(convictValidateMongoUri)
+convict.addFormat(convictValidateGuidList)
 convict.addFormat(convictValidateOptionalGuid)
 convict.addFormat(convictValidateScopeName)
+convict.addFormat(convictValidatePositiveInteger)
 convict.addFormats(convictFormatWithValidator)
 
 const isProduction = process.env.NODE_ENV === 'production'
@@ -41,7 +46,7 @@ export const config = convict({
     default: 'livestock-data-catalogue-backend'
   },
   cdpEnvironment: {
-    doc: 'The CDP environment the app is running in. With the addition of "local" for local development',
+    doc: 'The CDP environment the app is running in, or "local" for local development. It has no default, so the start-up checks can never pass by accident',
     format: [
       'local',
       'infra-dev',
@@ -52,8 +57,16 @@ export const config = convict({
       'ext-test',
       'prod'
     ],
-    default: 'local',
+    default: null,
     env: 'ENVIRONMENT'
+  },
+  audit: {
+    isEnabled: {
+      doc: 'Whether @defra/cdp-auditing sends audit events. The library reads this variable itself; it is here so the service can refuse to start with auditing off outside local development',
+      format: Boolean,
+      default: true,
+      env: 'CDP_AUDIT_ENABLED'
+    }
   },
   log: {
     isEnabled: {
@@ -74,6 +87,8 @@ export const config = convict({
       default: isProduction ? 'ecs' : 'pino-pretty',
       env: 'LOG_FORMAT'
     },
+    // Deliberately no environment variable: a setting could switch redaction
+    // off (threat model A11). A test fails if one is added.
     redact: {
       doc: 'Log paths to redact',
       format: Array,
@@ -84,9 +99,9 @@ export const config = convict({
   },
   mongo: {
     mongoUrl: {
-      doc: 'URI for mongodb',
+      doc: "URI for mongodb. The default connects to compose.yml's replica set from the host",
       format: String,
-      default: 'mongodb://127.0.0.1:27017/',
+      default: 'mongodb://127.0.0.1:27017/?directConnection=true',
       env: 'MONGO_URI'
     },
     databaseName: {
@@ -133,6 +148,20 @@ export const config = convict({
       env: 'TRACING_HEADER'
     }
   },
+  rateLimit: {
+    searchesPerMinute: {
+      doc: 'How many searches, and separately how many people searches, each user can make in a minute on each instance',
+      format: 'positive-integer',
+      default: 60,
+      env: 'RATE_LIMIT_SEARCHES_PER_MINUTE'
+    },
+    changesPerMinute: {
+      doc: 'How many changes each user can make in a minute on each instance',
+      format: 'positive-integer',
+      default: 30,
+      env: 'RATE_LIMIT_CHANGES_PER_MINUTE'
+    }
+  },
   entra: {
     authorityUrl: {
       doc: 'Microsoft Entra ID sign-in authority (public cloud). The token issuer and signing keys URL are built from it and the tenant ID',
@@ -146,10 +175,16 @@ export const config = convict({
       env: 'ENTRA_TENANT_ID'
     },
     clientId: {
-      doc: 'Application (client) ID of the App Registration that exposes this API. Required in production',
+      doc: "Application (client) ID of the API's App Registration: every access token's audience. Required in production",
       format: 'optional-guid',
       default: '',
       env: 'ENTRA_CLIENT_ID'
+    },
+    allowedClientIds: {
+      doc: "Application (client) IDs of the apps allowed to call the API, separated by commas: the UI's App Registration. Each token's `azp` claim must be one of them. Required in production",
+      format: 'guid-list',
+      default: [],
+      env: 'ENTRA_ALLOWED_CLIENT_IDS'
     },
     apiScope: {
       doc: 'Delegated scope the access token must grant (the `scp` claim)',
@@ -160,10 +195,39 @@ export const config = convict({
   }
 })
 
+assertEnvironmentIsSet()
+
 config.validate({ allowed: 'strict' })
 
 if (isProduction) {
   assertEntraIdConfigured()
+}
+
+assertSafeSettings()
+
+// Every check that depends on the environment would pass by accident if it
+// defaulted to "local", so the service refuses to start without it (BD18)
+function assertEnvironmentIsSet() {
+  if (config.get('cdpEnvironment') === null) {
+    throw new Error(
+      'ENVIRONMENT is not set: set it to the CDP environment, or to local for local development'
+    )
+  }
+}
+
+function assertSafeSettings() {
+  const problems = findUnsafeSettings({
+    environment: config.get('cdpEnvironment'),
+    nodeEnv: process.env.NODE_ENV,
+    log: config.get('log'),
+    auditEnabled: config.get('audit.isEnabled')
+  })
+
+  if (problems.length > 0) {
+    throw new Error(
+      `Unsafe settings for the ${config.get('cdpEnvironment')} environment: ${problems.join('; ')}`
+    )
+  }
 }
 
 // Without these, every protected route returns 401. That is safe, but in
@@ -171,14 +235,15 @@ if (isProduction) {
 function assertEntraIdConfigured() {
   const missingVariables = [
     ['ENTRA_TENANT_ID', config.get('entra.tenantId')],
-    ['ENTRA_CLIENT_ID', config.get('entra.clientId')]
+    ['ENTRA_CLIENT_ID', config.get('entra.clientId')],
+    ['ENTRA_ALLOWED_CLIENT_IDS', config.get('entra.allowedClientIds')]
   ]
-    .filter(([, value]) => value === '')
+    .filter(([, value]) => value.length === 0)
     .map(([name]) => name)
 
   if (missingVariables.length > 0) {
     throw new Error(
-      `Microsoft Entra ID is not configured: set ${missingVariables.join(' and ')}. They are required when NODE_ENV is production`
+      `Microsoft Entra ID is not configured: set ${missingVariables.join(', ')}. They are required when NODE_ENV is production`
     )
   }
 }

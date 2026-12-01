@@ -31,6 +31,23 @@ describe('#mongoDb', () => {
       expect(server.locker.ready).toBeInstanceOf(Promise)
     })
 
+    test('runs against MongoDB 7.0.28 in a replica set, so writes can use transactions', async () => {
+      const { version } = await server.db.admin().command({ buildInfo: 1 })
+      const { setName } = await server.db.admin().command({ hello: 1 })
+      const checks = server.db.collection('replica-set-checks')
+
+      await server.mongoClient.withSession((session) =>
+        session.withTransaction(() =>
+          checks.insertOne({ check: 'transaction' }, { session })
+        )
+      )
+
+      expect(version).toBe('7.0.28')
+      expect(setName).toEqual(expect.any(String))
+      expect(await checks.countDocuments({ check: 'transaction' })).toBe(1)
+      await checks.drop()
+    })
+
     test('Should create the lock indexes before the server is ready', async () => {
       const indexes = await server.db.collection('mongo-locks').indexes()
 

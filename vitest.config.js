@@ -6,13 +6,23 @@ export default defineConfig({
     environment: 'node',
     clearMocks: true,
     fileParallelism: false,
+    // The service refuses to start without ENVIRONMENT (BD18)
+    env: { ENVIRONMENT: 'local' },
     coverage: {
       provider: 'v8',
       reportsDirectory: './coverage',
       reporter: ['text', 'lcov'],
       include: ['src/**/*.js'],
-      exclude: [...configDefaults.exclude, 'coverage']
+      exclude: [...configDefaults.exclude, 'coverage'],
+      // Defra's minimum: coverage never drops below 90% (TODO-PLAN 3.3)
+      thresholds: {
+        statements: 90,
+        branches: 90,
+        functions: 90,
+        lines: 90
+      }
     },
-    setupFiles: ['.vite/mongo-memory-server.js', '.vite/setup-files.js']
+    globalSetup: ['.vite/mongo-memory-server.js'],
+    setupFiles: ['.vite/setup-files.js']
   }
 })

@@ -1,6 +1,6 @@
 {
   "name": "livestock-data-catalogue-backend",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "livestock-data-catalogue-backend",
   "main": "src/index.js",
   "type": "module",
@@ -8,8 +8,8 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "AWS_EMF_ENVIRONMENT=Local NODE_ENV=development npm run server:watch",
-    "dev:debug": "AWS_EMF_ENVIRONMENT=Local NODE_ENV=development npm run server:debug",
+    "dev": "ENVIRONMENT=local AWS_EMF_ENVIRONMENT=Local NODE_ENV=development npm run server:watch",
+    "dev:debug": "ENVIRONMENT=local AWS_EMF_ENVIRONMENT=Local NODE_ENV=development npm run server:debug",
     "docker:dev": "npm run dev",
     "format": "prettier --write \"**/*.{cjs,js,json,md}\"",
     "format:check": "prettier --check \"**/*.{cjs,js,json,md}\"",
@@ -26,7 +26,8 @@
     "test:watch": "TZ=UTC vitest"
   },
   "imports": {
-    "#/*": "./src/*"
+    "#/*": "./src/*",
+    "#test/*": "./test/*"
   },
   "author": "Defra DDTS",
   "license": "OGL-UK-3.0",
@@ -54,13 +55,16 @@
   "devDependencies": {
     "@redocly/cli": "2.83.0",
     "@vitest/coverage-v8": "4.1.12",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
     "eslint": "9.39.5",
     "husky": "9.1.7",
     "neostandard": "0.13.0",
     "prettier": "3.9.10",
     "vitest": "4.1.12",
     "vitest-fetch-mock": "0.4.5",
-    "vitest-mongodb": "1.0.3"
+    "vitest-mongodb": "1.0.3",
+    "yaml": "2.9.1"
   },
   "overrides": {
     "hapi-pulse": {

@@ -4,7 +4,7 @@
 [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=DEFRA_livestock-data-catalogue-backend&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=DEFRA_livestock-data-catalogue-backend)
 [![Coverage](https://sonarcloud.io/api/project_badges/measure?project=DEFRA_livestock-data-catalogue-backend&metric=coverage)](https://sonarcloud.io/summary/new_code?id=DEFRA_livestock-data-catalogue-backend)
 
-Core delivery platform Node.js Backend Template.
+The Livestock Data Catalogue's backend: the REST API the catalogue's frontend, `livestock-data-catalogue-ui`, calls from its server side to find, read and manage the catalogue's data assets. It runs on Defra's Core Delivery Platform (CDP), with MongoDB. It was created from CDP's Node.js backend template.
 
 - [Requirements](#requirements)
   - [Node.js](#nodejs)
@@ -22,7 +22,16 @@ Core delivery platform Node.js Backend Template.
   - [Architecture decision records](#architecture-decision-records)
   - [Glossary](#glossary)
   - [Linting the OpenAPI document](#linting-the-openapi-document)
+  - [Contract tests](#contract-tests)
 - [API endpoints](#api-endpoints)
+- [How every route behaves](#how-every-route-behaves)
+  - [JSON:API requests and responses](#jsonapi-requests-and-responses)
+  - [Errors](#errors)
+  - [Security headers](#security-headers)
+  - [Rate limits](#rate-limits)
+  - [Logging](#logging)
+  - [Start-up checks](#start-up-checks)
+- [Configuration](#configuration)
 - [Authentication](#authentication)
   - [What the service checks](#what-the-service-checks)
   - [Roles](#roles)
@@ -82,6 +91,8 @@ To run the application in `development` mode run:
 npm run dev
 ```
 
+`npm run dev` sets `ENVIRONMENT=local`. It connects to MongoDB at `mongodb://127.0.0.1:27017/?directConnection=true` unless `MONGO_URI` is set, so start MongoDB first, for example with `docker compose up -d mongodb` (see [Docker Compose](#docker-compose)).
+
 ### Testing
 
 To test the application run:
@@ -90,13 +101,13 @@ To test the application run:
 npm run test
 ```
 
+The tests start MongoDB 7.0.28 as a single-node replica set, once for the whole run (`.vite/mongo-memory-server.js`), so code can use transactions as it can on CDP. Coverage must stay at 90% or more for statements, branches, functions and lines: `vitest.config.js` fails the run otherwise. Test-signed Entra ID tokens and the OpenAPI checks are in `test/helpers/`.
+
 ### Production
 
-To mimic the application running in `production` mode locally run:
-
-```bash
-npm start
-```
+To mimic the application running in `production` mode locally run `npm start`, with `ENVIRONMENT` set to a CDP
+environment's name such as `dev`, and the Entra ID settings (see [Environment variables](#environment-variables)).
+`ENVIRONMENT=local` is refused in production mode, so a CDP environment can't skip the [start-up checks](#start-up-checks).
 
 ### Npm scripts
 
@@ -157,6 +168,7 @@ The decisions behind the API are recorded in [docs/adr](./docs/adr). They're pro
 | [0003](./docs/adr/0003-optimistic-concurrency.md)      | Optimistic concurrency with `ETag` and `If-Match`, with a shared entity tag   | Proposed |
 | [0004](./docs/adr/0004-change-history-and-audit.md)    | Keep a change history for the history page, and send audit events for the SOC | Proposed |
 | [0005](./docs/adr/0005-read-people-from-entra-id.md)   | Read people's names from Microsoft Entra ID through Microsoft Graph           | Proposed |
+| [0006](./docs/adr/0006-forward-the-users-token.md)     | Forward the signed-in user's access token, and check it was issued to the UI  | Proposed |
 
 ### Glossary
 
@@ -176,13 +188,114 @@ It must report no errors and no warnings. The pre-commit hook and the pull reque
 - Redocly's usage data collection is turned off, in `redocly.yaml` and by the `REDOCLY_TELEMETRY=off` the script sets.
 - [.redocly.lint-ignore.yaml](./.redocly.lint-ignore.yaml) lists each single place where a rule is knowingly not met, with the reason. Don't add to it to hide a problem: fix the document.
 
+### Contract tests
+
+Tests hold the service to the document:
+
+- [src/routes/openapi-contract.test.js](./src/routes/openapi-contract.test.js) fails if Hapi registers a route the document doesn't have, or the document has an operation that isn't registered. Operations later pull requests build are on its `NOT_BUILT_YET` list, grouped by pull request. When you build a route, remove its operation from the list: the test fails if a listed operation is registered. The list is empty once every Phase 1 route is built. It also checks each route admits exactly the roles its operation lists in `x-route-roles` or `x-roles`.
+- `expectResponseToMatchOpenApi(response, { method, path })` in [test/helpers/openapi.js](./test/helpers/openapi.js) checks a response's status, media type and body against the operation's documented response, and that each error code is in its `x-error-codes`. Use it in every route test. `expectErrorToMatchOpenApi(response, 'NotFound')` does the same for an error that belongs to no operation.
+- [src/routes/authorisation.test.js](./src/routes/authorisation.test.js) takes every route from Hapi's route table and checks it refuses a request with no token (401), and a user with no catalogue role or only `DataOwner` (403).
+
 ## API endpoints
 
-| Endpoint             | Description                    | Authentication          |
-| :------------------- | :----------------------------- | :---------------------- |
-| `GET: /health`       | Health                         | None (CDP health check) |
-| `GET: /example    `  | Example API (remove as needed) | Entra ID access token   |
-| `GET: /example/<id>` | Example API (remove as needed) | Entra ID access token   |
+| Endpoint       | Description                                              | Authentication                               |
+| :------------- | :------------------------------------------------------- | :------------------------------------------- |
+| `GET: /health` | Health, answered as plain JSON                           | None (CDP health check)                      |
+| `GET: /v1/me`  | The signed-in user's Entra Object ID and catalogue roles | Entra ID access token and any catalogue role |
+
+`GET /v1/me` tells the frontend which catalogue roles the user has, so it can decide what to show: with two App Registrations, the frontend's own sign-in token has no roles. It never returns the user's name or email address. Every route still checks the roles itself.
+
+## How every route behaves
+
+These apply to every route except `GET /health`, without each route doing anything.
+
+### JSON:API requests and responses
+
+[src/plugins/json-api.js](./src/plugins/json-api.js) applies [JSON:API 1.1's content negotiation](https://jsonapi.org/format/#content-negotiation):
+
+- a request with a body must send `Content-Type: application/vnd.api+json`, with no media type parameter other than `profile`, or it gets 415 `UNSUPPORTED_MEDIA_TYPE`
+- an `Accept` header must allow `application/vnd.api+json` with no media type parameters (`*/*` does), or the request gets 406 `NOT_ACCEPTABLE`
+- every response is sent as `application/vnd.api+json`, with `Cache-Control: no-store`. A route that needs another value (such as the reference lists' `public, max-age=300`) sets the header itself with `h.response(…).header('cache-control', …)`: a route's `cache` option and `response.ttl()` have no effect
+- a request body is at most 64 KB (413 `TOO_LARGE`)
+- a route accepts no query parameters unless its Joi schema lists them: anything else gets 400 `INVALID_QUERY_PARAMETER`. Hapi's default flat query parser is kept, so `filter[a][b]=x` is one parameter called `filter[a][b]`, never an object. Never add `qs` or a custom `query.parser`
+
+### Errors
+
+Every error, including Hapi's own (such as 404 for an address that doesn't exist, or a method an address doesn't support), is sent as JSON:API error objects with a stable `code` from [src/json-api/errors.js](./src/json-api/errors.js), and nothing about the service's internals: no stack trace or message. A 401 has no `code` and gives no reason. Validation failures report each problem, up to 50, with the query parameter (`source.parameter`) or body member (`source.pointer`) at fault, but never the value sent. A name is only sent back when it's at most 100 printable ASCII characters.
+
+To answer with a specific error, throw `jsonApiError([errorObject('CODE', { source })])`. Add a new code to `errors.js`, and to the OpenAPI document first.
+
+### Security headers
+
+Every response, errors included, has:
+
+| Header                      | Value                                        |
+| :-------------------------- | :------------------------------------------- |
+| `Strict-Transport-Security` | `max-age=31536000; includeSubDomains`        |
+| `X-Content-Type-Options`    | `nosniff`                                    |
+| `X-Frame-Options`           | `DENY`                                       |
+| `X-XSS-Protection`          | `0` (OWASP advises turning the filter off)   |
+| `Content-Security-Policy`   | `default-src 'none'; frame-ancestors 'none'` |
+| `Cache-Control`             | `no-store`                                   |
+
+No header reveals the software or its version, and there are no CORS headers, because browsers never call the API.
+
+### Rate limits
+
+[src/plugins/rate-limit.js](./src/plugins/rate-limit.js) limits how many requests each user (by Entra Object ID) can make in a minute, on each instance, for the routes that name a limit:
+
+```javascript
+import { rateLimitKinds, rateLimitedAs } from '#/plugins/rate-limit.js'
+
+// in a route's options
+plugins: rateLimitedAs(rateLimitKinds.searches)
+```
+
+| Kind             | Limit a minute                   | For                                               |
+| :--------------- | :------------------------------- | :------------------------------------------------ |
+| `searches`       | `RATE_LIMIT_SEARCHES_PER_MINUTE` | Data asset and keyword searches                   |
+| `peopleSearches` | `RATE_LIMIT_SEARCHES_PER_MINUTE` | People and directory searches, counted separately |
+| `changes`        | `RATE_LIMIT_CHANGES_PER_MINUTE`  | Every change                                      |
+
+Every route that changes data (any method other than GET, HEAD or OPTIONS) must name a kind. Over the limit, the user gets 429 `TOO_MANY_REQUESTS` with `Retry-After`, and a security event is logged. Counts are held in memory for the current minute only, for at most 10,000 users and kinds at once. With more than one instance, each counts on its own.
+
+### Logging
+
+- Each request is logged once, with the method, the route's path template (such as `/v1/data-assets/{dataAssetIdentifier}`), the status and the time taken. The address and its query string are never logged: search words go in query strings. `GET /health` isn't logged.
+- Security events are logged at `warn` with a reason code in `event.reason` and, once a token has been accepted, the user's Entra Object ID in `user.id`, never their name or email address: every 403, with its error code (such as `FORBIDDEN`), a request that fails validation (`ERR_VALIDATION_FAILED`, with up to 10 failing paths and Joi's error types, never the value sent, and never the name of an unknown member or query parameter) and a rate limit reached (`ERR_RATE_LIMIT_REACHED`). Refused tokens are described under [Authentication](#authentication).
+- An unexpected error is logged once at `error` with its type, code and call stack, never its message, which can hold values from the request or the database. Hapi's own plain-text debug output to stderr is off.
+- `trace.id` is CDP's request ID, from the `x-cdp-request-id` header. It's only logged when it's 1 to 64 letters, digits, `_` or `-`, so a caller can't put other text in the logs.
+- Log objects are built from fixed fields. Never spread request data into a log call: CDP sends any line whose `log.level` is `audit` to the audit stream, so a request must never be able to set a field.
+- The redaction list has no environment variable, so a setting can't turn redaction off. A test fails if one is added.
+
+### Start-up checks
+
+The service refuses to start:
+
+- without `ENVIRONMENT`, or with `ENVIRONMENT=local` when `NODE_ENV` is `production`
+- outside `ENVIRONMENT=local`, unless `NODE_ENV` is `production`, `LOG_FORMAT` is `ecs`, `LOG_ENABLED` isn't `false`, `LOG_LEVEL` is `warn`, `info`, `debug` or `trace` (so security events are kept), and `CDP_AUDIT_ENABLED` isn't `false`
+- when `NODE_ENV` is `production` and any Entra ID setting is missing
+- if any route other than `GET /health` doesn't need a Microsoft Entra ID token (the `entra-id` strategy, auth mode `required`, never `try`, `optional` or `auth: false`), names neither a catalogue role nor the [`everyone` marker](#roles), or answers plain JSON. A scope that only forbids roles, or that admits `DataOwner`, doesn't count
+- if a route that changes data (any method other than GET, HEAD or OPTIONS) names no [rate limit](#rate-limits), or any route names one that doesn't exist
+
+## Configuration
+
+Every setting is an environment variable, read and checked by [src/config.js](./src/config.js). Set them for each CDP environment in [cdp-app-config](https://github.com/DEFRA/cdp-app-config): none of them is a secret. Copy [.env.example](./.env.example) to `.env` for local development.
+
+| Name                                                                                | Purpose                                                                                                 | Default                                            | Required in CDP                                                  |
+| :---------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------ | :------------------------------------------------- | :--------------------------------------------------------------- |
+| `ENVIRONMENT`                                                                       | The CDP environment (`dev`, `test`, `perf-test`, `ext-test`, `prod` and the others), or `local`         | none: the service won't start without it           | Yes. CDP is expected to set it; if not, set it in cdp-app-config |
+| `NODE_ENV`                                                                          | Must be `production` outside `local`. The container image sets it                                       | none                                               | Yes (set by the image)                                           |
+| `LOG_ENABLED`                                                                       | Logging on or off. Can't be `false` outside `local`                                                     | `true`, except in tests                            | No                                                               |
+| `LOG_LEVEL`                                                                         | `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent`. Must be `warn` or lower outside `local` | `info`                                             | No                                                               |
+| `LOG_FORMAT`                                                                        | `ecs` or `pino-pretty`. Must be `ecs` outside `local`                                                   | `ecs` in production, otherwise `pino-pretty`       | No                                                               |
+| `CDP_AUDIT_ENABLED`                                                                 | Read by `@defra/cdp-auditing`. Can't be `false` outside `local`                                         | `true`                                             | No                                                               |
+| `MONGO_URI`                                                                         | MongoDB's address                                                                                       | `mongodb://127.0.0.1:27017/?directConnection=true` | Set by CDP                                                       |
+| `RATE_LIMIT_SEARCHES_PER_MINUTE`                                                    | Searches, and separately people searches, each user can make a minute on each instance                  | `60`                                               | No                                                               |
+| `RATE_LIMIT_CHANGES_PER_MINUTE`                                                     | Changes each user can make a minute on each instance                                                    | `30`                                               | No                                                               |
+| `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_ALLOWED_CLIENT_IDS`, `ENTRA_API_SCOPE` | Microsoft Entra ID, described under [Environment variables](#environment-variables)                     |                                                    | See there                                                        |
+
+The other variables come from the CDP template, such as `PORT`, `MONGO_DATABASE`, `HTTP_PROXY` and `TRACING_HEADER`: see `src/config.js`.
 
 ## Authentication
 
@@ -209,28 +322,33 @@ A request is refused with `401 Unauthorized` unless all of these are true:
   `https://login.microsoftonline.com/<ENTRA_TENANT_ID>/discovery/v2.0/keys`. Any other algorithm, including `HS256`
   and unsigned (`none`) tokens, is refused
 - the issuer (`iss`) is `https://login.microsoftonline.com/<ENTRA_TENANT_ID>/v2.0`, so only v2.0 tokens from our tenant are accepted
-- the audience (`aud`) is `<ENTRA_CLIENT_ID>` or `api://<ENTRA_CLIENT_ID>`
+- the audience (`aud`) is `<ENTRA_CLIENT_ID>` or `api://<ENTRA_CLIENT_ID>`: the API's App Registration
 - the token has an expiry (`exp`) that has not passed and, if it has a not-before time (`nbf`), that time has
   been reached (15 seconds of clock tolerance)
-- the token has a user object ID (`oid`)
+- the token has a user object ID (`oid`) that is a GUID
 - the delegated scopes (`scp`) include `ENTRA_API_SCOPE`. App-only tokens have no `scp` claim, so they are refused
+- the token was issued to an allowed client application: its `azp` claim is one of `ENTRA_ALLOWED_CLIENT_IDS`, the UI's App
+  Registration. This stops another app in the tenant calling the API with a token it got for itself ([ADR 0006](./docs/adr/0006-forward-the-users-token.md))
 
 There are only 2 kinds of refusal, so callers can't tell why their token was refused:
 
-| Request                                      | `WWW-Authenticate` header      | Body `message`           |
-| :------------------------------------------- | :----------------------------- | :----------------------- |
-| No `Authorization: Bearer <token>` header    | `Bearer`                       | `Missing authentication` |
-| A token that fails any check, for any reason | `Bearer error="invalid_token"` | `invalid_token`          |
+| Request                                      | `WWW-Authenticate` header      |
+| :------------------------------------------- | :----------------------------- |
+| No `Authorization: Bearer <token>` header    | `Bearer`                       |
+| A token that fails any check, for any reason | `Bearer error="invalid_token"` |
 
-A route with `auth: { mode: 'optional' }` treats a request with no token as anonymous, but still refuses an invalid token.
-Do not use `auth: { mode: 'try' }`: Hapi then runs the handler even when the token is invalid. If you must use it,
-check `request.auth.isAuthenticated` in the handler.
+Both have the same body, `{ "errors": [{ "status": "401", "title": "Unauthorized" }] }`.
+
+Every route except `GET /health` must use the default auth mode, `required`: the service won't start with a route
+that uses `optional` or `try` (see [Start-up checks](#start-up-checks)).
 
 The service logs the reason (for example `ERR_JWT_EXPIRED: exp`) as an ECS `event.reason`:
 
 - at `warn` with the message `Access token rejected` when the token is at fault
 - at `error` with the message `Access token could not be verified` when Entra's signing keys could not be
-  fetched, for example because the proxy is misconfigured. Alert on this message
+  fetched, for example because the proxy is misconfigured. The request is still refused with `401` (it fails closed).
+  Only error codes are logged (`event.reason`, and a network error's code in `error.code`, such as `ECONNREFUSED`),
+  never the library's message. Alert on this message
 
 Logs never contain the token or its claims. The token's name, email address and object ID are personal data.
 
@@ -239,79 +357,94 @@ When the token is accepted, routes get these credentials:
 ```javascript
 request.auth.credentials = {
   user: {
-    id: '<oid claim>',
-    displayName: '<name claim>',
-    email: '<preferred_username claim>'
+    id: '<oid claim, in lower case>'
   },
   scope: ['DataSteward'] // the user's app roles, or [] if they have none
 }
 ```
 
-Use `user.id` (the Entra object ID) whenever you need to identify a user, for example to record who owns something.
-`email` is the user's sign-in name. It can change or be reused, so use it for display only.
-
-Any signed-in user in the tenant who can get a token for this API can call a route that has no role check.
-Use [roles](#roles) to restrict a route, and see "Assignment required" under [App Registration settings](#app-registration-settings).
+Use `user.id` (the Entra Object ID) to identify a user, for example to record who changed something. The credentials
+never hold the user's name or email address, so they can't reach a log or a response by mistake. People's names come
+from Microsoft Graph when they're needed ([ADR 0005](./docs/adr/0005-read-people-from-entra-id.md)).
 
 ### Roles
 
-The App Registration defines the app roles `Administrator`, `DataSteward` and `DataOwner`.
+The API's App Registration defines the app roles `CatalogueUser`, `DataSteward`, `Administrator` and `DataOwner`.
 Their names are kept in [src/common/constants/roles.js](./src/common/constants/roles.js).
-Roles in the token that are not on this list are ignored.
+Roles in the token that are not on this list are ignored. `DataOwner` gives no rights in Phase 1: no route admits it.
 
-Restrict a route to a role with Hapi's `auth.access.scope`. A signed-in user without the role gets `403 Forbidden`:
+Every route except `GET /health` must name the catalogue roles it admits with Hapi's `auth.access.scope`, or use the
+`everyone` marker, which admits any one of `CatalogueUser`, `DataSteward` or `Administrator`. A signed-in user without
+the role gets `403` with the code `FORBIDDEN`, including a user with no catalogue role or only `DataOwner`:
 
 ```javascript
-import { roles } from '#/common/constants/roles.js'
+import { everyone, roles } from '#/common/constants/roles.js'
 
-export const exampleAdminRoute = {
-  method: 'GET',
-  path: '/admin/example',
-  options: {
-    auth: { access: { scope: [roles.administrator] } }
-  },
-  handler: () => ({ message: 'success' })
+// Any catalogue role
+options: {
+  auth: {
+    access: {
+      scope: everyone
+    }
+  }
+}
+
+// Administrators only
+options: {
+  auth: {
+    access: {
+      scope: [roles.administrator]
+    }
+  }
 }
 ```
 
 ### Environment variables
 
-| Name              | Purpose                                                                                   | Default          | Required                       |
-| :---------------- | :---------------------------------------------------------------------------------------- | :--------------- | :----------------------------- |
-| `ENTRA_TENANT_ID` | Directory (tenant) ID of the Entra tenant that issues the tokens (a GUID)                 | empty            | Yes when `NODE_ENV=production` |
-| `ENTRA_CLIENT_ID` | Application (client) ID of the App Registration shared with the frontend (a GUID)         | empty            | Yes when `NODE_ENV=production` |
-| `ENTRA_API_SCOPE` | Delegated scope the token must grant, as it appears in the `scp` claim (not the full URI) | `access_as_user` | No                             |
+| Name                       | Purpose                                                                                                  | Default          | Required                       |
+| :------------------------- | :------------------------------------------------------------------------------------------------------- | :--------------- | :----------------------------- |
+| `ENTRA_TENANT_ID`          | Directory (tenant) ID of the Entra tenant that issues the tokens (a GUID)                                | empty            | Yes when `NODE_ENV=production` |
+| `ENTRA_CLIENT_ID`          | Application (client) ID of the API's App Registration (a GUID): every token's audience                   | empty            | Yes when `NODE_ENV=production` |
+| `ENTRA_ALLOWED_CLIENT_IDS` | Application (client) IDs allowed to call the API, separated by commas: the UI's App Registration (GUIDs) | empty            | Yes when `NODE_ENV=production` |
+| `ENTRA_API_SCOPE`          | Delegated scope the token must grant, as it appears in the `scp` claim (not the full URI)                | `access_as_user` | No                             |
+
+`ENTRA_CLIENT_ID` changed meaning when the service moved to two App Registrations: it's now the API registration's
+client ID, not the one the frontend signs in with, which goes in `ENTRA_ALLOWED_CLIENT_IDS`.
 
 These values are identifiers, not secrets. Set them per environment in
 [cdp-app-config](https://github.com/DEFRA/cdp-app-config), not as CDP Portal secrets.
 
-The service will not start when `NODE_ENV` is `production` and `ENTRA_TENANT_ID` or `ENTRA_CLIENT_ID` is not set.
-The CDP container image runs in production mode in every CDP environment, so all CDP environments need both values.
-A value that is not a GUID, or a scope name with spaces, also stops the service from starting.
+The service will not start when `NODE_ENV` is `production` and `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID` or
+`ENTRA_ALLOWED_CLIENT_IDS` is not set. The CDP container image runs in production mode in every CDP environment, so
+all CDP environments need all 3. A value that is not a GUID, or a scope name with spaces, also stops the service
+from starting.
 
 ### App Registration settings
 
-The service relies on these settings on the App Registration. Check them when you set up a new environment:
+There are two App Registrations: the UI's, which the frontend signs users in with, and the API's, which exposes this
+API and holds its app roles. The service relies on these settings on the API's App Registration. Check them when you
+set up a new environment:
 
 - **Expose an API**: the Application ID URI is `api://<client ID>`, and it has a delegated scope named
   `ENTRA_API_SCOPE` (`access_as_user` by default)
 - **Access token version 2**: in the manifest, `api.requestedAccessTokenVersion` is `2`
   (`accessTokenAcceptedVersion` in the older manifest format). Version 1 tokens have a different issuer and are refused
-- **App roles**: `Administrator`, `DataSteward` and `DataOwner`, allowed for users or groups, with these exact values.
-  Assign them under the Enterprise Application. Entra then puts the user's roles in the access token's `roles` claim
-- **Frontend sign-in**: the frontend asks for the scope `api://<client ID>/<ENTRA_API_SCOPE>`, together with `openid` and
-  `profile`, so that the access token has the `name` and `preferred_username` claims
+- **App roles**: `CatalogueUser`, `DataSteward`, `Administrator` and `DataOwner`, allowed for users or groups, with
+  these exact values. Assign them under the Enterprise Application. Entra then puts the user's roles in the access
+  token's `roles` claim
+- **Frontend sign-in**: the frontend asks for the scope `api://<API client ID>/<ENTRA_API_SCOPE>`, and its own client
+  ID goes in `ENTRA_ALLOWED_CLIENT_IDS`
 - **Assignment required** (required in every environment): set "Assignment required" to Yes on the Enterprise
-  Application, so only users or groups assigned to the app can get a token for this API. Until routes require a role
-  by default, this is what limits who can call routes that have no role check
+  Application, so only users or groups assigned to the app can get a token for this API. Every route also needs a
+  catalogue role
 
 ### Running locally
 
-There is no local sign-in yet. If `ENTRA_TENANT_ID` and `ENTRA_CLIENT_ID` are not set, which is the default
-for `npm run dev`, the service:
+There is no local sign-in yet. If `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID` and `ENTRA_ALLOWED_CLIENT_IDS` are not all set,
+which is the default for `npm run dev`, the service:
 
 - logs one warning when it starts: `Microsoft Entra ID is not configured ...`
-- returns `401` for every protected route, including the example routes
+- returns `401` for every protected route
 - still answers `GET /health`
 
 This fails closed: nothing is open just because the configuration is missing.
@@ -407,22 +540,41 @@ docker build --no-cache --tag livestock-data-catalogue-backend .
 Run:
 
 ```bash
-docker run -e PORT=3001 -p 3001:3001 livestock-data-catalogue-backend
+docker run -p 3001:3001 \
+  -e PORT=3001 \
+  -e ENVIRONMENT=dev \
+  -e MONGO_URI=<MongoDB URI> \
+  -e ENTRA_TENANT_ID=<tenant GUID> \
+  -e ENTRA_CLIENT_ID=<API client GUID> \
+  -e ENTRA_ALLOWED_CLIENT_IDS=<UI client GUID> \
+  livestock-data-catalogue-backend
 ```
+
+The image runs in production mode, so it needs `ENVIRONMENT` set to a CDP environment's name (`local` is refused) and
+the Entra ID settings, or it won't start (see [Start-up checks](#start-up-checks)). MongoDB must be running, for
+example from [Docker Compose](#docker-compose).
 
 ### Docker Compose
 
 A local environment with:
 
 - Floci for AWS services (S3, SQS, SNS etc)
-- Redis
-- MongoDB
-- This service.
-- A commented out frontend example.
+- MongoDB 7.0.28, as a single-node replica set
+- This service, with `ENVIRONMENT=local`
 
 ```bash
 docker compose up --build -d
 ```
+
+There's no Redis: backends can't use it on CDP.
+
+MongoDB runs as a single-node replica set called `rs0`, so the service can use transactions, as it can on CDP. Its
+health check starts the replica set the first time it runs and is healthy once the node is the primary, and the
+service waits for that. The replica set's member is called `mongodb:27017`, which only resolves inside Compose:
+
+- the service in Compose connects with `MONGO_URI=mongodb://mongodb:27017/?replicaSet=rs0`
+- from your machine (`npm run dev`, or a MongoDB client), connect with `mongodb://127.0.0.1:27017/?directConnection=true`,
+  the default `MONGO_URI`
 
 Mock AWS resources can be created when Floci starts up by editing the scripts in `./compose/floci/start.d/`.
 MongoDB records can also be created when Mongo starts by editing the scripts in `./compose/mongo/`.

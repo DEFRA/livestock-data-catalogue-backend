@@ -14,15 +14,13 @@ services:
     networks:
       - cdp-tenant
 
-  redis:
-    image: redis:7.2.3-alpine3.18
-    ports:
-      - '6379:6379'
-    networks:
-      - cdp-tenant
-
+  # A single-node replica set, so the service can use transactions, as it
+  # can on CDP. The health check starts the replica set the first time, and
+  # is healthy once this node is the primary. Its member is named
+  # mongodb:27017, so from the host connect with directConnection=true.
   mongodb:
     image: mongo:7.0.28
+    command: ['--replSet', 'rs0', '--bind_ip_all']
     networks:
       - cdp-tenant
     ports:
@@ -31,10 +29,17 @@ services:
       - ./compose/mongo:/docker-entrypoint-initdb.d:ro
       - mongodb-data:/data
     healthcheck:
-      test: ["CMD", "mongosh", "--eval", "db.hello().ok"]
-      interval: 10s
-      timeout: 5s
-      retries: 3
+      test:
+        [
+          'CMD',
+          'mongosh',
+          '--quiet',
+          '--eval',
+          "try { rs.status() } catch (error) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongodb:27017' }] }) } quit(db.hello().isWritablePrimary ? 0 : 1)"
+        ]
+      interval: 5s
+      timeout: 10s
+      retries: 10
       start_period: 30s
 
   ################################################################################
@@ -52,13 +57,14 @@ services:
       floci:
         condition: service_healthy
       mongodb:
-        condition: service_started
+        condition: service_healthy
     env_file:
       - 'compose/aws.env'
     environment:
       PORT: 3001
       NODE_ENV: development
-      MONGO_URI: mongodb://mongodb:27017/
+      ENVIRONMENT: local
+      MONGO_URI: mongodb://mongodb:27017/?replicaSet=rs0
     networks:
       - cdp-tenant
     volumes:

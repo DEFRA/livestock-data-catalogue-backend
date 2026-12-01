@@ -6,25 +6,31 @@ import {
   importJWK
 } from 'jose'
 
-import { roles } from '#/common/constants/roles.js'
+import { everyone, roles } from '#/common/constants/roles.js'
+import {
+  API_CLIENT_ID,
+  ISSUER,
+  KEY_ID,
+  TENANT_ID,
+  UI_CLIENT_ID,
+  entraEnv,
+  nowInSeconds,
+  serveSigningKeys,
+  signAccessToken,
+  testSigningKeys,
+  testUser
+} from '#test/helpers/access-tokens.js'
 
-const TENANT_ID = '11111111-2222-4333-8444-555555555555'
-const CLIENT_ID = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
 const OTHER_GUID = '99999999-8888-4777-8666-555555555555'
-const ISSUER = `https://login.microsoftonline.com/${TENANT_ID}/v2.0`
-const JWKS_URI = `https://login.microsoftonline.com/${TENANT_ID}/discovery/v2.0/keys`
-const KEY_ID = 'test-signing-key'
+const SECOND_UI_CLIENT_ID = 'dddddddd-eeee-4fff-8000-111111111111'
 const FIVE_MINUTES_IN_SECONDS = 5 * 60
 
-// Obviously fake user details: no real personal data in tests
-const testUser = {
-  oid: '00000000-0000-4000-8000-000000000001',
-  name: 'Test User',
-  preferred_username: 'test.user@example.com'
+const configuredEnv = entraEnv
+const unconfiguredEnv = {
+  ENTRA_TENANT_ID: '',
+  ENTRA_CLIENT_ID: '',
+  ENTRA_ALLOWED_CLIENT_IDS: ''
 }
-
-const configuredEnv = { ENTRA_TENANT_ID: TENANT_ID, ENTRA_CLIENT_ID: CLIENT_ID }
-const unconfiguredEnv = { ENTRA_TENANT_ID: '', ENTRA_CLIENT_ID: '' }
 
 const testOnlyRoutes = [
   {
@@ -40,61 +46,20 @@ const testOnlyRoutes = [
   },
   {
     method: 'GET',
+    path: '/test-only/everyone',
+    options: { auth: { access: { scope: everyone } } },
+    handler: () => ({ message: 'success' })
+  },
+  {
+    method: 'GET',
     path: '/test-only/optional-sign-in',
     options: { auth: { mode: 'optional' } },
     handler: (request) => ({ signedIn: request.auth.isAuthenticated })
   }
 ]
 
-let signingKey
 let samePublicKeyWithPs256
 let unknownSigningKey
-let publicJwk
-
-function nowInSeconds() {
-  return Math.floor(Date.now() / 1000)
-}
-
-function signAccessToken({
-  claims = {},
-  key = signingKey,
-  issuer = ISSUER,
-  audience = CLIENT_ID,
-  expiresAt = nowInSeconds() + FIVE_MINUTES_IN_SECONDS,
-  notBefore,
-  algorithm = 'RS256'
-} = {}) {
-  const token = new SignJWT({
-    ...testUser,
-    scp: 'access_as_user',
-    roles: [],
-    ...claims
-  })
-    .setProtectedHeader({ alg: algorithm, kid: KEY_ID, typ: 'JWT' })
-    .setIssuer(issuer)
-    .setAudience(audience)
-    .setIssuedAt()
-    .setExpirationTime(expiresAt)
-
-  if (notBefore) {
-    token.setNotBefore(notBefore)
-  }
-
-  return token.sign(key)
-}
-
-// Entra's keys are only served at the tenant's v2.0 keys URL, so a token can
-// only be accepted if the service fetched its keys from there
-function serveSigningKeys() {
-  globalThis.fetchMock.mockResponse((request) =>
-    request.url === JWKS_URI
-      ? {
-          body: JSON.stringify({ keys: [publicJwk] }),
-          headers: { 'content-type': 'application/json' }
-        }
-      : { status: 404, body: '' }
-  )
-}
 
 async function createTestServer(env) {
   vi.resetModules()
@@ -102,14 +67,20 @@ async function createTestServer(env) {
     vi.stubEnv(name, value)
   }
   const { createServer } = await import('#/server.js')
-  const server = await createServer()
+  return createServer()
+}
+
+// Some test-only routes deliberately break the start-up checks (no role, or
+// optional auth) to test the auth scheme on its own, so they're added after
+// start-up
+async function initialiseWithTestRoutes(server) {
+  await server.initialize()
   server.route(testOnlyRoutes)
-  return server
 }
 
 async function initialiseAndRecordStartUpWarnings(server) {
   const warnSpy = vi.spyOn(server.logger, 'warn')
-  await server.initialize()
+  await initialiseWithTestRoutes(server)
   // Copy the calls now: vitest clears spies before each test
   return warnSpy.mock.calls.map((args) => [...args])
 }
@@ -149,14 +120,15 @@ function callWithToken(server, url, token) {
   return callWithAuthorization(server, url, `Bearer ${token}`)
 }
 
+// Both refusals have the same body, so it never gives the reason
+const UNAUTHORIZED_DOCUMENT = {
+  errors: [{ status: '401', title: 'Unauthorized' }]
+}
+
 function expectMissingTokenResponse(response) {
   expect(response.statusCode).toBe(401)
   expect(response.headers['www-authenticate']).toBe('Bearer')
-  expect(JSON.parse(response.payload)).toEqual({
-    statusCode: 401,
-    error: 'Unauthorized',
-    message: 'Missing authentication'
-  })
+  expect(JSON.parse(response.payload)).toEqual(UNAUTHORIZED_DOCUMENT)
 }
 
 function expectInvalidTokenResponse(response) {
@@ -164,24 +136,12 @@ function expectInvalidTokenResponse(response) {
   expect(response.headers['www-authenticate']).toBe(
     'Bearer error="invalid_token"'
   )
-  expect(JSON.parse(response.payload)).toEqual({
-    statusCode: 401,
-    error: 'Unauthorized',
-    message: 'invalid_token',
-    attributes: { error: 'invalid_token' }
-  })
+  expect(JSON.parse(response.payload)).toEqual(UNAUTHORIZED_DOCUMENT)
 }
 
 beforeAll(async () => {
-  const keyPair = await generateKeyPair('RS256', { extractable: true })
-  signingKey = keyPair.privateKey
-  // No `alg` on the published key, as with Entra's real keys, so only the
-  // service's algorithm allow-list can refuse a PS256 token signed with it
-  publicJwk = { ...(await exportJWK(keyPair.publicKey)), kid: KEY_ID }
-  samePublicKeyWithPs256 = await importJWK(
-    await exportJWK(keyPair.privateKey),
-    'PS256'
-  )
+  const { privateKey } = await testSigningKeys()
+  samePublicKeyWithPs256 = await importJWK(await exportJWK(privateKey), 'PS256')
   unknownSigningKey = (await generateKeyPair('RS256')).privateKey
 })
 
@@ -197,7 +157,7 @@ describe('#auth Microsoft Entra ID access tokens', () => {
     let startUpWarnings
 
     beforeAll(async () => {
-      serveSigningKeys()
+      await serveSigningKeys()
       server = await createTestServer(configuredEnv)
       logs = captureRequestLogs(server)
       startUpWarnings = await initialiseAndRecordStartUpWarnings(server)
@@ -215,7 +175,7 @@ describe('#auth Microsoft Entra ID access tokens', () => {
       expect(startUpWarnings).toEqual([])
     })
 
-    test('accepts a valid access token and gives routes the user and their roles', async () => {
+    test('accepts a valid access token and gives routes only the user’s object ID and roles', async () => {
       const token = await signAccessToken({
         claims: { roles: [roles.dataSteward, roles.dataOwner] }
       })
@@ -228,14 +188,42 @@ describe('#auth Microsoft Entra ID access tokens', () => {
 
       expect(response.statusCode).toBe(200)
       expect(JSON.parse(response.payload)).toEqual({
-        user: {
-          id: testUser.oid,
-          displayName: testUser.name,
-          email: testUser.preferred_username
-        },
+        user: { id: testUser.oid },
         scope: [roles.dataSteward, roles.dataOwner]
       })
+      expect(response.payload).not.toContain(testUser.name)
+      expect(response.payload).not.toContain(testUser.preferred_username)
       expect(logs).toEqual([])
+    })
+
+    test('gives routes the user’s object ID in lower case', async () => {
+      const token = await signAccessToken({
+        claims: { oid: testUser.oid.toUpperCase().replace('0001', 'ABCD') }
+      })
+
+      const response = await callWithToken(
+        server,
+        '/test-only/credentials',
+        token
+      )
+
+      expect(JSON.parse(response.payload).user.id).toBe(
+        '00000000-0000-4000-8000-00000000abcd'
+      )
+    })
+
+    test('accepts a token issued to the UI whatever the case of its client ID', async () => {
+      const token = await signAccessToken({
+        claims: { azp: UI_CLIENT_ID.toUpperCase() }
+      })
+
+      const response = await callWithToken(
+        server,
+        '/test-only/credentials',
+        token
+      )
+
+      expect(response.statusCode).toBe(200)
     })
 
     test('accepts the Bearer scheme in lower case', async () => {
@@ -249,7 +237,9 @@ describe('#auth Microsoft Entra ID access tokens', () => {
     })
 
     test('accepts a token issued for the api:// application ID URI', async () => {
-      const token = await signAccessToken({ audience: `api://${CLIENT_ID}` })
+      const token = await signAccessToken({
+        audience: `api://${API_CLIENT_ID}`
+      })
 
       const response = await callWithToken(
         server,
@@ -300,30 +290,19 @@ describe('#auth Microsoft Entra ID access tokens', () => {
       expect(JSON.parse(response.payload).scope).toEqual([roles.administrator])
     })
 
-    test('protects the example routes by default', async () => {
+    test('needs a token on a route that sets no authentication of its own', async () => {
       const withoutToken = await server.inject({
         method: 'GET',
-        url: '/example'
+        url: '/test-only/credentials'
       })
       const withToken = await callWithToken(
         server,
-        '/example',
+        '/test-only/credentials',
         await signAccessToken()
       )
 
       expectMissingTokenResponse(withoutToken)
       expect(withToken.statusCode).toBe(200)
-      expect(JSON.parse(withToken.payload)).toEqual([])
-    })
-
-    test('returns not found for an example that does not exist when signed in', async () => {
-      const response = await callWithToken(
-        server,
-        '/example/unknown-example',
-        await signAccessToken()
-      )
-
-      expect(response.statusCode).toBe(404)
     })
 
     test('keeps the health check open without a token', async () => {
@@ -346,6 +325,45 @@ describe('#auth Microsoft Entra ID access tokens', () => {
       )
 
       expect(response.statusCode).toBe(403)
+    })
+
+    describe('a route for everyone with a catalogue role', () => {
+      test.each([
+        ['no roles', []],
+        ['only the DataOwner role', [roles.dataOwner]],
+        ['only roles the service does not define', ['Unknown.Role']]
+      ])('refuses a user with %s', async (_scenario, userRoles) => {
+        const token = await signAccessToken({ claims: { roles: userRoles } })
+
+        const response = await callWithToken(
+          server,
+          '/test-only/everyone',
+          token
+        )
+
+        expect(response.statusCode).toBe(403)
+        expect(JSON.parse(response.payload).errors).toEqual([
+          expect.objectContaining({ status: '403', code: 'FORBIDDEN' })
+        ])
+      })
+
+      test.each([
+        [roles.catalogueUser],
+        [roles.dataSteward],
+        [roles.administrator]
+      ])('lets in a user with the %s role', async (role) => {
+        const token = await signAccessToken({
+          claims: { roles: [role, roles.dataOwner] }
+        })
+
+        const response = await callWithToken(
+          server,
+          '/test-only/everyone',
+          token
+        )
+
+        expect(response.statusCode).toBe(200)
+      })
     })
 
     test('lets a signed-in Administrator use an Administrator route', async () => {
@@ -444,7 +462,7 @@ describe('#auth Microsoft Entra ID access tokens', () => {
           () =>
             new UnsecuredJWT({ ...testUser, scp: 'access_as_user' })
               .setIssuer(ISSUER)
-              .setAudience(CLIENT_ID)
+              .setAudience(API_CLIENT_ID)
               .setExpirationTime('5m')
               .encode(),
           'ERR_JOSE_ALG_NOT_ALLOWED'
@@ -471,6 +489,26 @@ describe('#auth Microsoft Entra ID access tokens', () => {
           'ERR_JWT_CLAIM_VALIDATION_FAILED: aud'
         ],
         [
+          'the token was issued for the UI’s App Registration, not the API’s',
+          () => signAccessToken({ audience: UI_CLIENT_ID }),
+          'ERR_JWT_CLAIM_VALIDATION_FAILED: aud'
+        ],
+        [
+          'the token was issued to another client application in the tenant',
+          () => signAccessToken({ claims: { azp: OTHER_GUID } }),
+          'ERR_CLIENT_NOT_ALLOWED'
+        ],
+        [
+          'the token does not say which client application it was issued to',
+          () => signAccessToken({ claims: { azp: undefined } }),
+          'ERR_CLIENT_NOT_ALLOWED'
+        ],
+        [
+          'the token’s user object ID is not a GUID',
+          () => signAccessToken({ claims: { oid: 'not-a-guid' } }),
+          'ERR_OBJECT_ID_INVALID'
+        ],
+        [
           'the token has expired',
           () =>
             signAccessToken({
@@ -489,11 +527,17 @@ describe('#auth Microsoft Entra ID access tokens', () => {
         [
           'the token has no expiry',
           () =>
-            new SignJWT({ ...testUser, scp: 'access_as_user' })
-              .setProtectedHeader({ alg: 'RS256', kid: KEY_ID })
-              .setIssuer(ISSUER)
-              .setAudience(CLIENT_ID)
-              .sign(signingKey),
+            testSigningKeys().then(({ privateKey }) =>
+              new SignJWT({
+                ...testUser,
+                azp: UI_CLIENT_ID,
+                scp: 'access_as_user'
+              })
+                .setProtectedHeader({ alg: 'RS256', kid: KEY_ID })
+                .setIssuer(ISSUER)
+                .setAudience(API_CLIENT_ID)
+                .sign(privateKey)
+            ),
           'ERR_JWT_CLAIM_VALIDATION_FAILED: exp'
         ],
         [
@@ -556,6 +600,37 @@ describe('#auth Microsoft Entra ID access tokens', () => {
     })
   })
 
+  describe('When more than one client application is allowed', () => {
+    let server
+
+    beforeAll(async () => {
+      await serveSigningKeys()
+      server = await createTestServer({
+        ...configuredEnv,
+        ENTRA_ALLOWED_CLIENT_IDS: `${UI_CLIENT_ID}, ${SECOND_UI_CLIENT_ID}`
+      })
+      await initialiseWithTestRoutes(server)
+    })
+
+    afterAll(async () => {
+      await server.stop({ timeout: 0 })
+    })
+
+    test('accepts a token issued to any of them', async () => {
+      const token = await signAccessToken({
+        claims: { azp: SECOND_UI_CLIENT_ID }
+      })
+
+      const response = await callWithToken(
+        server,
+        '/test-only/credentials',
+        token
+      )
+
+      expect(response.statusCode).toBe(200)
+    })
+  })
+
   describe('When the signing keys cannot be fetched', () => {
     let server
     let logs
@@ -563,7 +638,7 @@ describe('#auth Microsoft Entra ID access tokens', () => {
     beforeAll(async () => {
       server = await createTestServer(configuredEnv)
       logs = captureRequestLogs(server)
-      await server.initialize()
+      await initialiseWithTestRoutes(server)
     })
 
     beforeEach(() => {
@@ -579,10 +654,7 @@ describe('#auth Microsoft Entra ID access tokens', () => {
         'Entra returns an error',
         () => globalThis.fetchMock.mockResponse({ status: 503, body: '' }),
         'ERR_JOSE_GENERIC',
-        {
-          type: 'JOSEError',
-          message: 'Expected 200 OK from the JSON Web Key Set HTTP response'
-        }
+        undefined
       ],
       [
         'Entra returns something that is not a key set',
@@ -591,7 +663,7 @@ describe('#auth Microsoft Entra ID access tokens', () => {
             body: JSON.stringify({ keys: 'not-a-key-list' })
           }),
         'ERR_JWKS_INVALID',
-        { type: 'JWKSInvalid', message: 'JSON Web Key Set malformed' }
+        undefined
       ],
       [
         'Entra cannot be reached',
@@ -602,10 +674,10 @@ describe('#auth Microsoft Entra ID access tokens', () => {
             })
           ),
         'TypeError',
-        { type: 'TypeError', message: 'fetch failed', code: 'ECONNREFUSED' }
+        { code: 'ECONNREFUSED' }
       ]
     ])(
-      'rejects a valid token with a 401 and logs an error when %s',
+      'rejects a valid token with a 401 and logs only an error code when %s',
       async (_scenario, breakSigningKeys, expectedReason, expectedError) => {
         breakSigningKeys()
 
@@ -616,22 +688,23 @@ describe('#auth Microsoft Entra ID access tokens', () => {
         )
 
         expectInvalidTokenResponse(response)
+        const event = {
+          category: ['authentication'],
+          outcome: 'failure',
+          reason: expectedReason
+        }
         expect(logs).toEqual([
           {
             level: 'error',
             args: [
-              {
-                event: {
-                  category: ['authentication'],
-                  outcome: 'failure',
-                  reason: expectedReason
-                },
-                error: expectedError
-              },
+              expectedError ? { event, error: expectedError } : { event },
               'Access token could not be verified'
             ]
           }
         ])
+        expect(JSON.stringify(logs)).not.toMatch(
+          /Expected 200|malformed|fetch failed/
+        )
       }
     )
   })
@@ -642,7 +715,7 @@ describe('#auth Microsoft Entra ID access tokens', () => {
     let startUpWarnings
 
     beforeAll(async () => {
-      serveSigningKeys()
+      await serveSigningKeys()
       server = await createTestServer(unconfiguredEnv)
       logs = captureRequestLogs(server)
       startUpWarnings = await initialiseAndRecordStartUpWarnings(server)
@@ -655,7 +728,7 @@ describe('#auth Microsoft Entra ID access tokens', () => {
     test('warns once at start-up that protected routes will refuse every request', () => {
       expect(startUpWarnings).toEqual([
         [
-          'Microsoft Entra ID is not configured (ENTRA_TENANT_ID, ENTRA_CLIENT_ID): every protected route will return 401'
+          'Microsoft Entra ID is not configured (ENTRA_TENANT_ID, ENTRA_CLIENT_ID, ENTRA_ALLOWED_CLIENT_IDS): every protected route will return 401'
         ]
       ])
     })
@@ -663,7 +736,7 @@ describe('#auth Microsoft Entra ID access tokens', () => {
     test('rejects a well-formed token on a protected route without calling Entra', async () => {
       const response = await callWithToken(
         server,
-        '/example',
+        '/test-only/credentials',
         await signAccessToken()
       )
 
