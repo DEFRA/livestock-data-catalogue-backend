@@ -300,30 +300,19 @@ describe('#auth Microsoft Entra ID access tokens', () => {
       expect(JSON.parse(response.payload).scope).toEqual([roles.administrator])
     })
 
-    test('protects the example routes by default', async () => {
+    test('needs a token on a route that sets no authentication of its own', async () => {
       const withoutToken = await server.inject({
         method: 'GET',
-        url: '/example'
+        url: '/test-only/credentials'
       })
       const withToken = await callWithToken(
         server,
-        '/example',
+        '/test-only/credentials',
         await signAccessToken()
       )
 
       expectMissingTokenResponse(withoutToken)
       expect(withToken.statusCode).toBe(200)
-      expect(JSON.parse(withToken.payload)).toEqual([])
-    })
-
-    test('returns not found for an example that does not exist when signed in', async () => {
-      const response = await callWithToken(
-        server,
-        '/example/unknown-example',
-        await signAccessToken()
-      )
-
-      expect(response.statusCode).toBe(404)
     })
 
     test('keeps the health check open without a token', async () => {
@@ -663,7 +652,7 @@ describe('#auth Microsoft Entra ID access tokens', () => {
     test('rejects a well-formed token on a protected route without calling Entra', async () => {
       const response = await callWithToken(
         server,
-        '/example',
+        '/test-only/credentials',
         await signAccessToken()
       )
 

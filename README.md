@@ -178,11 +178,9 @@ It must report no errors and no warnings. The pre-commit hook and the pull reque
 
 ## API endpoints
 
-| Endpoint             | Description                    | Authentication          |
-| :------------------- | :----------------------------- | :---------------------- |
-| `GET: /health`       | Health                         | None (CDP health check) |
-| `GET: /example    `  | Example API (remove as needed) | Entra ID access token   |
-| `GET: /example/<id>` | Example API (remove as needed) | Entra ID access token   |
+| Endpoint       | Description | Authentication          |
+| :------------- | :---------- | :---------------------- |
+| `GET: /health` | Health      | None (CDP health check) |
 
 ## Authentication
 
@@ -311,7 +309,7 @@ There is no local sign-in yet. If `ENTRA_TENANT_ID` and `ENTRA_CLIENT_ID` are no
 for `npm run dev`, the service:
 
 - logs one warning when it starts: `Microsoft Entra ID is not configured ...`
-- returns `401` for every protected route, including the example routes
+- returns `401` for every protected route
 - still answers `GET /health`
 
 This fails closed: nothing is open just because the configuration is missing.
