@@ -3392,17 +3392,7 @@ paths:
         - DataSteward
         - Administrator
       parameters:
-        - name: If-None-Match
-          in: header
-          required: false
-          description: >-
-            Optional. The `ETag` from an earlier read, for example `"7"`. If the
-            organisation is still at that revision, the answer is 304 with no body.
-            Responses are `no-store`, so the UI has no need to send it.
-          schema:
-            type: string
-            maxLength: 100
-          example: '"7"'
+        - $ref: '#/components/parameters/IfNoneMatch'
       responses:
         '200':
           description: The organisation.
@@ -3697,6 +3687,8 @@ paths:
         - CatalogueUser
         - DataSteward
         - Administrator
+      parameters:
+        - $ref: '#/components/parameters/IfNoneMatch'
       responses:
         '200':
           description: The delivery group.
@@ -3710,6 +3702,13 @@ paths:
               examples:
                 deliveryGroup:
                   $ref: '#/components/examples/DeliveryGroupDocument'
+        '304':
+          description: >-
+            The delivery group is still at the revision sent in `If-None-Match`, so it
+            isn't sent again (RFC 9110, conditional requests).
+          headers:
+            ETag:
+              $ref: '#/components/headers/ResourceETag'
         '400':
           $ref: '#/components/responses/InvalidQueryParameter'
         '401':
@@ -5928,6 +5927,18 @@ components:
         `REVISION_REQUIRED`. If someone else has saved since, or the value is anything
         but one strong entity tag (such as `*`, `W/"7"` or a list): 412
         `REVISION_MISMATCH`.
+      schema:
+        type: string
+        maxLength: 100
+      example: '"7"'
+    IfNoneMatch:
+      name: If-None-Match
+      in: header
+      required: false
+      description: >-
+        Optional. The `ETag` from an earlier read, for example `"7"`. If the record is
+        still at that revision, the answer is 304 with no body. Responses are
+        `no-store`, so the UI has no need to send it.
       schema:
         type: string
         maxLength: 100
@@ -10046,7 +10057,11 @@ components:
           additionalProperties: false
           properties:
             organisation:
-              description: The organisation it belongs to (S04). Never changes.
+              description: >-
+                The organisation it belongs to (S04). Needed to create one, and never
+                changes. A linkage `id` that isn't a UUID, or that names no
+                organisation, gets 404 `UNKNOWN_ORGANISATION`: "the Organisation does
+                not exist".
               type: object
               required:
                 - data
@@ -10084,8 +10099,11 @@ components:
               $ref: '#/components/schemas/DeliveryGroup/properties/relationships'
     DeliveryGroupUpdateRequest:
       description: >-
-        A new name or description. `null` removes the description. The organisation
-        can't change.
+        A new name or description. Send only the members to change. `null` removes the
+        description. The name can't be removed: `null`, or a name that's empty once
+        trimmed, gets 400 `REQUIRED`. The organisation can't change: sending it gets
+        403 `READ_ONLY`. Saving the values it already has changes nothing: the
+        revision stays the same.
       type: object
       required:
         - data
@@ -10096,7 +10114,6 @@ components:
           required:
             - type
             - id
-            - attributes
           additionalProperties: false
           properties:
             type:

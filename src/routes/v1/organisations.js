@@ -4,9 +4,10 @@ import { httpStatus } from '#/common/constants/http-status.js'
 import { LOWER_CASE_UUID_PATTERN } from '#/common/constants/patterns.js'
 import { everyone, roles } from '#/common/constants/roles.js'
 import { freeLock, waitForLock } from '#/common/helpers/mongo-lock.js'
+import { logRecordSaved } from '#/common/helpers/logging/record-saved.js'
 import { collectionNames } from '#/database/collection-names.js'
+import { changesAnything } from '#/domain/changes.js'
 import {
-  changesAnything,
   changesToOrganisation,
   unknownOrganisationTypeDetail,
   wouldBeOwnAncestor
@@ -32,6 +33,7 @@ import {
 } from '#/json-api/pages.js'
 import { linkedId, toOneRelationship } from '#/json-api/relationships.js'
 import { notRemovable, requestFields } from '#/json-api/request-fields.js'
+import { shownAttributes, systemMeta } from '#/json-api/resources.js'
 import { rateLimitKinds, rateLimitedAs } from '#/plugins/rate-limit.js'
 import {
   addOrganisation,
@@ -146,40 +148,21 @@ function linkage(type, id) {
   return id === undefined ? null : { type, id }
 }
 
-function attributesOf(organisation) {
-  return Object.fromEntries(
-    ATTRIBUTE_NAMES.filter((name) => organisation[name] !== undefined).map(
-      (name) => [name, organisation[name]]
-    )
-  )
-}
-
 // An organisation as a JSON:API resource. It always has both
 // relationships, with `null` data when it has no parent
 function toResource(organisation) {
-  const {
-    id,
-    parentOrganisationId,
-    organisationTypeCode,
-    systemCreatedDateTime,
-    systemUpdatedDateTime,
-    systemRevisionNumber
-  } = organisation
+  const { id, parentOrganisationId, organisationTypeCode } = organisation
 
   return {
     type: ORGANISATIONS,
     id,
-    attributes: attributesOf(organisation),
+    attributes: shownAttributes(organisation, ATTRIBUTE_NAMES),
     relationships: {
       [PARENT]: { data: linkage(ORGANISATIONS, parentOrganisationId) },
       [TYPE]: { data: linkage(ORGANISATION_TYPES, organisationTypeCode) }
     },
     links: { self: addressOf(id) },
-    meta: {
-      systemCreatedDateTime: systemCreatedDateTime.toISOString(),
-      systemUpdatedDateTime: systemUpdatedDateTime.toISOString(),
-      systemRevisionNumber
-    }
+    meta: systemMeta(organisation)
   }
 }
 
@@ -273,34 +256,15 @@ function circularHierarchyError() {
   ])
 }
 
-// One line for each organisation created or changed, with only its ID,
-// never its name or what was typed. Who changed it is in the record: BQ25
-// allows a user's Entra Object ID in security events only. The audit event
-// for the Security Operations Centre comes with the audit plugin (B8)
-function logOrganisationSaved(request, { type, action, message }, id) {
-  request.logger.info(
-    {
-      event: {
-        category: ['database'],
-        type: [type],
-        action,
-        outcome: 'success'
-      },
-      organisation: { id }
-    },
-    message
-  )
-}
-
-// ECS allows only `access`, `change`, `info` and `error` as the type of a
-// `database` event, so the action tells a creation from a change
+// One line for each organisation created or changed, with only its ID
+// (`logRecordSaved`)
 const CREATED = Object.freeze({
-  type: 'change',
+  record: 'organisation',
   action: 'organisation-created',
   message: 'Organisation created'
 })
 const CHANGED = Object.freeze({
-  type: 'change',
+  record: 'organisation',
   action: 'organisation-changed',
   message: 'Organisation changed'
 })
@@ -440,7 +404,7 @@ const createRoute = {
     }
 
     const { organisation } = result
-    logOrganisationSaved(request, CREATED, organisation.id)
+    logRecordSaved(request, CREATED, organisation.id)
 
     return organisationResponse(h, organisation)
       .code(httpStatus.created)
@@ -458,7 +422,9 @@ const changeRoute = {
   },
   handler: async (request, h) => {
     const { organisationId } = request.params
-    const stored = await findOrganisation(request.db, organisationId)
+    const stored = await findOrganisation(request.db, organisationId, {
+      forChange: true
+    })
 
     if (!stored) {
       throw notFoundError()
@@ -490,7 +456,7 @@ const changeRoute = {
       ...changeBy(request)
     })
     const organisation = changedOrganisation(request, result)
-    logOrganisationSaved(request, CHANGED, organisationId)
+    logRecordSaved(request, CHANGED, organisationId)
 
     return organisationResponse(h, organisation)
   }

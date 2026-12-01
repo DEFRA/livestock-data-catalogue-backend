@@ -1,3 +1,5 @@
+import { ReadPreference } from 'mongodb'
+
 import {
   CASE_INSENSITIVE_COLLATION,
   sortOrder
@@ -15,6 +17,18 @@ export function queryOptions(options = {}) {
     ...options,
     maxTimeMS: config.get('mongo.queryTimeoutMilliseconds')
   }
+}
+
+/**
+ * Options for reading the record a change is checked against, such as its
+ * revision: from the primary, as the change itself is written, so a
+ * secondary that's behind can't give an old revision or miss a record that
+ * was just added.
+ * @param {object} [options]
+ * @returns {object}
+ */
+export function primaryQueryOptions(options = {}) {
+  return queryOptions({ ...options, readPreference: ReadPreference.PRIMARY })
 }
 
 /**

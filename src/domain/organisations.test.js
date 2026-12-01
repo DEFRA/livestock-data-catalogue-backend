@@ -1,5 +1,5 @@
+import { changesAnything } from './changes.js'
 import {
-  changesAnything,
   changesToOrganisation,
   isRemovableMember,
   unknownOrganisationTypeDetail,

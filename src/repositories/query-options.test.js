@@ -1,9 +1,12 @@
+import { ReadPreference } from 'mongodb'
+
 import {
   CASE_INSENSITIVE_COLLATION,
   sortOrder
 } from '#/common/constants/database.js'
 import {
   caseInsensitiveQueryOptions,
+  primaryQueryOptions,
   queryOptions,
   sortedByTitleOptions
 } from '#/repositories/query-options.js'
@@ -45,6 +48,14 @@ describe('#query options', () => {
       )
     }
   )
+
+  test('reads a record a change is checked against from the primary, with the time limit', () => {
+    expect(primaryQueryOptions({ projection: { name: 1 } })).toEqual({
+      projection: { name: 1 },
+      readPreference: ReadPreference.PRIMARY,
+      maxTimeMS: 5000
+    })
+  })
 
   test('compares text ignoring case and keeping accents different', () => {
     expect(CASE_INSENSITIVE_COLLATION).toEqual({ locale: 'en', strength: 2 })

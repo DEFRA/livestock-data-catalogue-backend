@@ -4,11 +4,17 @@ import { collectionNames } from '#/database/collection-names.js'
 import { isRemovableMember } from '#/domain/organisations.js'
 import { isDuplicateKeyOn } from '#/repositories/duplicate-keys.js'
 import { idFromText, idToText, newId } from '#/repositories/ids.js'
+import { readPageByName } from '#/repositories/pages.js'
 import {
   caseInsensitiveQueryOptions,
-  queryOptions,
-  sortedByTitleOptions
+  primaryQueryOptions,
+  queryOptions
 } from '#/repositories/query-options.js'
+import {
+  SHOWN_SYSTEM_FIELDS,
+  onlyShownFields,
+  shownFieldsProjection
+} from '#/repositories/shown-fields.js'
 import {
   createdAndUpdatedAttributes,
   updateAtRevision
@@ -27,19 +33,14 @@ const TEXT_FIELDS = Object.freeze([
   'organisationTypeCode'
 ])
 const PARENT_FIELD = 'parentOrganisationId'
-const SYSTEM_FIELDS = Object.freeze([
-  'systemCreatedDateTime',
-  'systemUpdatedDateTime',
-  'systemRevisionNumber'
-])
 const ONE_DOCUMENT = 1
 
 // What the API shows: never who created or changed it
-const SHOWN_FIELDS = Object.freeze(
-  Object.fromEntries(
-    [...TEXT_FIELDS, PARENT_FIELD, ...SYSTEM_FIELDS].map((name) => [name, 1])
-  )
-)
+const SHOWN_FIELDS = shownFieldsProjection([
+  ...TEXT_FIELDS,
+  PARENT_FIELD,
+  ...SHOWN_SYSTEM_FIELDS
+])
 
 function organisations(db) {
   return db.collection(collectionNames.organisations)
@@ -57,17 +58,10 @@ function toOrganisation({ _id, parentOrganisationId, ...fields }) {
   }
 }
 
-// Only the fields the API shows, never what's left over, so a field added
-// to the record later is never shown by accident. Who created or changed
+// Only the fields the API shows (`onlyShownFields`). Who created or changed
 // it is in the record, but never shown or logged
 function toShownOrganisation(document) {
-  return toOrganisation(
-    Object.fromEntries(
-      Object.entries(document).filter(
-        ([name]) => name === '_id' || Object.hasOwn(SHOWN_FIELDS, name)
-      )
-    )
-  )
+  return toOrganisation(onlyShownFields(document, SHOWN_FIELDS))
 }
 
 function isText(value) {
@@ -133,18 +127,12 @@ export class HierarchyTooLargeError extends Error {
  * @returns {Promise<{ total: number, organisations: object[] }>}
  */
 export async function listOrganisations(db, { skip, limit }) {
-  const total = await organisations(db).countDocuments({}, queryOptions())
-
-  if (skip >= total) {
-    return { total, organisations: [] }
-  }
-
-  const documents = await organisations(db)
-    .find(
-      {},
-      sortedByTitleOptions('name', { projection: SHOWN_FIELDS, skip, limit })
-    )
-    .toArray()
+  const { total, documents } = await readPageByName(organisations(db), {
+    field: 'name',
+    projection: SHOWN_FIELDS,
+    skip,
+    limit
+  })
 
   return { total, organisations: documents.map(toOrganisation) }
 }
@@ -153,12 +141,15 @@ export async function listOrganisations(db, { skip, limit }) {
  * One organisation, or `null` if there's none with this ID.
  * @param {import('mongodb').Db} db
  * @param {string} id its internal ID, as lower-case UUID text
+ * @param {{ forChange?: boolean }} [options] `forChange` reads it from the
+ *   primary, for a change to check its revision against
  * @returns {Promise<object | null>}
  */
-export async function findOrganisation(db, id) {
+export async function findOrganisation(db, id, { forChange = false } = {}) {
+  const options = forChange ? primaryQueryOptions : queryOptions
   const document = await organisations(db).findOne(
     { _id: idFromText(id) },
-    queryOptions({ projection: SHOWN_FIELDS })
+    options({ projection: SHOWN_FIELDS })
   )
 
   return document && toOrganisation(document)
