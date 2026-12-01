@@ -6,6 +6,7 @@ import {
   AccessTokenRejected,
   createEntraAccessTokenVerifier
 } from '#/common/helpers/auth/entra-access-token.js'
+import { auditSecurityEvent } from '#/common/helpers/logging/audit-events.js'
 
 // RFC 6750 bearer token characters. The two quantified parts cannot overlap,
 // so the pattern cannot backtrack catastrophically.
@@ -13,6 +14,7 @@ import {
 const BEARER_SCHEME_PATTERN = /^Bearer\s+\S/i
 const BEARER_TOKEN_PATTERN = /^Bearer ([\w\-.~+/]+=*)$/i
 const INVALID_TOKEN = 'invalid_token'
+const TOKEN_REJECTED = 'Access token rejected'
 
 // These mean Entra's signing keys could not be fetched, not that the token is bad
 const SIGNING_KEYS_UNAVAILABLE_CODES = new Set([
@@ -100,14 +102,18 @@ function readBearerToken(authorizationHeader) {
 }
 
 function logRejection(request, error) {
-  const event = {
-    category: ['authentication'],
-    outcome: 'failure',
-    reason: describeReason(error)
-  }
+  const reason = describeReason(error)
+  const event = { category: ['authentication'], outcome: 'failure', reason }
 
+  // A refused token is a security event, so it also goes to the audit
+  // stream for the SOC, with its reason code only (threat model SQ19)
   if (isTokenProblem(error)) {
-    request.logger.warn({ event }, 'Access token rejected')
+    request.logger.warn({ event }, TOKEN_REJECTED)
+    auditSecurityEvent(request, {
+      category: ['authentication'],
+      reason,
+      message: TOKEN_REJECTED
+    })
     return
   }
 
