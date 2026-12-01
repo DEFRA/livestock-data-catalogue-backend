@@ -1,4 +1,6 @@
 import { roles } from '#/common/constants/roles.js'
+import { collectionNames } from '#/database/collection-names.js'
+import { idFromText } from '#/repositories/ids.js'
 import {
   bearerHeaders,
   entraEnv,
@@ -70,11 +72,48 @@ describe('#GET /v1/me', () => {
           type: 'signedInUsers',
           id: testUser.oid,
           attributes: { roles: expectedRoles },
+          relationships: { person: { data: null } },
           links: { self: '/v1/me' }
         }
       })
     }
   )
+
+  test('links a registered user to their registered person, found by their Entra Object ID', async () => {
+    const personId = '00000000-0000-4000-8000-000000000201'
+    const people = server.db.collection(collectionNames.people)
+    const now = new Date()
+    await people.insertOne({
+      _id: idFromText(personId),
+      entraObjectId: testUser.oid,
+      organisationId: idFromText('00000000-0000-4000-8000-000000000001'),
+      systemCreatedDateTime: now,
+      systemCreatedByUserId: testUser.oid,
+      systemUpdatedDateTime: now,
+      systemUpdatedByUserId: testUser.oid,
+      systemRevisionNumber: 1
+    })
+
+    try {
+      const response = await getSignedInUser([roles.dataSteward])
+
+      expect(response.statusCode).toBe(200)
+      await expectResponseToMatchOpenApi(response, OPERATION)
+      expect(JSON.parse(response.payload).data.relationships).toEqual({
+        person: { data: { type: 'people', id: personId } }
+      })
+    } finally {
+      await people.deleteMany({})
+    }
+  })
+
+  test('gives null for the person of a user who is not registered yet', async () => {
+    const response = await getSignedInUser([roles.dataSteward])
+
+    expect(JSON.parse(response.payload).data.relationships).toEqual({
+      person: { data: null }
+    })
+  })
 
   test('never returns the user’s name or email address', async () => {
     const response = await getSignedInUser([roles.catalogueUser])
