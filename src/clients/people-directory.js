@@ -1,5 +1,6 @@
 import { DirectoryUnavailableError } from '#/clients/directory-failures.js'
 import { MAX_IDS_PER_LOOKUP } from '#/clients/microsoft-graph.js'
+import { MILLISECONDS_IN_A_SECOND } from '#/common/constants/time.js'
 import { createExpiringCache } from '#/common/helpers/expiring-cache.js'
 
 /**
@@ -25,7 +26,6 @@ const MAX_MATCHES_PAGES = 5
 // Names and email addresses are kept in memory, on each instance, for at
 // most PEOPLE_CACHE_SECONDS, and for at most this many people at once
 const MAX_KEPT_PEOPLE = 5000
-const MILLISECONDS_IN_A_SECOND = 1000
 
 const NOT_FOUND = Object.freeze({
   status: directoryStatuses.notFound,

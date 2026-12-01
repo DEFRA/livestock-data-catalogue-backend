@@ -269,6 +269,38 @@ describe('#createMicrosoftGraphClient', () => {
       ])
     })
 
+    test('stops following pages, failing as a timeout, when they take more than twice one call’s timeout together', async () => {
+      let page = 0
+      globalThis.fetchMock.mockResponse(
+        () =>
+          new Promise((resolve) => {
+            page += 1
+            setTimeout(
+              () =>
+                resolve(
+                  json({
+                    value: [owner],
+                    '@odata.nextLink': `${BASE_URL}/users?$skiptoken=${page}`
+                  })
+                ),
+              30
+            )
+          })
+      )
+
+      await expect(
+        graphClient({ timeoutMilliseconds: 50 }).searchUsers(
+          firstCaller,
+          ['ex'],
+          { pageSize: 999, maxPages: 10 }
+        )
+      ).rejects.toMatchObject({ code: directoryFailures.graphTimedOut })
+      // Each page answers after 30 ms, well within one call's 50 ms, but the
+      // 100 ms deadline for them all ends the search after a few pages
+      expect(page).toBeGreaterThan(1)
+      expect(page).toBeLessThan(10)
+    })
+
     test.each([
       ['another host', 'https://graph.example.com/v1.0/users?$skiptoken=2'],
       [
@@ -315,7 +347,7 @@ describe('#createMicrosoftGraphClient', () => {
   })
 
   describe('throttling', () => {
-    test('stops calling Graph for the Retry-After it gives with a 429, then calls it again', async () => {
+    test('stops calling Graph for a user for the Retry-After it gives with a 429, then calls it again, without holding back other users', async () => {
       globalThis.fetchMock.mockResponseOnce({
         status: 429,
         headers: { 'retry-after': '30' },
@@ -329,17 +361,24 @@ describe('#createMicrosoftGraphClient', () => {
       })
 
       time += 29_999
-      await expect(graph.findUser(secondCaller, ownerId)).rejects.toMatchObject(
-        { code: directoryFailures.graphThrottled }
-      )
+      await expect(graph.findUser(firstCaller, ownerId)).rejects.toMatchObject({
+        code: directoryFailures.graphThrottled
+      })
       expect(requests()).toHaveLength(1)
+
+      globalThis.fetchMock.mockResponseOnce(json(owner))
+      await expect(
+        graph.findUser(secondCaller, ownerId)
+      ).resolves.toMatchObject({ id: ownerId })
+      expect(requests()).toHaveLength(2)
+      globalThis.fetchMock.resetMocks()
 
       time += 1
       globalThis.fetchMock.mockResponseOnce(json(owner))
       await expect(graph.findUser(firstCaller, ownerId)).resolves.toMatchObject(
         { id: ownerId }
       )
-      expect(requests()).toHaveLength(2)
+      expect(requests()).toHaveLength(1)
     })
 
     test.each([

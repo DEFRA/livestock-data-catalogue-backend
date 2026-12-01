@@ -4,12 +4,11 @@ import {
   DirectoryUnavailableError,
   directoryFailures
 } from '#/clients/directory-failures.js'
+import { readValidJson } from '#/clients/directory-responses.js'
 import { createExpiringCache } from '#/common/helpers/expiring-cache.js'
-import {
-  fetchUntilAborted,
-  readJsonUntilAborted
-} from '#/common/helpers/timeouts.js'
+import { fetchUntilAborted } from '#/common/helpers/timeouts.js'
 import { LOWER_CASE_UUID_PATTERN } from '#/common/constants/patterns.js'
+import { MILLISECONDS_IN_A_SECOND } from '#/common/constants/time.js'
 
 // The on-behalf-of exchange (RFC 7523, as Microsoft Entra ID runs it): the
 // user's access token is the assertion, and the backend's AWS web identity
@@ -22,7 +21,6 @@ const ON_BEHALF_OF = 'on_behalf_of'
 // A Graph token is used until a minute before it expires, so it never
 // expires on its way to Graph
 const EXPIRY_MARGIN_SECONDS = 60
-const MILLISECONDS_IN_A_SECOND = 1000
 // Far more users than one instance serves while their tokens last, so it
 // bounds memory without dropping a real user's token
 const MAX_CACHED_USERS = 1000
@@ -93,6 +91,8 @@ export function createGraphTokenSource({
   now = Date.now
 }) {
   const tokens = createExpiringCache({ maxEntries: MAX_CACHED_USERS, now })
+  // The exchange in flight for each user, by their Entra Object ID
+  const exchanges = new Map()
 
   async function backendAssertion() {
     try {
@@ -149,7 +149,9 @@ export function createGraphTokenSource({
     }
   }
 
-  async function readToken({ response, signal }) {
+  async function readToken(sent) {
+    const { response } = sent
+
     if (!response.ok) {
       throw new DirectoryUnavailableError(
         directoryFailures.tokenExchangeRefused,
@@ -157,57 +159,49 @@ export function createGraphTokenSource({
       )
     }
 
-    let body
-    try {
-      body = await readJsonUntilAborted(response, signal)
-    } catch (error) {
-      throw new DirectoryUnavailableError(
-        signal.aborted
-          ? directoryFailures.tokenExchangeTimedOut
-          : directoryFailures.tokenResponseInvalid,
-        { cause: error }
-      )
-    }
-
-    const { value, error } = TOKEN_RESPONSE.validate(body, {
-      stripUnknown: true
+    return readValidJson(sent, TOKEN_RESPONSE, {
+      timedOut: directoryFailures.tokenExchangeTimedOut,
+      invalid: directoryFailures.tokenResponseInvalid
     })
-    if (error) {
-      throw new DirectoryUnavailableError(
-        directoryFailures.tokenResponseInvalid
-      )
+  }
+
+  async function newGraphToken({ userId, accessToken }) {
+    const { access_token: graphToken, expires_in: lifetimeSeconds } =
+      await readToken(await exchange(accessToken))
+    const keepSeconds = lifetimeSeconds - EXPIRY_MARGIN_SECONDS
+
+    if (keepSeconds > 0) {
+      tokens.set(userId, graphToken, keepSeconds * MILLISECONDS_IN_A_SECOND)
     }
 
-    return value
+    return graphToken
   }
 
   /**
-   * A Graph token for this signed-in user.
+   * A Graph token for this signed-in user. While one is being got for
+   * them, other calls for the same user wait for it, so a page that reads
+   * several groups of people makes one exchange.
    * @param {{ userId: string, accessToken: string }} caller the user's
    *   validated Entra Object ID and their access token
    * @returns {Promise<string>}
    */
   async function graphTokenFor(caller) {
     assertCaller(caller)
-    const kept = tokens.get(caller.userId)
+    const { userId } = caller
+    const kept = tokens.get(userId)
 
     if (kept) {
       return kept
     }
 
-    const { access_token: graphToken, expires_in: lifetimeSeconds } =
-      await readToken(await exchange(caller.accessToken))
-    const keepSeconds = lifetimeSeconds - EXPIRY_MARGIN_SECONDS
-
-    if (keepSeconds > 0) {
-      tokens.set(
-        caller.userId,
-        graphToken,
-        keepSeconds * MILLISECONDS_IN_A_SECOND
+    if (!exchanges.has(userId)) {
+      exchanges.set(
+        userId,
+        newGraphToken(caller).finally(() => exchanges.delete(userId))
       )
     }
 
-    return graphToken
+    return exchanges.get(userId)
   }
 
   /**

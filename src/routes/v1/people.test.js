@@ -18,14 +18,9 @@ import {
 } from '#test/helpers/microsoft-graph-stub.js'
 import { expectResponseToMatchOpenApi } from '#test/helpers/openapi.js'
 
-vi.mock('@defra/hapi-auth-oidc', () => ({
-  WebIdentityTokenProvider: vi.fn(function () {
-    return {
-      stsClient: { config: { credentials: vi.fn() }, send: vi.fn() },
-      getCredentials: vi.fn().mockResolvedValue('web.identity.token')
-    }
-  })
-}))
+vi.mock('@defra/hapi-auth-oidc', async () =>
+  (await import('#test/helpers/web-identity.js')).hapiAuthOidcStandIn()
+)
 vi.mock('@defra/cdp-auditing', () => ({ audit: vi.fn() }))
 
 const JSON_API = 'application/vnd.api+json'
@@ -339,7 +334,7 @@ describe('#people', () => {
       expect(stub.exchanges).toEqual([
         expect.objectContaining({
           assertion: expect.any(String),
-          client_assertion: 'web.identity.token',
+          client_assertion: expect.stringMatching(/^e30\./),
           scope: 'https://graph.microsoft.com/User.ReadBasic.All',
           requested_token_use: 'on_behalf_of'
         })
@@ -789,7 +784,7 @@ describe('#people', () => {
       )
     })
 
-    test('reads names from Entra ID in groups of up to 15, then keeps them for the cache time', async () => {
+    test('keeps the names it read when registering, so listing them again needs no Graph call', async () => {
       await registered(ownerId)
       await registered(stewardId)
       stub.graphCalls.length = 0

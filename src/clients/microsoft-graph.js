@@ -4,12 +4,12 @@ import {
   DirectoryUnavailableError,
   directoryFailures
 } from '#/clients/directory-failures.js'
+import { readValidJson } from '#/clients/directory-responses.js'
 import { httpStatus } from '#/common/constants/http-status.js'
 import { isMicrosoftGraphAddress } from '#/common/constants/microsoft-graph.js'
-import {
-  fetchUntilAborted,
-  readJsonUntilAborted
-} from '#/common/helpers/timeouts.js'
+import { MILLISECONDS_IN_A_SECOND } from '#/common/constants/time.js'
+import { createExpiringCache } from '#/common/helpers/expiring-cache.js'
+import { fetchUntilAborted } from '#/common/helpers/timeouts.js'
 import {
   LOWER_CASE_UUID_PATTERN,
   LOWER_CASE_UUID_TEXT
@@ -30,11 +30,16 @@ const MAX_SEARCH_WORDS = 10
 const MAX_SEARCH_WORD_LENGTH = 100
 const SEARCH_WORD_PATTERN = /^[\p{L}\p{M}\p{N}.'’-]+$/u
 
-// When Graph throttles the service (429), it waits for `Retry-After`: this
-// long if Graph gives none, and never longer than the most
+// When Graph throttles a user's calls (429), their calls wait for
+// `Retry-After`: this long if Graph gives none, and never longer than the
+// most. At most this many users are held back at once
 const DEFAULT_RETRY_AFTER_SECONDS = 10
 const MAX_RETRY_AFTER_SECONDS = 300
-const MILLISECONDS_IN_A_SECOND = 1000
+const MAX_THROTTLED_USERS = 1000
+
+// A search that follows next-page links has this many calls' timeouts for
+// all its pages together, so one request can't keep going for long
+const SEARCH_DEADLINE_IN_CALL_TIMEOUTS = 2
 
 // Graph's limits on these properties, and a bound on its next-page links
 const MAX_DISPLAY_NAME_LENGTH = 256
@@ -151,8 +156,8 @@ async function discardBody(response) {
  * with `NODE_USE_ENV_PROXY`) and has a timeout. Every address, including
  * Graph's next-page links, must be under the configured Graph base address
  * on `https://graph.microsoft.com`, or the call fails before the token is
- * asked for. A 429 makes every call fail at once until its `Retry-After`
- * has passed. Responses are checked against a schema, and only users' IDs,
+ * asked for. A 429 makes that user's calls fail at once until its
+ * `Retry-After` has passed. Responses are checked against a schema, and only users' IDs,
  * names and email addresses are kept. Any failure is a
  * `DirectoryUnavailableError`. Nothing is logged here.
  * @param {object} settings
@@ -169,20 +174,31 @@ export function createMicrosoftGraphClient({
   forgetGraphToken,
   now = Date.now
 }) {
-  let throttledUntil = 0
+  // The users Graph has throttled, until their `Retry-After` has passed.
+  // Graph throttles each user of an app, so one user's calls never hold
+  // back everyone else's
+  const throttledUsers = createExpiringCache({
+    maxEntries: MAX_THROTTLED_USERS,
+    now
+  })
 
-  async function send(caller, address, { eventualConsistency }) {
+  function callSignal(deadline) {
+    const timeout = AbortSignal.timeout(timeoutMilliseconds)
+    return deadline ? AbortSignal.any([timeout, deadline]) : timeout
+  }
+
+  async function send(caller, address, { eventualConsistency, deadline }) {
     // Before the token is even asked for, so it's never sent anywhere else
     if (!isMicrosoftGraphAddress(address, baseUrl)) {
       throw new DirectoryUnavailableError(directoryFailures.graphAddressRefused)
     }
 
-    if (now() < throttledUntil) {
+    if (throttledUsers.get(caller.userId)) {
       throw new DirectoryUnavailableError(directoryFailures.graphThrottled)
     }
 
     const token = await graphTokenFor(caller)
-    const signal = AbortSignal.timeout(timeoutMilliseconds)
+    const signal = callSignal(deadline)
 
     try {
       const response = await fetchUntilAborted(
@@ -213,8 +229,11 @@ export function createMicrosoftGraphClient({
 
   function refusal(caller, { status, headers }) {
     if (status === httpStatus.tooManyRequests) {
-      throttledUntil =
-        now() + boundedRetryAfterMilliseconds(headers.get('retry-after'), now())
+      throttledUsers.set(
+        caller.userId,
+        true,
+        boundedRetryAfterMilliseconds(headers.get('retry-after'), now())
+      )
       return new DirectoryUnavailableError(directoryFailures.graphThrottled, {
         status
       })
@@ -230,36 +249,13 @@ export function createMicrosoftGraphClient({
     })
   }
 
-  async function readBody({ response, signal }, schema) {
-    let body
-    try {
-      body = await readJsonUntilAborted(response, signal)
-    } catch (error) {
-      throw new DirectoryUnavailableError(
-        signal.aborted
-          ? directoryFailures.graphTimedOut
-          : directoryFailures.graphResponseInvalid,
-        { cause: error }
-      )
-    }
-
-    const { value, error } = schema.validate(body, { stripUnknown: true })
-    if (error) {
-      throw new DirectoryUnavailableError(
-        directoryFailures.graphResponseInvalid
-      )
-    }
-
-    return value
-  }
-
   async function getJson(
     caller,
     address,
     schema,
-    { eventualConsistency = false, notFoundIsNull = false } = {}
+    { eventualConsistency = false, notFoundIsNull = false, deadline } = {}
   ) {
-    const sent = await send(caller, address, { eventualConsistency })
+    const sent = await send(caller, address, { eventualConsistency, deadline })
     const { response } = sent
 
     if (notFoundIsNull && response.status === httpStatus.notFound) {
@@ -272,7 +268,10 @@ export function createMicrosoftGraphClient({
       throw refusal(caller, response)
     }
 
-    return readBody(sent, schema)
+    return readValidJson(sent, schema, {
+      timedOut: directoryFailures.graphTimedOut,
+      invalid: directoryFailures.graphResponseInvalid
+    })
   }
 
   /**
@@ -324,7 +323,8 @@ export function createMicrosoftGraphClient({
 
   /**
    * The users whose display name has a word starting with each search
-   * word, following Graph's next-page links up to `maxPages` pages.
+   * word, following Graph's next-page links up to `maxPages` pages, all
+   * within twice the timeout of one call.
    * @param {{ userId: string, accessToken: string }} caller
    * @param {string[]} words
    * @param {{ pageSize: number, maxPages: number }} options
@@ -338,10 +338,14 @@ export function createMicrosoftGraphClient({
       $top: String(Math.min(pageSize, MAX_PAGE_SIZE))
     })}`
     const users = []
+    const deadline = AbortSignal.timeout(
+      timeoutMilliseconds * SEARCH_DEADLINE_IN_CALL_TIMEOUTS
+    )
 
     for (let page = 1; page <= maxPages; page += 1) {
       const body = await getJson(caller, address, USER_PAGE, {
-        eventualConsistency: true
+        eventualConsistency: true,
+        deadline
       })
       users.push(...body.value.map(toDirectoryUser))
       address = body['@odata.nextLink']

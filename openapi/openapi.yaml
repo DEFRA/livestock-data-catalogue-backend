@@ -10471,7 +10471,10 @@ components:
             `INVALID_FORMAT`). At least 2 and at most 100 characters after trimming and
             Unicode NFC normalisation (else `SEARCH_TERMS_TOO_SHORT` or
             `SEARCH_TERMS_TOO_LONG`), and never more than 200 as sent (else
-            `SEARCH_TERMS_TOO_LONG`). The service escapes each word and builds the
+            `SEARCH_TERMS_TOO_LONG`). A name matches when it has a word starting with
+            each search word. A word with no letter or digit, such as a hyphen between
+            names, is left out, and text with none gets `SEARCH_TERMS_TOO_SHORT`. Only
+            the first 10 words are used. The service escapes each word and builds the
             Microsoft Graph search itself: the text is never put into a Graph address
             as it is. The pattern is an ECMA-262 regular expression with the Unicode
             (`u`) flag, which `\p{…}` needs.

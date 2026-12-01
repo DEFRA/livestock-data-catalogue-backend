@@ -174,9 +174,9 @@ function includeParameterOf(request) {
   return request.query.include ? { include: request.query.include } : {}
 }
 
-// The people as resources, and their organisations if asked for. Who
-// received the names and email addresses, and whose, goes in the audit
-// stream
+// The people as resources, and their organisations if asked for. Once the
+// document is complete, who received the names and email addresses, and
+// whose, goes in the audit stream
 async function peopleDocument(request, people, details, action) {
   const showEntraObjectId = isAdministrator(request)
   const data = people.map((person) =>
@@ -184,6 +184,7 @@ async function peopleDocument(request, people, details, action) {
       showEntraObjectId
     })
   )
+  const included = await includedOrganisations(request, people)
 
   auditPersonalDataProvided(request, {
     action,
@@ -193,7 +194,7 @@ async function peopleDocument(request, people, details, action) {
       .map(({ id }) => id)
   })
 
-  return { data, ...(await includedOrganisations(request, people)) }
+  return { data, ...included }
 }
 
 async function describedPeopleDocument(request, people, action) {

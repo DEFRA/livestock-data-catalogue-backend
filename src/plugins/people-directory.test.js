@@ -11,6 +11,7 @@ import {
   directoryCallerOf,
   peopleDirectory
 } from '#/plugins/people-directory.js'
+import { webIdentityToken } from '#test/helpers/web-identity.js'
 
 vi.mock('@defra/hapi-auth-oidc', () => ({
   WebIdentityTokenProvider: vi.fn()
@@ -118,7 +119,7 @@ describe('#peopleDirectory plugin', () => {
     WebIdentityTokenProvider.mockImplementation(function () {
       return {
         stsClient: { config: { credentials: vi.fn() }, send: vi.fn() },
-        getCredentials: vi.fn().mockResolvedValue('web.identity.token')
+        getCredentials: vi.fn().mockResolvedValue(webIdentityToken())
       }
     })
     globalThis.fetchMock.mockResponse((request) =>
@@ -151,7 +152,8 @@ describe('#peopleDirectory plugin', () => {
     })
     expect(logger.warn).not.toHaveBeenCalled()
     expect(WebIdentityTokenProvider).toHaveBeenCalledWith({
-      audience: ['api://AzureADTokenExchange']
+      audience: ['api://AzureADTokenExchange'],
+      earlyRefreshMs: 60_000
     })
     const [exchange, graphCall] = globalThis.fetchMock.requests()
     expect(exchange.url).toBe(

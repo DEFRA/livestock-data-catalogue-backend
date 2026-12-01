@@ -14,6 +14,9 @@ export const MAX_SENT_SEARCH_TEXT_LENGTH = 200
 const SEARCH_TEXT_PATTERN = /^[\p{L}\p{M}\p{N} .'’-]*$/u
 const RUNS_OF_SPACES = / {2,}/g
 const SPACE = ' '
+// A word with no letter or digit, such as a hyphen between names, finds
+// nothing, so it's left out
+const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u
 
 /** What can be wrong with search text. */
 export const searchTextProblems = Object.freeze({
@@ -48,15 +51,19 @@ export function tidySearchText(sent) {
     return { problem: searchTextProblems.tooLong }
   }
 
+  if (searchWords(text).length === 0) {
+    return { problem: searchTextProblems.tooShort }
+  }
+
   return { text }
 }
 
 /**
  * The words in tidied search text, each of which a name must have a word
- * starting with.
+ * starting with. A word with no letter or digit is left out.
  * @param {string} text from `tidySearchText`
  * @returns {string[]}
  */
 export function searchWords(text) {
-  return text.split(SPACE).filter((word) => word !== '')
+  return text.split(SPACE).filter((word) => LETTER_OR_DIGIT.test(word))
 }

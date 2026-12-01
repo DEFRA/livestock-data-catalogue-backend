@@ -121,6 +121,37 @@ describe('#createGraphTokenSource', () => {
     expect(globalThis.fetchMock.requests()).toHaveLength(2)
   })
 
+  test("makes one exchange for a user's calls that ask at the same time", async () => {
+    graphTokenNamedAfterUser()
+    const source = tokenSource()
+
+    const tokens = await Promise.all([
+      source.graphTokenFor(firstUser),
+      source.graphTokenFor(firstUser),
+      source.graphTokenFor(secondUser)
+    ])
+
+    expect(tokens).toEqual([
+      'graph.for.first.user.access-token',
+      'graph.for.first.user.access-token',
+      'graph.for.second.user.access-token'
+    ])
+    expect(globalThis.fetchMock.requests()).toHaveLength(2)
+  })
+
+  test('asks again after an exchange that failed, rather than keeping the failure', async () => {
+    globalThis.fetchMock.mockResponseOnce({ status: 500, body: '' })
+    graphTokenNamedAfterUser()
+    const source = tokenSource()
+
+    await expect(source.graphTokenFor(firstUser)).rejects.toMatchObject({
+      code: directoryFailures.tokenExchangeRefused
+    })
+    await expect(source.graphTokenFor(firstUser)).resolves.toBe(
+      'graph.for.first.user.access-token'
+    )
+  })
+
   test('gets a new Graph token a minute before the kept one expires', async () => {
     graphTokenNamedAfterUser()
     const source = tokenSource()

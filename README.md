@@ -288,7 +288,7 @@ Tests hold the service to the document:
 - **List, read and search** (`GET /v1/people`, `GET /v1/people/{personId}` and `POST /v1/people/searches`, data stewards and administrators): each person has `name` and `emailAddressReference` from Entra ID and the relationship `organisation`, so people with the same name can be told apart (A4). `include=organisation` adds their organisations to `included`. Only catalogue administrators get `entraObjectId`. People are listed by Entra Object ID, not by name, because names aren't stored. `meta.directoryStatus` is `found`, `notFound` (Entra ID no longer knows them, such as someone who has left) or `unavailable` (Entra ID couldn't be reached): then `name` and `emailAddressReference` are `null`, and the list still works.
 - **Search for registered people** (`POST /v1/people/searches`): `searchText` in a `peopleSearches` body. Names aren't stored, so the search runs in Entra ID (the first 5 pages of 999 matches), then keeps the registered people. It fails with 503 `DIRECTORY_UNAVAILABLE` rather than wrongly finding no one, and logs a warning (`PEOPLE_SEARCH_INCOMPLETE`, without the words) if Entra ID had more matches than it read. Pages come with `page[number]` and `page[size]` on the same POST, and `meta`, but no page links.
 - **Search the directory** (`POST /v1/directory-users/searches`, catalogue administrators): `searchText` in a `directoryUserSearches` body. At most 25 users, each with their Object ID as `id`, `name`, and `emailAddressReference` when Entra ID has one. A user with no display name is left out. Nothing is saved. 503 `DIRECTORY_UNAVAILABLE` if Entra ID can't be reached.
-- **Search text** is sent by POST, so a name never appears in an address, which CDP's proxies log in full (BD17). It's letters, combining marks, digits, spaces, full stops, apostrophes and hyphens (else 400 `INVALID_FORMAT`), trimmed with runs of spaces made single and normalised to Unicode NFC, then at least 2 characters (400 `SEARCH_TERMS_TOO_SHORT`: "Enter at least 2 characters") and at most 100 (400 `SEARCH_TERMS_TOO_LONG`), and never more than 200 as sent. A name matches when it has a word starting with each search word.
+- **Search text** is sent by POST, so a name never appears in an address, which CDP's proxies log in full (BD17). It's letters, combining marks, digits, spaces, full stops, apostrophes and hyphens (else 400 `INVALID_FORMAT`), trimmed with runs of spaces made single and normalised to Unicode NFC, then at least 2 characters (400 `SEARCH_TERMS_TOO_SHORT`: "Enter at least 2 characters") and at most 100 (400 `SEARCH_TERMS_TOO_LONG`), and never more than 200 as sent. A name matches when it has a word starting with each search word. A word with no letter or digit, such as a hyphen between names, is left out (text with none is too short), and only the first 10 words are used.
 - Reading people's names is rate-limited for each user, as `peopleSearches`.
 - Each person registered logs one line (`Person registered`) with their internal ID in `person.id`: never their Entra Object ID, name or email address.
 - Every response that gives people's names or email addresses records, in the CDP audit stream, who received them (the user's Entra Object ID) and whose they were (registered people by internal ID, directory users by Object ID), never the details: see [Logging](#logging).
@@ -696,7 +696,9 @@ The service reads Graph as the signed-in user, never as itself:
    never an app-only token.
 4. Each user's Graph token is kept in memory for that user only, by their validated Entra Object ID, until a minute
    before it expires, for at most 1,000 users. One user's token is never used for another, and tokens are never
-   logged. A Graph 401 forgets it.
+   logged. A Graph 401 forgets it. Calls for the same user at the same moment share one exchange.
+5. The web identity token is renewed a minute before it expires, and an expired one is never sent: when STS fails, the
+   library gives back its last token, which the service then treats as no token.
 
 ### Microsoft Graph
 
@@ -715,12 +717,13 @@ and `mail` (`$select`):
 - Entra Object IDs must be lower-case GUIDs and are encoded in addresses. Search words are limited (10 words of up to
   100 characters, and only the characters search text allows) and escaped inside quotes before they reach `$search`.
 - Every call goes through the CDP proxy and has the `MICROSOFT_GRAPH_TIMEOUT_MILLISECONDS` timeout, including reading
-  the body. Responses are checked against a schema before use.
-- A 429 makes every Graph call fail at once until its `Retry-After` has passed (10 seconds if it gives none, 5 minutes
-  at most).
+  the body. A search's pages together have twice that. Responses are checked against a schema before use.
+- A 429 makes that user's Graph calls fail at once until its `Retry-After` has passed (10 seconds if it gives none, 5
+  minutes at most), without holding back other users.
 - Names and email addresses are kept in memory, on each instance, for `PEOPLE_CACHE_SECONDS` (10 minutes at most),
-  for at most 5,000 people, oldest dropped first. Someone Entra ID doesn't know is remembered as not found for the
-  same time. Failures are never kept, and nothing from Graph is stored or logged.
+  for at most 5,000 people, oldest dropped first. The cache is shared by every user who may read people's details
+  (data stewards and administrators), who could each read them from Entra ID anyway. Someone Entra ID doesn't know is
+  remembered as not found for the same time. Failures are never kept, and nothing from Graph is stored or logged.
 - The Graph client's `debugLogging` isn't used: there's no Graph SDK, so nothing logs requests or responses.
 
 ### When Entra ID can't be used

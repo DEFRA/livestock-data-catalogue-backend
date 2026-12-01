@@ -32,6 +32,18 @@ describe('#tidySearchText', () => {
     }
   )
 
+  test.each([
+    ['only hyphens', '- -'],
+    ['only full stops and apostrophes', ". ' ."]
+  ])(
+    'says search text with %s, which has no letter or digit to find, is too short',
+    (_scenario, sent) => {
+      expect(tidySearchText(sent)).toEqual({
+        problem: searchTextProblems.tooShort
+      })
+    }
+  )
+
   test('says search text over 100 characters is too long', () => {
     expect(tidySearchText('e'.repeat(101))).toEqual({
       problem: searchTextProblems.tooLong
@@ -74,5 +86,13 @@ describe('#searchWords', () => {
 
   test('gives one word for one word', () => {
     expect(searchWords('Example')).toEqual(['Example'])
+  })
+
+  test('leaves out a word with no letter or digit, such as a hyphen between names', () => {
+    expect(searchWords("Example - Owner ' J.")).toEqual([
+      'Example',
+      'Owner',
+      'J.'
+    ])
   })
 })

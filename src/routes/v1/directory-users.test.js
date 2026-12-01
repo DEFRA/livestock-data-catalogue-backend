@@ -15,14 +15,9 @@ import {
 } from '#test/helpers/microsoft-graph-stub.js'
 import { expectResponseToMatchOpenApi } from '#test/helpers/openapi.js'
 
-vi.mock('@defra/hapi-auth-oidc', () => ({
-  WebIdentityTokenProvider: vi.fn(function () {
-    return {
-      stsClient: { config: { credentials: vi.fn() }, send: vi.fn() },
-      getCredentials: vi.fn().mockResolvedValue('web.identity.token')
-    }
-  })
-}))
+vi.mock('@defra/hapi-auth-oidc', async () =>
+  (await import('#test/helpers/web-identity.js')).hapiAuthOidcStandIn()
+)
 vi.mock('@defra/cdp-auditing', () => ({ audit: vi.fn() }))
 
 const JSON_API = 'application/vnd.api+json'
