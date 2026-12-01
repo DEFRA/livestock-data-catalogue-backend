@@ -1,11 +1,15 @@
 import { WebIdentityTokenProvider } from '@defra/hapi-auth-oidc'
 
-import { MILLISECONDS_IN_A_SECOND } from '#/common/constants/time.js'
+import {
+  MILLISECONDS_IN_A_SECOND,
+  SECONDS_IN_A_MINUTE
+} from '#/common/constants/time.js'
 import { withTimeout } from '#/common/helpers/timeouts.js'
 
 // The provider gets a new token this long before the one it keeps expires,
 // so a token never expires during the exchange it's sent with
-const EARLY_REFRESH_MILLISECONDS = 60_000
+const EARLY_REFRESH_MILLISECONDS =
+  SECONDS_IN_A_MINUTE * MILLISECONDS_IN_A_SECOND
 
 // When the time this token expires, from its `exp` claim, in milliseconds,
 // or 0 if it isn't a JWT with one. It's only read to decide whether to send

@@ -283,22 +283,22 @@ describe('#createMicrosoftGraphClient', () => {
                     '@odata.nextLink': `${BASE_URL}/users?$skiptoken=${page}`
                   })
                 ),
-              30
+              20
             )
           })
       )
 
       await expect(
-        graphClient({ timeoutMilliseconds: 50 }).searchUsers(
+        graphClient({ timeoutMilliseconds: 200 }).searchUsers(
           firstCaller,
           ['ex'],
-          { pageSize: 999, maxPages: 10 }
+          { pageSize: 999, maxPages: 50 }
         )
       ).rejects.toMatchObject({ code: directoryFailures.graphTimedOut })
-      // Each page answers after 30 ms, well within one call's 50 ms, but the
-      // 100 ms deadline for them all ends the search after a few pages
+      // Each page answers after 20 ms, well within one call's 200 ms, but
+      // the 400 ms deadline for them all ends the search long before 50
       expect(page).toBeGreaterThan(1)
-      expect(page).toBeLessThan(10)
+      expect(page).toBeLessThan(50)
     })
 
     test.each([

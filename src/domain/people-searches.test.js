@@ -34,9 +34,11 @@ describe('#tidySearchText', () => {
 
   test.each([
     ['only hyphens', '- -'],
-    ['only full stops and apostrophes', ". ' ."]
+    ['only full stops and apostrophes', ". ' ."],
+    ['one letter and a hyphen', 'a -'],
+    ['one letter between full stops', '- a .']
   ])(
-    'says search text with %s, which has no letter or digit to find, is too short',
+    'says search text with %s, which leaves fewer than 2 characters to find, is too short',
     (_scenario, sent) => {
       expect(tidySearchText(sent)).toEqual({
         problem: searchTextProblems.tooShort

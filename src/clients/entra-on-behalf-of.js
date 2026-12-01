@@ -8,7 +8,10 @@ import { readValidJson } from '#/clients/directory-responses.js'
 import { createExpiringCache } from '#/common/helpers/expiring-cache.js'
 import { fetchUntilAborted } from '#/common/helpers/timeouts.js'
 import { LOWER_CASE_UUID_PATTERN } from '#/common/constants/patterns.js'
-import { MILLISECONDS_IN_A_SECOND } from '#/common/constants/time.js'
+import {
+  MILLISECONDS_IN_A_SECOND,
+  SECONDS_IN_A_MINUTE
+} from '#/common/constants/time.js'
 
 // The on-behalf-of exchange (RFC 7523, as Microsoft Entra ID runs it): the
 // user's access token is the assertion, and the backend's AWS web identity
@@ -20,7 +23,7 @@ const ON_BEHALF_OF = 'on_behalf_of'
 
 // A Graph token is used until a minute before it expires, so it never
 // expires on its way to Graph
-const EXPIRY_MARGIN_SECONDS = 60
+const EXPIRY_MARGIN_SECONDS = SECONDS_IN_A_MINUTE
 // Far more users than one instance serves while their tokens last, so it
 // bounds memory without dropping a real user's token
 const MAX_CACHED_USERS = 1000

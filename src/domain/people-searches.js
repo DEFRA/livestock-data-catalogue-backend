@@ -51,7 +51,9 @@ export function tidySearchText(sent) {
     return { problem: searchTextProblems.tooLong }
   }
 
-  if (searchWords(text).length === 0) {
+  // The words that are searched for must be long enough too, so a hyphen
+  // can't turn one letter into a search of everyone
+  if (searchWords(text).join(SPACE).length < MIN_SEARCH_TEXT_LENGTH) {
     return { problem: searchTextProblems.tooShort }
   }
 

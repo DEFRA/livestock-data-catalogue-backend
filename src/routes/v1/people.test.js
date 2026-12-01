@@ -877,6 +877,26 @@ describe('#people', () => {
       }
     })
 
+    test('records no one as provided when the response fails before it is complete', async () => {
+      await registered(ownerId)
+      audit.mockClear()
+      const collection = server.db.collection(collectionNames.organisations)
+      const prototype = collection.constructor.prototype
+      const find = prototype.find
+      vi.spyOn(prototype, 'find').mockImplementation(function (...args) {
+        if (this.collectionName === collectionNames.organisations) {
+          throw new Error('The database is unavailable')
+        }
+        return find.apply(this, args)
+      })
+
+      const response = await list('?include=organisation')
+
+      expect(response.statusCode).toBe(500)
+      await expectResponseToMatchOpenApi(response, LIST)
+      expect(auditEvents()).toEqual([])
+    })
+
     test('gives an empty list when no one is registered, without calling Graph', async () => {
       const response = await list()
 
