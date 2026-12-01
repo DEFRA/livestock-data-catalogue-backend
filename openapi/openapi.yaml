@@ -3392,17 +3392,7 @@ paths:
         - DataSteward
         - Administrator
       parameters:
-        - name: If-None-Match
-          in: header
-          required: false
-          description: >-
-            Optional. The `ETag` from an earlier read, for example `"7"`. If the
-            organisation is still at that revision, the answer is 304 with no body.
-            Responses are `no-store`, so the UI has no need to send it.
-          schema:
-            type: string
-            maxLength: 100
-          example: '"7"'
+        - $ref: '#/components/parameters/IfNoneMatch'
       responses:
         '200':
           description: The organisation.
@@ -3698,17 +3688,7 @@ paths:
         - DataSteward
         - Administrator
       parameters:
-        - name: If-None-Match
-          in: header
-          required: false
-          description: >-
-            Optional. The `ETag` from an earlier read, for example `"7"`. If the
-            delivery group is still at that revision, the answer is 304 with no body.
-            Responses are `no-store`, so the UI has no need to send it.
-          schema:
-            type: string
-            maxLength: 100
-          example: '"7"'
+        - $ref: '#/components/parameters/IfNoneMatch'
       responses:
         '200':
           description: The delivery group.
@@ -5947,6 +5927,18 @@ components:
         `REVISION_REQUIRED`. If someone else has saved since, or the value is anything
         but one strong entity tag (such as `*`, `W/"7"` or a list): 412
         `REVISION_MISMATCH`.
+      schema:
+        type: string
+        maxLength: 100
+      example: '"7"'
+    IfNoneMatch:
+      name: If-None-Match
+      in: header
+      required: false
+      description: >-
+        Optional. The `ETag` from an earlier read, for example `"7"`. If the record is
+        still at that revision, the answer is 304 with no body. Responses are
+        `no-store`, so the UI has no need to send it.
       schema:
         type: string
         maxLength: 100
