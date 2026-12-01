@@ -21,7 +21,11 @@ import { expectResponseToMatchOpenApi } from '#test/helpers/openapi.js'
 vi.mock('@defra/hapi-auth-oidc', async () =>
   (await import('#test/helpers/web-identity.js')).hapiAuthOidcStandIn()
 )
-vi.mock('@defra/cdp-auditing', () => ({ audit: vi.fn() }))
+vi.mock('@defra/cdp-auditing', () => ({
+  audit: vi.fn(),
+  enableAuditing: vi.fn(),
+  setAuditDestination: vi.fn()
+}))
 
 const JSON_API = 'application/vnd.api+json'
 const LIMIT_FOR_TESTS = '10000'
