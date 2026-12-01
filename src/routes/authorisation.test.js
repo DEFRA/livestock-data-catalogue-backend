@@ -4,6 +4,7 @@ import {
   entraEnv,
   serveSigningKeys
 } from '#test/helpers/access-tokens.js'
+import { expectResponseToMatchOpenApi } from '#test/helpers/openapi.js'
 
 // Any value will do: the token and the role are checked before parameters
 const PATH_PARAMETER = /\{[^}]+\}/g
@@ -28,8 +29,11 @@ describe('#authorisation on every route', () => {
       .table()
       .filter((route) => route.path !== '/health')
       .map((route) => ({
-        method: route.method.toUpperCase(),
-        url: route.path.replaceAll(PATH_PARAMETER, SAMPLE_PATH_VALUE)
+        operation: { method: route.method, path: route.path },
+        request: {
+          method: route.method.toUpperCase(),
+          url: route.path.replaceAll(PATH_PARAMETER, SAMPLE_PATH_VALUE)
+        }
       }))
   })
 
@@ -44,10 +48,11 @@ describe('#authorisation on every route', () => {
   })
 
   test('refuses a request with no token with 401 on every route', async () => {
-    for (const route of routes) {
-      const response = await server.inject(route)
+    for (const { operation, request } of routes) {
+      const response = await server.inject(request)
 
-      expect(response.statusCode, `${route.method} ${route.url}`).toBe(401)
+      expect(response.statusCode, `${request.method} ${request.url}`).toBe(401)
+      await expectResponseToMatchOpenApi(response, operation)
     }
   })
 
@@ -57,14 +62,17 @@ describe('#authorisation on every route', () => {
   ])(
     'refuses a user with %s with 403 FORBIDDEN on every route',
     async (_scenario, userRoles) => {
-      for (const route of routes) {
+      for (const { operation, request } of routes) {
         const response = await server.inject({
-          ...route,
+          ...request,
           headers: await bearerHeaders(userRoles)
         })
 
-        expect(response.statusCode, `${route.method} ${route.url}`).toBe(403)
+        expect(response.statusCode, `${request.method} ${request.url}`).toBe(
+          403
+        )
         expect(JSON.parse(response.payload).errors[0].code).toBe('FORBIDDEN')
+        await expectResponseToMatchOpenApi(response, operation)
       }
     }
   )

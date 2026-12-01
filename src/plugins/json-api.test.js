@@ -2,6 +2,7 @@ import Boom from '@hapi/boom'
 import Joi from 'joi'
 
 import { errorObject, jsonApiError } from '#/json-api/errors.js'
+import { expectErrorToMatchOpenApi } from '#test/helpers/openapi.js'
 
 const JSON_API = 'application/vnd.api+json'
 
@@ -107,13 +108,26 @@ function errorsOf(response) {
   return JSON.parse(response.payload).errors
 }
 
-function expectJsonApiError(response, status, code) {
+// The OpenAPI document's shared response for each error the plugin sends
+const DOCUMENTED_RESPONSE_FOR_CODE = {
+  INVALID_DOCUMENT: 'InvalidRecordDocument',
+  FORBIDDEN: 'Forbidden',
+  NOT_FOUND: 'NotFound',
+  NOT_ACCEPTABLE: 'NotAcceptable',
+  TOO_LARGE: 'ContentTooLarge',
+  UNSUPPORTED_MEDIA_TYPE: 'UnsupportedMediaType',
+  TOO_MANY_REQUESTS: 'TooManyRequests',
+  UNEXPECTED: 'InternalServerError'
+}
+
+async function expectJsonApiError(response, status, code) {
   expect(response.statusCode).toBe(status)
   expect(response.headers['content-type']).toBe(JSON_API)
   expect(response.headers['cache-control']).toBe('no-store')
   expect(errorsOf(response)).toEqual([
     expect.objectContaining({ status: String(status), code })
   ])
+  await expectErrorToMatchOpenApi(response, DOCUMENTED_RESPONSE_FOR_CODE[code])
 }
 
 function postDocument(server, { headers = {}, payload } = {}) {
@@ -173,7 +187,7 @@ describe('#jsonApi', () => {
         headers: { 'content-type': type }
       })
 
-      expectJsonApiError(response, 415, 'UNSUPPORTED_MEDIA_TYPE')
+      await expectJsonApiError(response, 415, 'UNSUPPORTED_MEDIA_TYPE')
     })
 
     test('refuses a body sent with no Content-Type', async () => {
@@ -183,7 +197,7 @@ describe('#jsonApi', () => {
         payload: Buffer.from('{"data":{"type":"documents"}}')
       })
 
-      expectJsonApiError(response, 415, 'UNSUPPORTED_MEDIA_TYPE')
+      await expectJsonApiError(response, 415, 'UNSUPPORTED_MEDIA_TYPE')
     })
 
     test('lets a request with no body leave out the Content-Type', async () => {
@@ -240,7 +254,7 @@ describe('#jsonApi', () => {
         headers: { accept }
       })
 
-      expectJsonApiError(response, 406, 'NOT_ACCEPTABLE')
+      await expectJsonApiError(response, 406, 'NOT_ACCEPTABLE')
     })
   })
 
@@ -287,7 +301,7 @@ describe('#jsonApi', () => {
         url: '/v1/no-such-address'
       })
 
-      expectJsonApiError(response, 404, 'NOT_FOUND')
+      await expectJsonApiError(response, 404, 'NOT_FOUND')
       expect(errorsOf(response)).toEqual([
         {
           status: '404',
@@ -301,7 +315,7 @@ describe('#jsonApi', () => {
     test('answers a method the address does not support with 404 NOT_FOUND', async () => {
       const response = await server.inject({ method: 'PUT', url: '/health' })
 
-      expectJsonApiError(response, 404, 'NOT_FOUND')
+      await expectJsonApiError(response, 404, 'NOT_FOUND')
     })
 
     test('answers a request with no token with a 401 that gives no reason', async () => {
@@ -316,6 +330,7 @@ describe('#jsonApi', () => {
       expect(errorsOf(response)).toEqual([
         { status: '401', title: 'Unauthorized' }
       ])
+      await expectErrorToMatchOpenApi(response, 'Unauthorized')
     })
 
     test('answers an unexpected error with 500 UNEXPECTED and nothing about the cause', async () => {
@@ -324,7 +339,7 @@ describe('#jsonApi', () => {
         url: '/test-only/fails'
       })
 
-      expectJsonApiError(response, 500, 'UNEXPECTED')
+      await expectJsonApiError(response, 500, 'UNEXPECTED')
       expect(response.payload).not.toContain('db-internal')
       expect(response.payload).not.toContain('stack')
     })
@@ -344,7 +359,7 @@ describe('#jsonApi', () => {
           url: `/test-only/throws/${thrownStatus}`
         })
 
-        expectJsonApiError(response, status, code)
+        await expectJsonApiError(response, status, code)
         expect(response.payload).not.toContain('Internal reason')
       }
     )
@@ -355,7 +370,7 @@ describe('#jsonApi', () => {
         url: '/test-only/too-many'
       })
 
-      expectJsonApiError(response, 429, 'TOO_MANY_REQUESTS')
+      await expectJsonApiError(response, 429, 'TOO_MANY_REQUESTS')
       expect(response.headers['retry-after']).toBe('30')
     })
 
@@ -367,7 +382,7 @@ describe('#jsonApi', () => {
       async (_scenario, payload) => {
         const response = await postDocument(server, { payload })
 
-        expectJsonApiError(response, 400, 'INVALID_DOCUMENT')
+        await expectJsonApiError(response, 400, 'INVALID_DOCUMENT')
         expect(response.payload).not.toContain('JSON format')
       }
     )
@@ -390,6 +405,7 @@ describe('#jsonApi', () => {
           source: { parameter: 'filter[a][b]' }
         }
       ])
+      await expectErrorToMatchOpenApi(response, 'InvalidQueryParameter')
     })
 
     test('reports each unsupported query parameter once', async () => {
@@ -461,7 +477,7 @@ describe('#jsonApi', () => {
         url: '/test-only/items/not-a-uuid'
       })
 
-      expectJsonApiError(response, 404, 'NOT_FOUND')
+      await expectJsonApiError(response, 404, 'NOT_FOUND')
     })
   })
 
@@ -472,7 +488,6 @@ describe('#jsonApi', () => {
           data: {
             attributes: {
               titleName: 'A title that is too long',
-              tags: ['one', 'two', 'three'],
               colour: 'green'
             }
           }
@@ -490,16 +505,28 @@ describe('#jsonApi', () => {
           source: { pointer: '/data/attributes/titleName' }
         }),
         expect.objectContaining({
-          code: 'TOO_MANY_ITEMS',
-          source: { pointer: '/data/attributes/tags' }
-        }),
-        expect.objectContaining({
           code: 'UNKNOWN_MEMBER',
           source: { pointer: '/data/attributes/colour' }
         })
       ])
       expect(response.payload).not.toContain('A title that is too long')
       expect(response.payload).not.toContain('green')
+      await expectErrorToMatchOpenApi(response, 'InvalidRecordDocument')
+    })
+
+    test('refuses a list with too many items with 400 TOO_MANY_ITEMS', async () => {
+      const response = await postDocument(server, {
+        payload: JSON.stringify({
+          data: { type: 'documents', attributes: { tags: ['a', 'b', 'c'] } }
+        })
+      })
+
+      expect(errorsOf(response)).toEqual([
+        expect.objectContaining({
+          code: 'TOO_MANY_ITEMS',
+          source: { pointer: '/data/attributes/tags' }
+        })
+      ])
     })
 
     test('refuses a value of the wrong type with 400 INVALID_FORMAT', async () => {
@@ -523,7 +550,7 @@ describe('#jsonApi', () => {
         headers: { 'content-type': JSON_API }
       })
 
-      expectJsonApiError(response, 400, 'INVALID_DOCUMENT')
+      await expectJsonApiError(response, 400, 'INVALID_DOCUMENT')
     })
 
     test('escapes "~" and "/" in a member name it points at', async () => {

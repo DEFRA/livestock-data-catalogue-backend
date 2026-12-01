@@ -5,8 +5,10 @@ import {
   serveSigningKeys,
   testUser
 } from '#test/helpers/access-tokens.js'
+import { expectResponseToMatchOpenApi } from '#test/helpers/openapi.js'
 
 const JSON_API = 'application/vnd.api+json'
+const OPERATION = { method: 'GET', path: '/v1/me' }
 
 describe('#GET /v1/me', () => {
   let server
@@ -60,6 +62,7 @@ describe('#GET /v1/me', () => {
       const response = await getSignedInUser(userRoles)
 
       expect(response.statusCode).toBe(200)
+      await expectResponseToMatchOpenApi(response, OPERATION)
       expect(response.headers['content-type']).toBe(JSON_API)
       expect(response.headers['cache-control']).toBe('no-store')
       expect(JSON.parse(response.payload)).toEqual({
@@ -99,6 +102,7 @@ describe('#GET /v1/me', () => {
     const response = await server.inject({ method: 'GET', url: '/v1/me' })
 
     expect(response.statusCode).toBe(401)
+    await expectResponseToMatchOpenApi(response, OPERATION)
     expect(response.headers['www-authenticate']).toBe('Bearer')
   })
 
@@ -108,6 +112,7 @@ describe('#GET /v1/me', () => {
     })
 
     expect(response.statusCode).toBe(400)
+    await expectResponseToMatchOpenApi(response, OPERATION)
     expect(JSON.parse(response.payload).errors).toEqual([
       expect.objectContaining({
         code: 'INVALID_QUERY_PARAMETER',
@@ -116,11 +121,22 @@ describe('#GET /v1/me', () => {
     ])
   })
 
+  test('refuses a query parameter name over 100 characters without sending it back', async () => {
+    const response = await getSignedInUser([roles.catalogueUser], {
+      url: `/v1/me?${'p'.repeat(101)}=1`
+    })
+
+    expect(response.statusCode).toBe(400)
+    await expectResponseToMatchOpenApi(response, OPERATION)
+    expect(response.payload).not.toContain('p'.repeat(101))
+  })
+
   test('refuses a request that only accepts plain JSON with 406 NOT_ACCEPTABLE', async () => {
     const response = await getSignedInUser([roles.catalogueUser], {
       headers: { accept: 'application/json' }
     })
 
     expect(response.statusCode).toBe(406)
+    await expectResponseToMatchOpenApi(response, OPERATION)
   })
 })

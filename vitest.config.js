@@ -13,7 +13,14 @@ export default defineConfig({
       reportsDirectory: './coverage',
       reporter: ['text', 'lcov'],
       include: ['src/**/*.js'],
-      exclude: [...configDefaults.exclude, 'coverage']
+      exclude: [...configDefaults.exclude, 'coverage'],
+      // Defra's minimum: coverage never drops below 90% (TODO-PLAN 3.3)
+      thresholds: {
+        statements: 90,
+        branches: 90,
+        functions: 90,
+        lines: 90
+      }
     },
     globalSetup: ['.vite/mongo-memory-server.js'],
     setupFiles: ['.vite/setup-files.js']

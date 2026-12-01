@@ -55,13 +55,16 @@
   "devDependencies": {
     "@redocly/cli": "2.83.0",
     "@vitest/coverage-v8": "4.1.12",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
     "eslint": "9.39.5",
     "husky": "9.1.7",
     "neostandard": "0.13.0",
     "prettier": "3.9.10",
     "vitest": "4.1.12",
     "vitest-fetch-mock": "0.4.5",
-    "vitest-mongodb": "1.0.3"
+    "vitest-mongodb": "1.0.3",
+    "yaml": "2.9.1"
   },
   "overrides": {
     "hapi-pulse": {
