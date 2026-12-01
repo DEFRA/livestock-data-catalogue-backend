@@ -2,6 +2,10 @@ import { setTimeout as wait } from 'node:timers/promises'
 
 import { catalogueCollections } from '#/database/catalogue-collections.js'
 import { ensureCollections, ensureIndexes } from '#/database/collections.js'
+import {
+  ensureIdentifierSequence,
+  seedReferenceValues
+} from '#/database/seed.js'
 
 // The `mongo-locks` resource that makes sure only one instance sets up the
 // database at a time
@@ -49,25 +53,31 @@ function logValidatorFallbacks(logger, fallbacks) {
 /**
  * Sets up the catalogue's database at start-up, under a lock so only one
  * instance does it at a time: creates the collections with their
- * validators, and their indexes. Every step can run again safely, so a
- * second run changes nothing (BD10; data model, section 7).
+ * validators, and their indexes, then seeds the reference lists and the
+ * identifier sequence. Every step can run again safely, so a second run
+ * changes nothing (BD10; data model, section 7).
  * @param {object} setUp
  * @param {import('mongodb').Db} setUp.db
  * @param {import('mongo-locks').LockManager} setUp.locker
  * @param {{ info: Function, warn: Function }} setUp.logger
+ * @param {() => Date} [setUp.now] the clock, for when seeded values are created
  * @param {{ attempts: number, intervalMilliseconds: number }} [setUp.lockWait]
  */
 export async function setUpDatabase({
   db,
   locker,
   logger,
+  now = () => new Date(),
   lockWait = DEFAULT_LOCK_WAIT
 }) {
   const lock = await takeLock(locker, lockWait)
 
   try {
     const fallbacks = await ensureCollections(db, catalogueCollections)
+    // Indexes first, so seeding can't add a name twice ignoring case
     await ensureIndexes(db, catalogueCollections)
+    await seedReferenceValues(db, { logger, now: now() })
+    await ensureIdentifierSequence(db)
     logValidatorFallbacks(logger, fallbacks)
     logger.info('Database set up')
   } finally {

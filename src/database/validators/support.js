@@ -1,4 +1,5 @@
 import { collectionNames } from '#/database/collection-names.js'
+import { BEFORE_FIRST_IDENTIFIER } from '#/database/seed.js'
 import {
   changeTypeCodes,
   itemChangeKindCodes,
@@ -16,9 +17,6 @@ import {
 
 // The 2 collections the service writes itself (data model, sections 3.11
 // and 3.12)
-
-// Before the first identifier is issued, so the first is position 0, DA11111
-const BEFORE_FIRST_IDENTIFIER = -1
 
 // One member's change: its old and new values can be of any type (a code,
 // an ID, a date or text), so their types aren't checked
