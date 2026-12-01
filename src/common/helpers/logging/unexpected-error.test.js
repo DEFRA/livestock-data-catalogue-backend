@@ -38,7 +38,7 @@ describe('#logUnexpectedError', () => {
     expect(stackTrace).not.toContain('Private')
   })
 
-  test('logs no call stack when the message was changed after the stack was made', () => {
+  test('logs no call stack when the message was changed after the stack was read', () => {
     const request = requestWithLogger()
     const error = new Error('Duplicate key\n    at Private Person Name (x:1:1)')
     expect(error.stack).toContain('Private')
@@ -59,6 +59,24 @@ describe('#logUnexpectedError', () => {
 
     expect(request.logger.error.mock.calls[0][0].error.stack_trace).toBe('')
   })
+
+  test.each([
+    ['the name alone', 'TypeError\n    at check (file:///app/x.js:1:1)'],
+    ['the name and ": "', 'TypeError: \n    at check (file:///app/x.js:1:1)']
+  ])(
+    'logs the call stack of an error with no message whose stack starts with %s',
+    (_scenario, stack) => {
+      const request = requestWithLogger()
+      const error = new TypeError()
+      error.stack = stack
+
+      logUnexpectedError(request, error)
+
+      expect(request.logger.error.mock.calls[0][0].error.stack_trace).toBe(
+        '    at check (file:///app/x.js:1:1)'
+      )
+    }
+  )
 
   test('logs the call stack of an error with no message', () => {
     const request = requestWithLogger()
