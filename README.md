@@ -31,6 +31,13 @@ The Livestock Data Catalogue's backend: the REST API the catalogue's frontend, `
   - [Rate limits](#rate-limits)
   - [Logging](#logging)
   - [Start-up checks](#start-up-checks)
+- [Data](#data)
+  - [Collections](#collections)
+  - [How the database is set up](#how-the-database-is-set-up)
+  - [Seeded values](#seeded-values)
+  - [Writing to the database](#writing-to-the-database)
+  - [If MongoDB refuses validators or transactions](#if-mongodb-refuses-validators-or-transactions)
+  - [Changing the data model, and rolling back](#changing-the-data-model-and-rolling-back)
 - [Configuration](#configuration)
 - [Authentication](#authentication)
   - [What the service checks](#what-the-service-checks)
@@ -101,7 +108,7 @@ To test the application run:
 npm run test
 ```
 
-The tests start MongoDB 7.0.28 as a single-node replica set, once for the whole run (`.vite/mongo-memory-server.js`), so code can use transactions as it can on CDP. Coverage must stay at 90% or more for statements, branches, functions and lines: `vitest.config.js` fails the run otherwise. Test-signed Entra ID tokens and the OpenAPI checks are in `test/helpers/`.
+The tests start MongoDB 7.0.28 as a single-node replica set, once for the whole run (`.vite/mongo-memory-server.js`), so code can use transactions as it can on CDP. Coverage must stay at 90% or more for statements, branches, functions and lines: `vitest.config.js` fails the run otherwise. Test-signed Entra ID tokens and the OpenAPI checks are in `test/helpers/`. Every test file shares the replica set, so each one cleans up after itself: database tests use a database of their own from `test/helpers/test-database.js` and drop it when they finish.
 
 ### Production
 
@@ -263,7 +270,7 @@ Every route that changes data (any method other than GET, HEAD or OPTIONS) must 
 
 - Each request is logged once, with the method, the route's path template (such as `/v1/data-assets/{dataAssetIdentifier}`), the status and the time taken. The address and its query string are never logged: search words go in query strings. `GET /health` isn't logged.
 - Security events are logged at `warn` with a reason code in `event.reason` and, once a token has been accepted, the user's Entra Object ID in `user.id`, never their name or email address: every 403, with its error code (such as `FORBIDDEN`), a request that fails validation (`ERR_VALIDATION_FAILED`, with up to 10 failing paths and Joi's error types, never the value sent, and never the name of an unknown member or query parameter) and a rate limit reached (`ERR_RATE_LIMIT_REACHED`). Refused tokens are described under [Authentication](#authentication).
-- An unexpected error is logged once at `error` with its type, code and call stack, never its message, which can hold values from the request or the database. Hapi's own plain-text debug output to stderr is off.
+- An unexpected error is logged once at `error` with its type, code and call stack, never its message, which can hold values from the request or the database. Hapi's own plain-text debug output to stderr is off. The same goes for a failure to start, logged at `fatal`, and an unhandled promise rejection: the process prints only a generic message to stderr.
 - `trace.id` is CDP's request ID, from the `x-cdp-request-id` header. It's only logged when it's 1 to 64 letters, digits, `_` or `-`, so a caller can't put other text in the logs.
 - Log objects are built from fixed fields. Never spread request data into a log call: CDP sends any line whose `log.level` is `audit` to the audit stream, so a request must never be able to set a field.
 - The redaction list has no environment variable, so a setting can't turn redaction off. A test fails if one is added.
@@ -277,23 +284,86 @@ The service refuses to start:
 - when `NODE_ENV` is `production` and any Entra ID setting is missing
 - if any route other than `GET /health` doesn't need a Microsoft Entra ID token (the `entra-id` strategy, auth mode `required`, never `try`, `optional` or `auth: false`), names neither a catalogue role nor the [`everyone` marker](#roles), or answers plain JSON. A scope that only forbids roles, or that admits `DataOwner`, doesn't count
 - if a route that changes data (any method other than GET, HEAD or OPTIONS) names no [rate limit](#rate-limits), or any route names one that doesn't exist
+- if the [database can't be set up](#how-the-database-is-set-up), including when another instance keeps the set-up lock for more than about 2 minutes
+
+## Data
+
+The service owns one MongoDB database, `livestock-data-catalogue-backend` (`MONGO_DATABASE`), which no other service reads or writes. The design is the backend plan's data model (`Plans/Backend/BACKEND-DATA-MODEL.md`, sections 1 to 7, in the project's planning documents, which aren't in a public repository yet). The code in [src/database](./src/database) and [src/reference-data](./src/reference-data) is the reviewed source of truth for what's created.
+
+### Collections
+
+| Kind                  | Collections                                                                                                                                                                                                                                                    | Written by                                                  |
+| :-------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------- |
+| 7 core                | `dataAssets` (with its distributions, governance assignments, custodians and relationships embedded), `organisations`, `people`, `deliveryGroups`, `dataServices`, `informationAssets`, `keywords`                                                             | Data stewards and catalogue administrators, through the API |
+| 13 reference lists    | `organisationTypes`, `dataAssetTypes`, `domains`, `dataAssetLifecycleStates`, `publicationStates`, `categories`, `jurisdictions`, `dataAssetGovernanceRoles`, `distributionTypes`, `accessMethods`, `distributionFormats`, `authenticationMethods`, `licences` | Seeded at start-up. Catalogue administrators add values     |
+| 2 support             | `dataAssetChanges` (the change history), `identifierSequences` (the last data asset identifier issued)                                                                                                                                                         | The service                                                 |
+| From the CDP template | `mongo-locks`                                                                                                                                                                                                                                                  | `mongo-locks`                                               |
+
+- **Names:** collections are plural camelCase, fields camelCase, and every index is named `idx_<collection>_<field>[_<field>]` ([src/database/indexes.js](./src/database/indexes.js)).
+- **IDs:** every document's `_id` is a version 4 UUID from `crypto.randomUUID`, stored as a BSON UUID. Records link to each other by `_id` (`organisationId`), and to reference values by code (`domainCode`).
+- **Dates:** business dates are stored at 00:00 UTC on their day and shown as `YYYY-MM-DD`. "Today" is the date in London.
+- **People:** only each person's Microsoft Entra Object ID and organisation are stored, never a name or email address.
+- **Code lists:** update frequency, relationship type and security classification have no collection. They're in [src/reference-data/code-lists.js](./src/reference-data/code-lists.js), and only a new release changes them.
+
+### How the database is set up
+
+Every time the service starts, before it listens for requests, [src/database/set-up.js](./src/database/set-up.js):
+
+1. takes the `catalogue-database-set-up` lock in `mongo-locks`, so only one instance sets up at a time. Another instance waits for it, for about 2 minutes at most, then fails to start
+2. creates any missing collection with its `$jsonSchema` validator (`validationLevel: strict`, `validationAction: error`), and runs `collMod` on any whose validator differs from the code
+3. creates the named indexes. Names that must be unique ignoring case (titles, names and reference value names) use a collation index with `{ locale: 'en', strength: 2 }`
+4. seeds the reference lists and the identifier sequence
+5. frees the lock. If it can't, it logs a warning, and the lock expires on its own
+
+Each step can run again safely: a second start changes nothing. The validators are a second line of defence behind the API's validation: they check each field's type, required fields, unknown fields (also inside embedded documents), the identifier and code patterns, the code lists, lengths and list limits. `GET /health` never touches the database.
+
+### Seeded values
+
+- The 13 reference lists start with the values the Phase 1 stories give ([src/reference-data/reference-values.js](./src/reference-data/reference-values.js)). Several are proposed, and the data architect confirms them before production. Avro and Hard Copy have no media type.
+- Seeding only adds a value whose code is missing, created by `system`. It never changes or removes a value, so values a catalogue administrator added survive. If an administrator already used a starting value's name with another code, that starting value is left out and a warning names it.
+- The `dataAssetIdentifier` sequence starts at -1, so the first data asset is DA11111. It's never reset.
+- Made-up catalogue data for local development isn't seeded here: it comes later, with its own script.
+
+### Writing to the database
+
+Routes reach MongoDB only through repositories ([src/repositories](./src/repositories)). Apart from the start-up set-up in [src/database](./src/database), nothing else queries it. The repositories share these helpers:
+
+- `queryOptions` adds `maxTimeMS` from `MONGO_QUERY_TIMEOUT_MILLISECONDS` to every query, and `caseInsensitiveQueryOptions` and `sortedByTitleOptions` add the case-insensitive collation, so uniqueness checks and sorts by title or name use their index
+- `updateAtRevision` saves a change only at the revision the user last read (`systemRevisionNumber`), and says whether the record was updated, not found or changed by someone else. It refuses an ID that isn't a BSON UUID, a revision that isn't a whole number, any update operator other than `$set`, `$unset`, `$inc`, `$push`, `$pull` and `$addToSet`, and any change to `_id` or the audit and revision attributes (`systemCreated…`, `systemUpdated…` and `systemRevisionNumber`)
+- `createdAttributes` and `createdAndUpdatedAttributes` set the system attributes on new records
+- `writeWithFollowUp` saves 2 writes that belong together, such as a change and its change history entry. In a transaction, reads and writes use a majority, and each commit attempt waits no longer than `MONGO_QUERY_TIMEOUT_MILLISECONDS`. If the commit's outcome is unknown (the error has MongoDB's `UnknownTransactionCommitResult` label, for example after a commit attempt runs past that time or the connection drops), the error is thrown but the writes may still have been saved, so callers must never assume nothing was written
+
+### If MongoDB refuses validators or transactions
+
+CDP hasn't yet said whether the service's MongoDB user can create collections with validators or run `collMod`, or whether its MongoDB runs transactions (BQ7). The service works either way and logs which way it's working:
+
+- **Validators refused:** a collection is created without its validator, or keeps the one it has, and one warning at start-up names each collection affected, with `event.reason` `ERR_DATABASE_VALIDATOR_REFUSED` so it can be alerted on. Only MongoDB's "unauthorised" error does this: any other error stops start-up. The API's validation still checks everything. If the service's user can create a collection with a validator but can't run `collMod`, validators stay as the first release set them, so a later release that adds a field would have its writes refused: check this when CDP answers.
+- **No transactions:** the service asks MongoDB at start-up (`server.transactionsSupported`). Without transactions, `writeWithFollowUp` saves the main write first, then the follow-up. If the follow-up fails, the main write stays saved and an error is logged, and the caller still sends its audit event.
+
+### Changing the data model, and rolling back
+
+- Change collections, validators and indexes only in code, through a pull request. Never edit them by hand in a CDP environment.
+- To change an index, add a new one with a new name: MongoDB refuses an index with an existing name and different keys or options, and start-up then fails.
+- To add a starting reference value, add it to the seed list. Never change or remove one that's been seeded in a shared environment.
+- **Rollback:** set-up only adds collections, indexes and missing values, so an older release still starts against a newer database. Validators are the exception: an older release puts back its older validator at start-up, and documents with a newer field then can't be changed. So roll back a release that changes a validator with a small forward fix that keeps the new validator, not a plain revert, and say so in its pull request.
 
 ## Configuration
 
 Every setting is an environment variable, read and checked by [src/config.js](./src/config.js). Set them for each CDP environment in [cdp-app-config](https://github.com/DEFRA/cdp-app-config): none of them is a secret. Copy [.env.example](./.env.example) to `.env` for local development.
 
-| Name                                                                                | Purpose                                                                                                 | Default                                            | Required in CDP                                                  |
-| :---------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------ | :------------------------------------------------- | :--------------------------------------------------------------- |
-| `ENVIRONMENT`                                                                       | The CDP environment (`dev`, `test`, `perf-test`, `ext-test`, `prod` and the others), or `local`         | none: the service won't start without it           | Yes. CDP is expected to set it; if not, set it in cdp-app-config |
-| `NODE_ENV`                                                                          | Must be `production` outside `local`. The container image sets it                                       | none                                               | Yes (set by the image)                                           |
-| `LOG_ENABLED`                                                                       | Logging on or off. Can't be `false` outside `local`                                                     | `true`, except in tests                            | No                                                               |
-| `LOG_LEVEL`                                                                         | `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent`. Must be `warn` or lower outside `local` | `info`                                             | No                                                               |
-| `LOG_FORMAT`                                                                        | `ecs` or `pino-pretty`. Must be `ecs` outside `local`                                                   | `ecs` in production, otherwise `pino-pretty`       | No                                                               |
-| `CDP_AUDIT_ENABLED`                                                                 | Read by `@defra/cdp-auditing`. Can't be `false` outside `local`                                         | `true`                                             | No                                                               |
-| `MONGO_URI`                                                                         | MongoDB's address                                                                                       | `mongodb://127.0.0.1:27017/?directConnection=true` | Set by CDP                                                       |
-| `RATE_LIMIT_SEARCHES_PER_MINUTE`                                                    | Searches, and separately people searches, each user can make a minute on each instance                  | `60`                                               | No                                                               |
-| `RATE_LIMIT_CHANGES_PER_MINUTE`                                                     | Changes each user can make a minute on each instance                                                    | `30`                                               | No                                                               |
-| `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_ALLOWED_CLIENT_IDS`, `ENTRA_API_SCOPE` | Microsoft Entra ID, described under [Environment variables](#environment-variables)                     |                                                    | See there                                                        |
+| Name                                                                                | Purpose                                                                                                                                                                            | Default                                            | Required in CDP                                                  |
+| :---------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------- | :--------------------------------------------------------------- |
+| `ENVIRONMENT`                                                                       | The CDP environment (`dev`, `test`, `perf-test`, `ext-test`, `prod` and the others), or `local`                                                                                    | none: the service won't start without it           | Yes. CDP is expected to set it; if not, set it in cdp-app-config |
+| `NODE_ENV`                                                                          | Must be `production` outside `local`. The container image sets it                                                                                                                  | none                                               | Yes (set by the image)                                           |
+| `LOG_ENABLED`                                                                       | Logging on or off. Can't be `false` outside `local`                                                                                                                                | `true`, except in tests                            | No                                                               |
+| `LOG_LEVEL`                                                                         | `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent`. Must be `warn` or lower outside `local`                                                                            | `info`                                             | No                                                               |
+| `LOG_FORMAT`                                                                        | `ecs` or `pino-pretty`. Must be `ecs` outside `local`                                                                                                                              | `ecs` in production, otherwise `pino-pretty`       | No                                                               |
+| `CDP_AUDIT_ENABLED`                                                                 | Read by `@defra/cdp-auditing`. Can't be `false` outside `local`                                                                                                                    | `true`                                             | No                                                               |
+| `MONGO_URI`                                                                         | MongoDB's address                                                                                                                                                                  | `mongodb://127.0.0.1:27017/?directConnection=true` | Set by CDP                                                       |
+| `MONGO_QUERY_TIMEOUT_MILLISECONDS`                                                  | The longest a MongoDB query may run, and a transaction commit may wait, in milliseconds (`maxTimeMS` and `maxCommitTimeMS`), so a slow query fails rather than ties up the service | `5000`                                             | No                                                               |
+| `RATE_LIMIT_SEARCHES_PER_MINUTE`                                                    | Searches, and separately people searches, each user can make a minute on each instance                                                                                             | `60`                                               | No                                                               |
+| `RATE_LIMIT_CHANGES_PER_MINUTE`                                                     | Changes each user can make a minute on each instance                                                                                                                               | `30`                                               | No                                                               |
+| `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_ALLOWED_CLIENT_IDS`, `ENTRA_API_SCOPE` | Microsoft Entra ID, described under [Environment variables](#environment-variables)                                                                                                |                                                    | See there                                                        |
 
 The other variables come from the CDP template, such as `PORT`, `MONGO_DATABASE`, `HTTP_PROXY` and `TRACING_HEADER`: see `src/config.js`.
 

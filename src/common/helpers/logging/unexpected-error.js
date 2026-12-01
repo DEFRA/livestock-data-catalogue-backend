@@ -10,6 +10,22 @@ const CALL_LINE_PATTERN = /^\s+at \S/
  * @param {Error & { code?: unknown }} error
  */
 export function logUnexpectedError(request, error) {
+  request.logger.error({ error: errorLogFields(error) }, 'Unexpected error')
+}
+
+/**
+ * The fields that describe an error in a log: its type, code and call
+ * stack, never its message, which can hold values from the request or the
+ * database, such as the value in a duplicate key error (threat model T35).
+ * Something thrown that isn't an error gives only its type, never its value.
+ * @param {unknown} error
+ * @returns {{ type: string, stack_trace: string, code?: string }}
+ */
+export function errorLogFields(error) {
+  if (!(error instanceof Error)) {
+    return { type: typeof error, stack_trace: '' }
+  }
+
   const errorFields = {
     type: error.name,
     stack_trace: callStackOf(error)
@@ -19,7 +35,7 @@ export function logUnexpectedError(request, error) {
     errorFields.code = String(error.code)
   }
 
-  request.logger.error({ error: errorFields }, 'Unexpected error')
+  return errorFields
 }
 
 // A stack starts with "<name>: <message>", which can run over several

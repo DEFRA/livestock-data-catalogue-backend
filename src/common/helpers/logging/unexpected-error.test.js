@@ -1,4 +1,4 @@
-import { logUnexpectedError } from './unexpected-error.js'
+import { errorLogFields, logUnexpectedError } from './unexpected-error.js'
 
 function requestWithLogger() {
   return { logger: { error: vi.fn() } }
@@ -110,4 +110,17 @@ describe('#logUnexpectedError', () => {
       stack_trace: ''
     })
   })
+})
+
+describe('#errorLogFields', () => {
+  test.each([
+    ['nothing', undefined, 'undefined'],
+    ['null', null, 'object'],
+    ['text', 'Example private value', 'string']
+  ])(
+    'gives only the type of %s thrown instead of an error, never its value',
+    (_description, thrown, type) => {
+      expect(errorLogFields(thrown)).toEqual({ type, stack_trace: '' })
+    }
+  )
 })

@@ -5,6 +5,10 @@ describe('#mongoDb', () => {
   let server
 
   describe('Set up', () => {
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
     beforeAll(async () => {
       // Dynamic import needed due to config being updated by vitest-mongodb
       const { createServer } = await import('#/server.js')
@@ -48,6 +52,53 @@ describe('#mongoDb', () => {
       await checks.drop()
     })
 
+    test('sets up the catalogue’s collections and seeds its reference lists before the server is ready', async () => {
+      const names = (await server.db.listCollections().toArray()).map(
+        ({ name }) => name
+      )
+
+      expect(names).toEqual(
+        expect.arrayContaining([
+          'dataAssets',
+          'organisations',
+          'categories',
+          'licences',
+          'dataAssetChanges',
+          'identifierSequences'
+        ])
+      )
+      expect(
+        await server.db
+          .collection('publicationStates')
+          .countDocuments({ code: 'DRAFT' })
+      ).toBe(1)
+      expect(
+        await server.db
+          .collection('identifierSequences')
+          .countDocuments({ name: 'dataAssetIdentifier' })
+      ).toBe(1)
+    })
+
+    test('chooses transactions for writes that belong together on a replica set', () => {
+      expect(server.transactionsSupported).toBe(true)
+    })
+
+    test('answers the health check without touching the database', async () => {
+      const databaseCalls = [
+        vi.spyOn(server.mongoClient, 'db'),
+        vi.spyOn(server.db, 'collection'),
+        vi.spyOn(server.db, 'command'),
+        vi.spyOn(server.db, 'admin')
+      ]
+
+      const response = await server.inject({ method: 'GET', url: '/health' })
+
+      expect(response.statusCode).toBe(200)
+      for (const call of databaseCalls) {
+        expect(call).not.toHaveBeenCalled()
+      }
+    })
+
     test('Should create the lock indexes before the server is ready', async () => {
       const indexes = await server.db.collection('mongo-locks').indexes()
 
@@ -64,6 +115,10 @@ describe('#mongoDb', () => {
   })
 
   describe('Shut down', () => {
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
     beforeAll(async () => {
       // Dynamic import needed due to config being updated by vitest-mongodb
       const { createServer } = await import('#/server.js')
@@ -77,6 +132,33 @@ describe('#mongoDb', () => {
       await server.stop({ timeout: 1000 })
 
       expect(closeSpy).toHaveBeenCalledWith(true)
+    })
+
+    test('logs only the type of an error from closing the client, never its message', async () => {
+      const { createServer } = await import('#/server.js')
+      const stoppingServer = await createServer()
+      await stoppingServer.initialize()
+      const close = stoppingServer.mongoClient.close.bind(
+        stoppingServer.mongoClient
+      )
+      vi.spyOn(stoppingServer.mongoClient, 'close').mockImplementationOnce(
+        async () => {
+          await close(true)
+          throw new Error('close failed with private value')
+        }
+      )
+      const errorLog = vi.spyOn(stoppingServer.logger, 'error')
+
+      await stoppingServer.stop({ timeout: 0 })
+
+      // Hapi doesn't wait for 'stop' listeners, so wait for the log
+      await vi.waitFor(() =>
+        expect(errorLog).toHaveBeenCalledWith(
+          { error: expect.objectContaining({ type: 'Error' }) },
+          'Could not close the MongoDB client'
+        )
+      )
+      expect(JSON.stringify(errorLog.mock.calls)).not.toContain('private value')
     })
   })
 
@@ -95,8 +177,10 @@ describe('#mongoDb', () => {
         }
       }))
       const mongodb = await import('mongodb')
+      const close = vi.fn()
       vi.spyOn(mongodb.MongoClient, 'connect').mockResolvedValue({
-        db: () => ({ collection: () => ({}) })
+        db: () => ({ collection: () => ({}) }),
+        close
       })
       const { default: hapi } = await import('@hapi/hapi')
       const { mongoDb } = await import('#/plugins/mongodb.js')
@@ -110,6 +194,80 @@ describe('#mongoDb', () => {
           options: { mongoUrl: 'mongodb://unused', databaseName: 'test' }
         })
       ).rejects.toThrow('index build failed')
+      expect(close).toHaveBeenCalledWith(true)
+    })
+  })
+
+  describe('When the catalogue database cannot be set up', () => {
+    afterEach(() => {
+      vi.restoreAllMocks()
+      vi.doUnmock('#/database/set-up.js')
+      vi.resetModules()
+    })
+
+    test('stops start-up and closes the connection', async () => {
+      vi.resetModules()
+      vi.doMock('#/database/set-up.js', () => ({
+        setUpDatabase: () =>
+          Promise.reject(new Error('Could not take the database set-up lock'))
+      }))
+      const { MongoClient: Client } = await import('mongodb')
+      const closeSpy = vi.spyOn(Client.prototype, 'close')
+      const { createServer } = await import('#/server.js')
+
+      await expect(createServer()).rejects.toThrow(
+        'Could not take the database set-up lock'
+      )
+      expect(closeSpy).toHaveBeenCalledWith(true)
+    })
+
+    test('still reports why start-up failed when closing the connection fails too', async () => {
+      vi.resetModules()
+      vi.doMock('#/database/set-up.js', () => ({
+        setUpDatabase: () =>
+          Promise.reject(new Error('Could not take the database set-up lock'))
+      }))
+      const { MongoClient: Client } = await import('mongodb')
+      const close = Client.prototype.close
+      const closeSpy = vi
+        .spyOn(Client.prototype, 'close')
+        .mockImplementation(async function (...options) {
+          await close.apply(this, options)
+          throw new Error('close failed')
+        })
+      const { createServer } = await import('#/server.js')
+
+      await expect(createServer()).rejects.toThrow(
+        'Could not take the database set-up lock'
+      )
+      expect(closeSpy).toHaveBeenCalledWith(true)
+    })
+  })
+
+  describe('When MongoDB cannot run transactions', () => {
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    test('chooses the fallback for writes that belong together', async () => {
+      const { Db } = await import('mongodb')
+      const command = Db.prototype.command
+      // A standalone server answers `hello` without a replica set name
+      vi.spyOn(Db.prototype, 'command').mockImplementation(function (
+        document,
+        ...rest
+      ) {
+        return document.hello
+          ? Promise.resolve({ isWritablePrimary: true })
+          : command.call(this, document, ...rest)
+      })
+      const { createServer } = await import('#/server.js')
+
+      const standaloneServer = await createServer()
+      await standaloneServer.initialize()
+
+      expect(standaloneServer.transactionsSupported).toBe(false)
+      await standaloneServer.stop({ timeout: 0 })
     })
   })
 })

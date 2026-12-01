@@ -1,3 +1,26 @@
 // Request bodies are at most 64 KB (API, section 10): anything larger gets
 // 413 TOO_LARGE before it's read
 export const MAX_PAYLOAD_BYTES = 64 * 1024
+
+// Field lengths agreed with the data architect (data model, section 1; Q31
+// and BQ6): titles and names, descriptions and other text, addresses and
+// codes. The API's Joi schemas and the database's validators share them.
+export const MAX_NAME_LENGTH = 200
+export const MAX_TEXT_LENGTH = 2000
+export const MAX_ADDRESS_LENGTH = 2048
+export const MAX_CODE_LENGTH = 50
+
+// A data asset's review frequency, in months (prototype decision D29)
+export const MIN_REVIEW_FREQUENCY_MONTHS = 1
+export const MAX_REVIEW_FREQUENCY_MONTHS = 120
+
+// The most items in each list held in a data asset, so its document stays
+// small (data model, section 6; BQ6). Categories and jurisdictions are
+// limited by the size of their reference lists instead.
+export const MAX_DATA_ASSET_LIST_ITEMS = Object.freeze({
+  distributions: 50,
+  governanceAssignments: 200,
+  custodians: 50,
+  relationships: 100,
+  keywordIds: 30
+})
