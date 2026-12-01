@@ -366,7 +366,18 @@ describe('#people', () => {
       })
       expect(auditEvents()).toEqual([
         expect.objectContaining({
-          event: expect.objectContaining({ action: 'person-registered' }),
+          event: expect.objectContaining({
+            type: ['change'],
+            action: 'person-registered'
+          }),
+          user: { id: testUser.oid, roles: ['CATALOGUE_ADMINISTRATOR'] },
+          person: { id }
+        }),
+        expect.objectContaining({
+          event: expect.objectContaining({
+            type: ['access'],
+            action: 'person-registered'
+          }),
           user: { id: testUser.oid },
           people: { ids: [id] }
         })

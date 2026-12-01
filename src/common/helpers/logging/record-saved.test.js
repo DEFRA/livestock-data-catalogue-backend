@@ -1,25 +1,32 @@
+import { audit } from '@defra/cdp-auditing'
+
 import { logRecordSaved } from './record-saved.js'
 
+vi.mock('@defra/cdp-auditing', () => ({ audit: vi.fn() }))
+
 const RECORD_ID = '00000000-0000-4000-8000-000000000001'
+const USER_ID = 'eeeeeeee-5555-4555-8555-555555555555'
+
+const CREATED = Object.freeze({
+  record: 'organisation',
+  action: 'organisation-created',
+  message: 'Organisation created',
+  roleCode: 'CATALOGUE_ADMINISTRATOR'
+})
+
+function requestFor(userId) {
+  return {
+    auth: { credentials: { user: { id: userId } } },
+    headers: {},
+    logger: { info: vi.fn() }
+  }
+}
 
 describe('#logRecordSaved', () => {
   test('logs one database change event with only the record’s ID, never who saved it', () => {
-    const request = {
-      auth: {
-        credentials: { user: { id: 'eeeeeeee-5555-4555-8555-555555555555' } }
-      },
-      logger: { info: vi.fn() }
-    }
+    const request = requestFor(USER_ID)
 
-    logRecordSaved(
-      request,
-      {
-        record: 'organisation',
-        action: 'organisation-created',
-        message: 'Organisation created'
-      },
-      RECORD_ID
-    )
+    logRecordSaved(request, CREATED, RECORD_ID)
 
     expect(request.logger.info).toHaveBeenCalledTimes(1)
     expect(request.logger.info).toHaveBeenCalledWith(
@@ -34,5 +41,45 @@ describe('#logRecordSaved', () => {
       },
       'Organisation created'
     )
+  })
+
+  test('sends one audit event with the record’s ID, who saved it and the role they acted in', () => {
+    logRecordSaved(requestFor(USER_ID), CREATED, RECORD_ID)
+
+    expect(audit).toHaveBeenCalledTimes(1)
+    expect(audit).toHaveBeenCalledWith(
+      {
+        event: {
+          category: ['database'],
+          type: ['change'],
+          action: 'organisation-created',
+          outcome: 'success'
+        },
+        user: { id: USER_ID, roles: ['CATALOGUE_ADMINISTRATOR'] },
+        organisation: { id: RECORD_ID }
+      },
+      'Organisation created'
+    )
+  })
+
+  test('sends the names of the members a material change changed in the audit event only', () => {
+    const request = requestFor(USER_ID)
+
+    logRecordSaved(
+      request,
+      {
+        record: 'dataAsset',
+        action: 'data-asset-created',
+        message: 'Data asset created',
+        roleCode: 'DATA_STEWARD'
+      },
+      'DA11111',
+      { memberNames: ['titleName'] }
+    )
+
+    expect(audit.mock.calls[0][0].change).toEqual({
+      memberNames: ['titleName']
+    })
+    expect(request.logger.info.mock.calls[0][0]).not.toHaveProperty('change')
   })
 })

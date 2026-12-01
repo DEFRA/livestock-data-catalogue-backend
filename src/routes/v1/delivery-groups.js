@@ -5,6 +5,7 @@ import { LOWER_CASE_UUID_PATTERN } from '#/common/constants/patterns.js'
 import { everyone, roles } from '#/common/constants/roles.js'
 import { logRecordSaved } from '#/common/helpers/logging/record-saved.js'
 import { collectionNames } from '#/database/collection-names.js'
+import { madeByRoles } from '#/reference-data/internal-codes.js'
 import { changesAnything } from '#/domain/changes.js'
 import { changesToDeliveryGroup } from '#/domain/delivery-groups.js'
 import {
@@ -92,17 +93,19 @@ const DELIVERY_GROUP_CHANGE = changedResourceDocument({
   relationships: { [ORGANISATION]: Joi.any() }
 })
 
-// One line for each delivery group created or changed, with only its ID
-// (`logRecordSaved`)
+// One line, and one audit event, for each delivery group created or
+// changed, with only its ID (`logRecordSaved`)
 const CREATED = Object.freeze({
   record: 'deliveryGroup',
   action: 'delivery-group-created',
-  message: 'Delivery group created'
+  message: 'Delivery group created',
+  roleCode: madeByRoles.catalogueAdministrator
 })
 const CHANGED = Object.freeze({
   record: 'deliveryGroup',
   action: 'delivery-group-changed',
-  message: 'Delivery group changed'
+  message: 'Delivery group changed',
+  roleCode: madeByRoles.catalogueAdministrator
 })
 
 function addressOf(id) {

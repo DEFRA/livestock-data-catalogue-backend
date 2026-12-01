@@ -1211,6 +1211,14 @@ describe('#reference data logs', () => {
       .find((line) => line.message === message)
   }
 
+  function auditEventsFor(action) {
+    return lines
+      .map((line) => JSON.parse(line))
+      .filter(
+        (line) => line['log.level'] === 'audit' && line.event?.action === action
+      )
+  }
+
   beforeAll(async () => {
     vi.resetModules()
     for (const [name, value] of Object.entries({
@@ -1278,8 +1286,15 @@ describe('#reference data logs', () => {
       })
     )
     // BQ25 allows a user's Entra Object ID in security events only: who
-    // added a value is in the record, and in the audit event from B8
+    // added a value is in the record, and in the audit event
     expect(added).not.toHaveProperty('user')
+    expect(auditEventsFor('reference-value-added')).toEqual([
+      expect.objectContaining({
+        event: expect.objectContaining({ outcome: 'success' }),
+        user: { id: testUser.oid, roles: ['CATALOGUE_ADMINISTRATOR'] },
+        referenceValue: { list: domains, code: 'WELFARE' }
+      })
+    ])
     expect(lines.join('\n')).not.toMatch(/Private looking/)
   })
 

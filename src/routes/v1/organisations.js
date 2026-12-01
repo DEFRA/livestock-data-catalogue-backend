@@ -6,6 +6,7 @@ import { everyone, roles } from '#/common/constants/roles.js'
 import { freeLock, waitForLock } from '#/common/helpers/mongo-lock.js'
 import { logRecordSaved } from '#/common/helpers/logging/record-saved.js'
 import { collectionNames } from '#/database/collection-names.js'
+import { madeByRoles } from '#/reference-data/internal-codes.js'
 import { changesAnything } from '#/domain/changes.js'
 import {
   changesToOrganisation,
@@ -282,17 +283,19 @@ function circularHierarchyError() {
   ])
 }
 
-// One line for each organisation created or changed, with only its ID
-// (`logRecordSaved`)
+// One line, and one audit event, for each organisation created or
+// changed, with only its ID (`logRecordSaved`)
 const CREATED = Object.freeze({
   record: 'organisation',
   action: 'organisation-created',
-  message: 'Organisation created'
+  message: 'Organisation created',
+  roleCode: madeByRoles.catalogueAdministrator
 })
 const CHANGED = Object.freeze({
   record: 'organisation',
   action: 'organisation-changed',
-  message: 'Organisation changed'
+  message: 'Organisation changed',
+  roleCode: madeByRoles.catalogueAdministrator
 })
 
 // The rules, section 5, steps 8 and 10, then the write, all seeing the

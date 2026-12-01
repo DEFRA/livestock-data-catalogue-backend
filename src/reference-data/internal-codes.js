@@ -16,10 +16,11 @@ export const changeTypeCodes = Object.freeze([
 ])
 
 // The role a user acted in when they made a change (A9, CAT-NFR-025)
-export const madeByRoleCodes = Object.freeze([
-  'CATALOGUE_ADMINISTRATOR',
-  'DATA_STEWARD'
-])
+export const madeByRoles = Object.freeze({
+  catalogueAdministrator: 'CATALOGUE_ADMINISTRATOR',
+  dataSteward: 'DATA_STEWARD'
+})
+export const madeByRoleCodes = Object.freeze(Object.values(madeByRoles))
 
 // What happened to an item in one of a data asset's lists
 export const itemChangeKindCodes = Object.freeze([

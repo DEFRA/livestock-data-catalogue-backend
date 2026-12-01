@@ -1,6 +1,7 @@
 import { httpStatus } from '#/common/constants/http-status.js'
 import { MAX_REFERENCE_LIST_VALUES } from '#/common/constants/limits.js'
 import { everyone, roles } from '#/common/constants/roles.js'
+import { auditChangeSaved } from '#/common/helpers/logging/audit-events.js'
 import {
   collectionNames,
   referenceCollectionNames
@@ -19,6 +20,7 @@ import {
   securityClassifications,
   updateFrequencies
 } from '#/reference-data/code-lists.js'
+import { madeByRoles } from '#/reference-data/internal-codes.js'
 import {
   addReferenceValue,
   listReferenceValues
@@ -28,6 +30,14 @@ import {
 // personal, so the UI may keep them for 5 minutes (API, section 6.4; A7).
 // Every other response, including a list's errors, stays `no-store`.
 const REFERENCE_LIST_CACHE_CONTROL = 'public, max-age=300'
+
+// What adding a value is called in its log line and audit event. Only a
+// catalogue administrator adds one
+const VALUE_ADDED = Object.freeze({
+  action: 'reference-value-added',
+  message: 'Reference value added',
+  roleCode: madeByRoles.catalogueAdministrator
+})
 
 const CODE_POINTER = '/data/attributes/code'
 const NAME_POINTER = '/data/attributes/name'
@@ -131,20 +141,24 @@ function warnIfListIsCut(request, type, values) {
 // One line for each value added, with only the list and the code, never the
 // typed name or description. Who added it is in the record: BQ25 allows a
 // user's Entra Object ID in security events only. The audit event for the
-// Security Operations Centre comes with the audit plugin (B8)
+// Security Operations Centre also holds who added it and the role they
+// acted in
 function logValueAdded(request, type, { code }) {
+  const subject = { referenceValue: { list: type, code } }
+
   request.logger.info(
     {
       event: {
         category: ['database'],
         type: ['change'],
-        action: 'reference-value-added',
+        action: VALUE_ADDED.action,
         outcome: 'success'
       },
-      referenceValue: { list: type, code }
+      ...subject
     },
-    'Reference value added'
+    VALUE_ADDED.message
   )
+  auditChangeSaved(request, { ...VALUE_ADDED, subject })
 }
 
 function attributeRulesFor(type) {
