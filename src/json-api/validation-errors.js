@@ -16,12 +16,9 @@ const PRINTABLE_ASCII = /^[\x20-\x7E]+$/
 // Joi's error type for a member or query parameter the schema doesn't list
 const UNKNOWN_KEY = 'object.unknown'
 
-// Text that's empty once trimmed counts as missing: "[attribute] is
-// required" (rules, section 5.1)
 const CODE_FOR_BODY_PROBLEM = new Map([
   [UNKNOWN_KEY, 'UNKNOWN_MEMBER'],
   ['any.required', 'REQUIRED'],
-  ['string.empty', 'REQUIRED'],
   ['string.max', 'TOO_LONG'],
   ['array.max', 'TOO_MANY_ITEMS'],
   [NOT_A_WEB_ADDRESS, 'INVALID_URI']

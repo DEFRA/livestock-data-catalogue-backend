@@ -47,6 +47,12 @@ describe('#request fields', () => {
         'string.pattern.base'
       ])
     })
+
+    test('treats an empty code as not sent, so a required code is missing', () => {
+      expect(problemsWith(requestFields.code.required(), '')).toEqual([
+        'any.required'
+      ])
+    })
   })
 
   describe('a name', () => {
@@ -70,8 +76,34 @@ describe('#request fields', () => {
       ])
     })
 
-    test('refuses a name of only spaces as empty', () => {
-      expect(problemsWith(requestFields.name, '   ')).toEqual(['string.empty'])
+    test('treats a name of only spaces as not sent, so a required name is missing', () => {
+      expect(convertedValue(requestFields.name, '   ')).toBeUndefined()
+      expect(problemsWith(requestFields.name.required(), '   ')).toEqual([
+        'any.required'
+      ])
+    })
+
+    test.each([
+      ['Welsh', 'Gŵyl Defaid'],
+      ['an accent', 'Café'],
+      ['punctuation', 'Disease & Testing (England)']
+    ])('accepts a name with %s', (_description, name) => {
+      expect(problemsWith(requestFields.name, name)).toEqual([])
+    })
+
+    test.each([
+      ['a null character', 'Wel\u0000fare'],
+      ['an escape character', 'Wel\u001Bfare'],
+      ['a line break', 'Wel\r\nfare'],
+      ['a tab', 'Wel\tfare'],
+      ['a direction override, which shows text reversed', 'Welfare \u202Eeman'],
+      ['a zero-width space', 'Wel\u200Bfare'],
+      ['only a zero-width space', '\u200B'],
+      ['a byte order mark inside it', 'Wel\uFEFFfare']
+    ])('refuses a name with %s', (_description, name) => {
+      expect(problemsWith(requestFields.name, name)).toEqual([
+        'string.pattern.invert.base'
+      ])
     })
   })
 
@@ -81,6 +113,29 @@ describe('#request fields', () => {
       expect(problemsWith(requestFields.text, 'T'.repeat(2001))).toEqual([
         'string.max'
       ])
+    })
+
+    test('keeps line breaks, written as a new line', () => {
+      expect(
+        convertedValue(requestFields.text, 'One\r\nTwo\rThree\nFour')
+      ).toBe('One\nTwo\nThree\nFour')
+    })
+
+    test.each([
+      ['a null character', 'An example\u0000'],
+      ['a tab', 'An\texample'],
+      ['a direction override', 'An \u202Eexample'],
+      ['a zero-width space', 'An\u200Bexample']
+    ])('refuses text with %s', (_description, text) => {
+      expect(problemsWith(requestFields.text, text)).toEqual([
+        'string.pattern.invert.base'
+      ])
+    })
+
+    test('leaves out optional text that is empty once trimmed', () => {
+      const schema = Joi.object({ description: requestFields.text })
+
+      expect(convertedValue(schema, { description: '  ' })).toEqual({})
     })
   })
 
@@ -102,6 +157,12 @@ describe('#request fields', () => {
       expect(
         convertedValue(requestFields.webAddress, ' https://www.example.gov.uk ')
       ).toBe('https://www.example.gov.uk')
+    })
+
+    test('is left out when it is empty once trimmed', () => {
+      const schema = Joi.object({ reference: requestFields.webAddress })
+
+      expect(convertedValue(schema, { reference: ' ' })).toEqual({})
     })
 
     test.each([

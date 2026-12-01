@@ -683,6 +683,47 @@ describe('#reference data', () => {
       })
     })
 
+    test('leaves out a blank optional description and reference', async () => {
+      const response = await addValue(CATEGORIES_ADDRESS, {
+        type: categories,
+        attributes: {
+          code: 'GOATS',
+          name: 'Goats',
+          description: '  ',
+          vocabularyReference: ''
+        }
+      })
+
+      expect(response.statusCode).toBe(201)
+      await expectResponseToMatchOpenApi(
+        response,
+        addOperation(CATEGORIES_ADDRESS)
+      )
+      expect(JSON.parse(response.payload).data.attributes).toEqual({
+        code: 'GOATS',
+        name: 'Goats'
+      })
+    })
+
+    test('refuses a name that would show reversed, with 400 INVALID_FORMAT', async () => {
+      const response = await addValue(DOMAINS_ADDRESS, {
+        type: domains,
+        attributes: { code: 'WELFARE', name: 'Welfare \u202Eeman' }
+      })
+
+      expect(response.statusCode).toBe(400)
+      await expectResponseToMatchOpenApi(
+        response,
+        addOperation(DOMAINS_ADDRESS)
+      )
+      expect(errorsOf(response)).toEqual([
+        expect.objectContaining({
+          code: 'INVALID_FORMAT',
+          source: { pointer: NAME_POINTER }
+        })
+      ])
+    })
+
     test.each(['API', 'EVENT_STREAM', 'FILE', 'DATABASE_VIEW'])(
       'S08: refuses %s as a new Data Asset Type, because delivery mechanisms belong to Distribution Type',
       async (code) => {

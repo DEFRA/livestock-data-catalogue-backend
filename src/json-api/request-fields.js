@@ -30,22 +30,49 @@ function isWebAddress(value) {
   return webAddressRules.validate(value).error === undefined
 }
 
+// Invisible formatting characters: zero-width spaces and joiners, direction
+// marks, overrides and isolates, and the byte order mark. They can hide
+// text, or show it reversed, wherever it's displayed
+const INVISIBLE_FORMATTING = String.raw`\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF`
+// Anything typed text on one line can't hold: any control character
+const NOT_IN_ONE_LINE = new RegExp(
+  String.raw`[\p{Cc}${INVISIBLE_FORMATTING}]`,
+  'u'
+)
+// Anything longer text can't hold: a control character other than a new
+// line
+const NOT_IN_LINES = new RegExp(
+  String.raw`[^\P{Cc}\n]|[${INVISIBLE_FORMATTING}]`,
+  'u'
+)
+const LINE_BREAK = /\r\n?/g
+
 // Text a person typed: trimmed and normalised to Unicode NFC (rules,
-// section 5, step 6), so the same name always compares the same
-function typedText(maxLength) {
-  return Joi.string().trim().normalize('NFC').max(maxLength)
+// section 5, step 6), so the same name always compares the same. Empty
+// text counts as not sent, so a required member is reported as missing
+function typedText(maxLength, notAllowed) {
+  return Joi.string()
+    .trim()
+    .normalize('NFC')
+    .max(maxLength)
+    .pattern(notAllowed, { invert: true })
+    .empty('')
 }
 
 /**
  * Joi schemas for the members of a request body, sharing the lengths and
  * patterns the database's validators use (data model, section 1). A
- * route adds `.required()` where a member is needed to save.
+ * route adds `.required()` where a member is needed to save. Empty text
+ * counts as not sent.
  */
 export const requestFields = Object.freeze({
   // A code is kept exactly as typed, so it's never trimmed
-  code: Joi.string().max(MAX_CODE_LENGTH).pattern(CODE_PATTERN),
-  name: typedText(MAX_NAME_LENGTH),
-  text: typedText(MAX_TEXT_LENGTH),
+  code: Joi.string().max(MAX_CODE_LENGTH).pattern(CODE_PATTERN).empty(''),
+  // One line, such as a name, a version or a media type
+  name: typedText(MAX_NAME_LENGTH, NOT_IN_ONE_LINE),
+  // Longer text, such as a description, which can have line breaks. Each
+  // is kept as a new line
+  text: typedText(MAX_TEXT_LENGTH, NOT_IN_LINES).replace(LINE_BREAK, '\n'),
   // An `https` or `http` address (BQ24). Other schemes, such as
   // `javascript:`, are refused, so no address the service stores can run
   // a script where it's shown as a link
@@ -56,4 +83,5 @@ export const requestFields = Object.freeze({
       isWebAddress(value) ? value : helpers.error(NOT_A_WEB_ADDRESS)
     )
     .messages({ [NOT_A_WEB_ADDRESS]: '{{#label}} must be a web address' })
+    .empty('')
 })

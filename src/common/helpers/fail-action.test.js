@@ -146,7 +146,6 @@ describe('#failAction', () => {
 
   test.each([
     ['a missing member', 'any.required', 'REQUIRED'],
-    ['text that is empty once trimmed', 'string.empty', 'REQUIRED'],
     ['text that is too long', 'string.max', 'TOO_LONG'],
     ['an address that is not a web address', NOT_A_WEB_ADDRESS, 'INVALID_URI'],
     ['text in the wrong format', 'string.pattern.base', 'INVALID_FORMAT']

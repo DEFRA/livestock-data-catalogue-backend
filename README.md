@@ -256,10 +256,10 @@ To answer with a specific error, throw `jsonApiError([errorObject('CODE', { sour
 A route that creates a resource validates its body with `newResourceDocument(attributes)` from [src/json-api/new-resource.js](./src/json-api/new-resource.js), built from the Joi fields in [src/json-api/request-fields.js](./src/json-api/request-fields.js), then calls `attributesOfNewResource(payload, type)`:
 
 - an unknown member, anywhere in the document, gets 400 `UNKNOWN_MEMBER`: it's never ignored
-- a missing required member, or text that's empty once trimmed, gets 400 `REQUIRED`; text that's too long 400 `TOO_LONG`; a value of the wrong type or format 400 `INVALID_FORMAT`; and an address that isn't an `https` or `http` web address 400 `INVALID_URI`
+- a missing required member gets 400 `REQUIRED`; text that's too long 400 `TOO_LONG`; a value of the wrong type or format 400 `INVALID_FORMAT`; and an address that isn't an `https` or `http` web address 400 `INVALID_URI`
 - a `type` that isn't the address's gets 409 `ID_MISMATCH`, and then a client-generated `id` 403 `READ_ONLY`, because the service sets every ID
 
-Text is trimmed and normalised to Unicode NFC. Codes are kept exactly as sent.
+Text is trimmed and normalised to Unicode NFC, and text that's empty once trimmed counts as not sent: a required member is then missing, and an optional one is left out. Text refuses control characters, and invisible formatting characters such as zero-width spaces and direction overrides, which could hide text or show it reversed (400 `INVALID_FORMAT`). Only longer text (`requestFields.text`) may hold line breaks, each kept as a new line. Codes are kept exactly as sent.
 
 ### Security headers
 
