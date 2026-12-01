@@ -10,6 +10,10 @@ export const MAX_TEXT_LENGTH = 2000
 export const MAX_ADDRESS_LENGTH = 2048
 export const MAX_CODE_LENGTH = 50
 
+// The most values a reference list sends. Each holds tens of values, so
+// this only stops a list query ever being unbounded
+export const MAX_REFERENCE_LIST_VALUES = 1000
+
 // A data asset's review frequency, in months (prototype decision D29)
 export const MIN_REVIEW_FREQUENCY_MONTHS = 1
 export const MAX_REVIEW_FREQUENCY_MONTHS = 120

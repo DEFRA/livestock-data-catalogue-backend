@@ -1,0 +1,143 @@
+import { MongoServerError } from 'mongodb'
+
+import { DUPLICATE_KEY_ERROR_CODE } from '#/common/constants/database.js'
+import { MAX_REFERENCE_LIST_VALUES } from '#/common/constants/limits.js'
+import { referenceValueFieldNames } from '#/database/validators/reference-values.js'
+import { newId } from '#/repositories/ids.js'
+import {
+  caseInsensitiveQueryOptions,
+  queryOptions,
+  sortedByTitleOptions
+} from '#/repositories/query-options.js'
+import { createdAttributes } from '#/repositories/system-attributes.js'
+
+// Reference values are only ever added in Phase 1 (BQ5): never changed or
+// removed. Codes are unique exactly as typed and names ignoring case, which
+// the unique indexes enforce, so 2 people adding the same value at the
+// same moment can't both succeed (rules, section 5.2).
+
+const ONE_DOCUMENT = 1
+
+function fieldNamesOf(collectionName) {
+  const fieldNames = referenceValueFieldNames[collectionName]
+
+  if (!fieldNames) {
+    throw new TypeError(`${collectionName} is not a reference collection`)
+  }
+
+  return fieldNames
+}
+
+// What the API shows: the value's fields and when it was created, never its
+// internal ID or who created it
+function shownFields(fieldNames) {
+  return Object.fromEntries(
+    [...fieldNames, 'systemCreatedDateTime'].map((name) => [name, 1])
+  )
+}
+
+// Routes validate what users send, but the value is checked here too, so
+// only its list's fields, as text, can reach the database: never a query
+// operator or a field the list doesn't have
+function assertStorable(value, fieldNames) {
+  const storable =
+    typeof value.code === 'string' &&
+    typeof value.name === 'string' &&
+    Object.entries(value).every(
+      ([name, field]) => fieldNames.includes(name) && typeof field === 'string'
+    )
+
+  if (!storable) {
+    throw new TypeError(
+      "A reference value must have a code, a name and only its list's other fields, as text"
+    )
+  }
+}
+
+// After the unique index refused a value: is its code in use, its name
+// (ignoring case), or both? If neither is found again, the index that
+// refused it says which
+async function findWhatIsInUse(collection, { code, name }, duplicateKeyError) {
+  const [codeCount, nameCount] = await Promise.all([
+    collection.countDocuments({ code }, queryOptions({ limit: ONE_DOCUMENT })),
+    collection.countDocuments(
+      { name },
+      caseInsensitiveQueryOptions({ limit: ONE_DOCUMENT })
+    )
+  ])
+  const refusedBy = Object.keys(duplicateKeyError.keyPattern ?? {})
+
+  return {
+    codeInUse: codeCount > 0 || refusedBy.includes('code'),
+    nameInUse: nameCount > 0 || refusedBy.includes('name')
+  }
+}
+
+function isDuplicateKey(error) {
+  return (
+    error instanceof MongoServerError && error.code === DUPLICATE_KEY_ERROR_CODE
+  )
+}
+
+/**
+ * Every value in a reference list, by name A to Z ignoring case, which the
+ * list's unique name index serves.
+ * @param {import('mongodb').Db} db
+ * @param {string} collectionName one of the 13 reference collections
+ * @returns {Promise<object[]>} each value's fields and `systemCreatedDateTime`
+ */
+export async function listReferenceValues(db, collectionName) {
+  const fieldNames = fieldNamesOf(collectionName)
+
+  return db
+    .collection(collectionName)
+    .find(
+      {},
+      sortedByTitleOptions('name', {
+        projection: { _id: 0, ...shownFields(fieldNames) },
+        limit: MAX_REFERENCE_LIST_VALUES
+      })
+    )
+    .toArray()
+}
+
+/**
+ * Adds a value to a reference list, unless its code or its name (ignoring
+ * case) is in use.
+ * @param {import('mongodb').Db} db
+ * @param {string} collectionName one of the 13 reference collections
+ * @param {Record<string, string>} value its code, name and the list's other fields
+ * @param {{ userId: string, now: Date }} change who adds it, and when
+ * @returns {Promise<{ added: true, value: object } | { added: false, codeInUse: boolean, nameInUse: boolean }>}
+ */
+export async function addReferenceValue(
+  db,
+  collectionName,
+  value,
+  { userId, now }
+) {
+  const fieldNames = fieldNamesOf(collectionName)
+  assertStorable(value, fieldNames)
+
+  const fields = { ...value }
+  const collection = db.collection(collectionName)
+
+  try {
+    await collection.insertOne({
+      _id: newId(),
+      ...fields,
+      ...createdAttributes({ userId, now })
+    })
+  } catch (error) {
+    if (!isDuplicateKey(error)) {
+      throw error
+    }
+
+    return {
+      added: false,
+      ...(await findWhatIsInUse(collection, fields, error))
+    }
+  }
+
+  return { added: true, value: { ...fields, systemCreatedDateTime: now } }
+}

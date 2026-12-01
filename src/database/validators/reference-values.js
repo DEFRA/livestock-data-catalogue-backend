@@ -27,19 +27,27 @@ const extraFields = {
 // Licences have a version and an address instead of a description (S23, Q17)
 const withoutDescription = new Set([collectionNames.licences])
 
-function referenceValueSchema(collectionName) {
+// The fields a person gives a reference value: its code, name and, except
+// on licences, description, and its list's extra fields
+function valueFields(collectionName) {
   const description = withoutDescription.has(collectionName)
     ? {}
     : { description: text }
 
+  return {
+    code,
+    name,
+    ...description,
+    ...extraFields[collectionName]
+  }
+}
+
+function referenceValueSchema(collectionName) {
   return documentWith({
     required: ['_id', 'code', 'name', ...createdAttributeNames],
     properties: {
       _id: id,
-      code,
-      name,
-      ...description,
-      ...extraFields[collectionName],
+      ...valueFields(collectionName),
       ...createdAttributes
     }
   })
@@ -50,6 +58,20 @@ export const referenceValueSchemas = Object.freeze(
     referenceCollectionNames.map((collectionName) => [
       collectionName,
       referenceValueSchema(collectionName)
+    ])
+  )
+)
+
+/**
+ * The names of each reference collection's value fields, which are also
+ * the API's attribute names: everything but the internal ID and the
+ * system attributes.
+ */
+export const referenceValueFieldNames = Object.freeze(
+  Object.fromEntries(
+    referenceCollectionNames.map((collectionName) => [
+      collectionName,
+      Object.freeze(Object.keys(valueFields(collectionName)))
     ])
   )
 )
