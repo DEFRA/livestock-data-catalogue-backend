@@ -35,11 +35,25 @@ export function acceptsJsonApi(acceptHeader) {
     return true
   }
 
+  const mediaRanges = acceptHeader.split(',').map(parseMediaType)
+  const jsonApiRanges = mediaRanges.filter(
+    ({ mediaType }) => mediaType === JSON_API_MEDIA_TYPE
+  )
+
+  // JSON:API: if every JSON:API media type sent has a parameter the service
+  // doesn't support, the answer is 406, whatever wildcards are sent too
+  if (
+    jsonApiRanges.length > 0 &&
+    !jsonApiRanges.some(({ parameterNames }) => onlySupported(parameterNames))
+  ) {
+    return false
+  }
+
   // The most specific range that matches decides (RFC 9110, section
   // 12.5.1), so `application/*;q=0, */*` refuses JSON:API
   let best = { specificity: 0, quality: 0 }
 
-  for (const mediaRange of acceptHeader.split(',').map(parseMediaType)) {
+  for (const mediaRange of mediaRanges) {
     const specificity = specificityOf(mediaRange)
     const isBetter =
       specificity > best.specificity ||

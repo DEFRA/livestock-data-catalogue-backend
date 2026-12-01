@@ -9,9 +9,9 @@ const ONE_MINUTE_IN_MILLISECONDS = 60_000
 // Far more users than one instance serves in a minute, so it bounds memory
 // without ever dropping a real user's count
 const MAX_COUNTED_USERS_AND_KINDS = 10_000
-// Every change is rate-limited (API, section 10). A route for every method
-// ('*') accepts changes too.
-const CHANGE_METHODS = new Set(['post', 'put', 'patch', 'delete', '*'])
+// Every change is rate-limited (API, section 10). Any method that isn't a
+// read counts as a change, including '*' (every method) and custom methods.
+const READ_METHODS = new Set(['get', 'head', 'options'])
 
 /**
  * The kinds of route with their own per-user limit (API, section 10). A
@@ -35,8 +35,8 @@ export function rateLimitedAs(kind) {
 /**
  * Per-user rate limits: a fixed window of one minute for each user and kind
  * of route, held in this instance's memory, with the limits from config.
- * Every POST, PUT, PATCH or DELETE route must name a limit, or the service
- * won't start.
+ * Every route that changes data (any method other than GET, HEAD or OPTIONS)
+ * must name a limit, or the service won't start.
  * Over the limit: 429 TOO_MANY_REQUESTS with Retry-After, logged as a
  * security event. CDP's own limits cover only public frontends and the API
  * Gateway (BQ16).
@@ -104,7 +104,7 @@ function assertEveryLimitIsKnown(server, limits) {
   })
   const unlimitedChanges = routes.filter(
     (route) =>
-      CHANGE_METHODS.has(route.method) &&
+      !READ_METHODS.has(route.method) &&
       route.settings.plugins[PLUGIN_NAME]?.kind === undefined
   )
 

@@ -1,3 +1,5 @@
+const CALL_LINE_PATTERN = /^\s+at \S/
+
 /**
  * Logs an error the service didn't expect, such as a lost database
  * connection or a coding mistake, at `error`, once, where it's turned into
@@ -7,8 +9,6 @@
  * @param {import('@hapi/hapi').Request} request
  * @param {Error & { code?: unknown }} error
  */
-const CALL_LINE_PATTERN = /^\s+at \S/
-
 export function logUnexpectedError(request, error) {
   const errorFields = {
     type: error.name,
@@ -22,21 +22,27 @@ export function logUnexpectedError(request, error) {
   request.logger.error({ error: errorFields }, 'Unexpected error')
 }
 
-// A stack starts with the error's name and message, which can run over
-// several lines, then one line for each call ("    at …"). The message's
-// lines are skipped first, so none can pass for a call, then only the calls
-// are kept.
+// A stack starts with "<name>: <message>", which can run over several
+// lines, then one line for each call ("    at …"). That heading is cut off
+// first, so no line of the message can pass for a call. If the stack
+// doesn't start with this error's heading (its message was changed after
+// the stack was made, or it came from another error), nothing is logged.
 function callStackOf(error) {
   if (typeof error.stack !== 'string') {
     return ''
   }
 
-  const message = typeof error.message === 'string' ? error.message : ''
-  const messageLines = message.split('\n').length
+  const heading = error.message
+    ? `${error.name}: ${error.message}`
+    : String(error.name)
+
+  if (!error.stack.startsWith(heading)) {
+    return ''
+  }
 
   return error.stack
+    .slice(heading.length)
     .split('\n')
-    .slice(messageLines)
     .filter((line) => CALL_LINE_PATTERN.test(line))
     .join('\n')
 }

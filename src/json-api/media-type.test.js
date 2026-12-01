@@ -17,6 +17,16 @@ describe('#media-type', () => {
     expect(acceptsJsonApi('application/*; q=0, */*')).toBe(false)
   })
 
+  test.each([
+    ['a charset', 'application/vnd.api+json; charset=utf-8, */*'],
+    ['an extension', 'application/vnd.api+json; ext="x", application/*']
+  ])(
+    'refuses JSON:API sent only with %s, even alongside a wildcard',
+    (_scenario, accept) => {
+      expect(acceptsJsonApi(accept)).toBe(false)
+    }
+  )
+
   test('takes the highest weight when JSON:API is listed twice', () => {
     expect(
       acceptsJsonApi('application/vnd.api+json; q=0, application/vnd.api+json')
