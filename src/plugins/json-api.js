@@ -1,3 +1,4 @@
+import { logUnexpectedError } from '#/common/helpers/logging/unexpected-error.js'
 import {
   errorObject,
   jsonApiError,
@@ -72,7 +73,7 @@ function toJsonApiResponse(request, h) {
   const response = request.response
 
   if (response.isBoom) {
-    return errorResponse(h, response)
+    return errorResponse(request, h, response)
   }
 
   if (!response.headers['cache-control']) {
@@ -86,7 +87,13 @@ function toJsonApiResponse(request, h) {
   return h.continue
 }
 
-function errorResponse(h, error) {
+function errorResponse(request, h, error) {
+  // Hapi only logs a 500's cause when the response it sends is still the
+  // error, and this replaces it, so it's logged here instead
+  if (isUnexpected(error)) {
+    logUnexpectedError(request, error)
+  }
+
   const { statusCode, document } = toErrorDocument(error)
   const response = h.response(document).code(statusCode)
 
@@ -96,4 +103,10 @@ function errorResponse(h, error) {
   }
 
   return response.type(JSON_API_MEDIA_TYPE).header('cache-control', 'no-store')
+}
+
+// A server error a route chose to send, such as 503 DIRECTORY_UNAVAILABLE,
+// carries its JSON:API errors and is logged by the route
+function isUnexpected(error) {
+  return error.output.statusCode >= 500 && !error.data?.jsonApiErrors
 }

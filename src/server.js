@@ -26,6 +26,10 @@ export async function createServer() {
   const server = Hapi.server({
     host: config.get('host'),
     port: config.get('port'),
+    // Hapi's debug output is plain text on stderr, outside the ECS logs, and
+    // can hold an error's message. Unexpected errors are logged as ECS JSON
+    // by the json-api plugin instead (threat model T35, T46).
+    debug: false,
     routes: {
       validate: {
         options: {

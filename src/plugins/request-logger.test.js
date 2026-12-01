@@ -24,6 +24,16 @@ const testOnlyRoutes = [
     handler: () => ({ meta: { found: true } })
   },
   {
+    method: 'GET',
+    path: '/test-only/fails',
+    options: { auth: { access: { scope: everyone } } },
+    handler: () => {
+      throw new TypeError(
+        'Duplicate key for titleName "Private Person Name" on db-internal'
+      )
+    }
+  },
+  {
     method: 'POST',
     path: '/test-only/items',
     options: {
@@ -190,6 +200,61 @@ describe('#requestLogger', () => {
       })
     )
     expect(lines.join('\n')).not.toContain('Private')
+  })
+
+  test('logs an unexpected error once at error, with its type and call stack but never its message', async () => {
+    const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true)
+
+    const { response } = await callAs([roles.catalogueUser], {
+      method: 'GET',
+      url: '/test-only/fails'
+    })
+
+    expect(response.statusCode).toBe(500)
+    const errors = parsed(lines).filter((line) => line['log.level'] === 'error')
+    expect(errors).toEqual([
+      expect.objectContaining({
+        message: 'Unexpected error',
+        error: {
+          type: 'TypeError',
+          stack_trace: expect.stringMatching(/^\s+at /)
+        }
+      })
+    ])
+    expect(lines.join('\n')).not.toMatch(/Private|db-internal|Duplicate/)
+    expect(stderr).not.toHaveBeenCalled()
+  })
+
+  // The trace ID is only known inside the request's lifecycle, so these use a
+  // line logged there: a request that fails validation
+  async function logValidationFailureWithRequestId(requestId) {
+    await callAs([roles.catalogueUser], {
+      method: 'GET',
+      url: '/test-only/items/DA11111?unknown=1',
+      headers: { 'x-cdp-request-id': requestId }
+    })
+    return parsed(lines).find(
+      (line) => line.message === 'Request validation failed'
+    )
+  }
+
+  test('logs a well-formed CDP request ID as the trace ID', async () => {
+    const logged = await logValidationFailureWithRequestId(
+      'a1b2c3d4-request-id'
+    )
+
+    expect(logged.trace).toEqual({ id: 'a1b2c3d4-request-id' })
+  })
+
+  test.each([
+    ['holds text that is not a request ID', 'Private Person Name'],
+    ['is over 64 characters long', 'a'.repeat(65)]
+  ])('does not log a request ID that %s', async (_scenario, requestId) => {
+    const logged = await logValidationFailureWithRequestId(requestId)
+
+    expect(logged).toBeDefined()
+    expect(logged.trace).toBeUndefined()
+    expect(lines.join('\n')).not.toContain(requestId)
   })
 
   test('a request field can’t forge an audit log line', async () => {
