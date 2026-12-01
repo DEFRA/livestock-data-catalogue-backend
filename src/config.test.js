@@ -1,5 +1,10 @@
-const TENANT_ID = '11111111-2222-4333-8444-555555555555'
-const CLIENT_ID = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+import {
+  API_CLIENT_ID as CLIENT_ID,
+  TENANT_ID,
+  UI_CLIENT_ID
+} from '#test/helpers/access-tokens.js'
+
+const SECOND_UI_CLIENT_ID = 'dddddddd-eeee-4fff-8000-111111111111'
 
 async function loadConfig(env) {
   vi.resetModules()
@@ -15,66 +20,74 @@ describe('#config Microsoft Entra ID settings', () => {
     vi.unstubAllEnvs()
   })
 
-  test('refuses to start in production without a tenant ID or client ID', async () => {
+  test('refuses to start in production without a tenant ID, client ID or allowed client IDs', async () => {
     await expect(
       loadConfig({
         NODE_ENV: 'production',
         ENTRA_TENANT_ID: '',
-        ENTRA_CLIENT_ID: ''
+        ENTRA_CLIENT_ID: '',
+        ENTRA_ALLOWED_CLIENT_IDS: ''
       })
     ).rejects.toThrow(
-      'Microsoft Entra ID is not configured: set ENTRA_TENANT_ID and ENTRA_CLIENT_ID'
+      'Microsoft Entra ID is not configured: set ENTRA_TENANT_ID, ENTRA_CLIENT_ID, ENTRA_ALLOWED_CLIENT_IDS'
     )
   })
 
-  test('refuses to start in production without a client ID', async () => {
+  test.each([
+    ['ENTRA_TENANT_ID', { ENTRA_TENANT_ID: '' }],
+    ['ENTRA_CLIENT_ID', { ENTRA_CLIENT_ID: '' }],
+    ['ENTRA_ALLOWED_CLIENT_IDS', { ENTRA_ALLOWED_CLIENT_IDS: ' , ' }]
+  ])('refuses to start in production without %s', async (name, missing) => {
     await expect(
       loadConfig({
         NODE_ENV: 'production',
         ENTRA_TENANT_ID: TENANT_ID,
-        ENTRA_CLIENT_ID: ''
+        ENTRA_CLIENT_ID: CLIENT_ID,
+        ENTRA_ALLOWED_CLIENT_IDS: UI_CLIENT_ID,
+        ...missing
       })
-    ).rejects.toThrow(
-      'Microsoft Entra ID is not configured: set ENTRA_CLIENT_ID'
-    )
+    ).rejects.toThrow(`Microsoft Entra ID is not configured: set ${name}.`)
   })
 
-  test('refuses to start in production without a tenant ID', async () => {
-    await expect(
-      loadConfig({
-        NODE_ENV: 'production',
-        ENTRA_TENANT_ID: '',
-        ENTRA_CLIENT_ID: CLIENT_ID
-      })
-    ).rejects.toThrow(
-      'Microsoft Entra ID is not configured: set ENTRA_TENANT_ID'
-    )
-  })
-
-  test('starts in production when the tenant ID and client ID are set', async () => {
+  test('starts in production when the tenant ID, client ID and allowed client IDs are set', async () => {
     const config = await loadConfig({
       NODE_ENV: 'production',
       ENTRA_TENANT_ID: TENANT_ID,
-      ENTRA_CLIENT_ID: CLIENT_ID
+      ENTRA_CLIENT_ID: CLIENT_ID,
+      ENTRA_ALLOWED_CLIENT_IDS: UI_CLIENT_ID
     })
 
     expect(config.get('entra')).toEqual({
       authorityUrl: 'https://login.microsoftonline.com',
       tenantId: TENANT_ID,
       clientId: CLIENT_ID,
+      allowedClientIds: [UI_CLIENT_ID],
       apiScope: 'access_as_user'
     })
   })
 
-  test('allows the tenant ID and client ID to be empty outside production', async () => {
+  test('reads more than one allowed client ID, separated by commas', async () => {
+    const config = await loadConfig({
+      ENTRA_ALLOWED_CLIENT_IDS: ` ${UI_CLIENT_ID} ,${SECOND_UI_CLIENT_ID},`
+    })
+
+    expect(config.get('entra.allowedClientIds')).toEqual([
+      UI_CLIENT_ID,
+      SECOND_UI_CLIENT_ID
+    ])
+  })
+
+  test('allows the Entra ID settings to be empty outside production', async () => {
     const config = await loadConfig({
       NODE_ENV: 'development',
       ENTRA_TENANT_ID: '',
-      ENTRA_CLIENT_ID: ''
+      ENTRA_CLIENT_ID: '',
+      ENTRA_ALLOWED_CLIENT_IDS: ''
     })
 
     expect(config.get('entra.tenantId')).toBe('')
     expect(config.get('entra.clientId')).toBe('')
+    expect(config.get('entra.allowedClientIds')).toEqual([])
   })
 
   test('uses the API scope name from the environment', async () => {
@@ -98,6 +111,11 @@ describe('#config Microsoft Entra ID settings', () => {
       'ENTRA_CLIENT_ID',
       'not-a-guid',
       'entra.clientId: must be a GUID or empty'
+    ],
+    [
+      'ENTRA_ALLOWED_CLIENT_IDS',
+      `${UI_CLIENT_ID},not-a-guid`,
+      'entra.allowedClientIds: must be a list of GUIDs separated by commas'
     ],
     ['ENTRA_API_SCOPE', '', 'entra.apiScope: must be a single scope name'],
     [

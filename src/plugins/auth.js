@@ -24,7 +24,10 @@ export const entraAuth = {
   plugin: {
     name: 'entra-auth',
     register: (server, options) => {
-      const configured = options.tenantId !== '' && options.clientId !== ''
+      const configured =
+        options.tenantId !== '' &&
+        options.clientId !== '' &&
+        options.allowedClientIds.length > 0
       const verifyAccessToken = configured
         ? createEntraAccessTokenVerifier(options)
         : rejectEveryToken
@@ -32,7 +35,7 @@ export const entraAuth = {
       if (!configured) {
         server.ext('onPreStart', () => {
           server.logger.warn(
-            'Microsoft Entra ID is not configured (ENTRA_TENANT_ID, ENTRA_CLIENT_ID): every protected route will return 401'
+            'Microsoft Entra ID is not configured (ENTRA_TENANT_ID, ENTRA_CLIENT_ID, ENTRA_ALLOWED_CLIENT_IDS): every protected route will return 401'
           )
         })
       }
@@ -99,21 +102,18 @@ function logRejection(request, error) {
 
   if (isTokenProblem(error)) {
     request.logger.warn({ event }, 'Access token rejected')
-  } else {
-    // Not a token problem, so the error holds no claims. Its details help
-    // diagnose proxy or network faults when fetching the signing keys.
-    request.logger.error(
-      {
-        event,
-        error: {
-          type: error.name,
-          message: error.message,
-          code: error.cause?.code
-        }
-      },
-      'Access token could not be verified'
-    )
+    return
   }
+
+  // The signing keys couldn't be fetched, so every token is refused (fail
+  // closed, threat model SQ20). Only error codes are logged, never the
+  // library's message (T35). A network error's code, such as ECONNREFUSED,
+  // helps diagnose the proxy.
+  const details = { event }
+  if (error.cause?.code) {
+    details.error = { code: String(error.cause.code) }
+  }
+  request.logger.error(details, 'Access token could not be verified')
 }
 
 function isTokenProblem(error) {
@@ -125,7 +125,7 @@ function isTokenProblem(error) {
 }
 
 // Log only the error code and claim name. jose errors also carry the token's
-// claims, which hold personal data (name, email, object ID).
+// claims, which hold personal data (name, email, object ID), and messages.
 function describeReason(error) {
   if (!error.code) {
     return error.name

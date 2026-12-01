@@ -3,11 +3,13 @@ import convictFormatWithValidator from 'convict-format-with-validator'
 
 import { convictValidateMongoUri } from '#/common/helpers/convict/validate-mongo-uri.js'
 import {
+  convictValidateGuidList,
   convictValidateOptionalGuid,
   convictValidateScopeName
 } from '#/common/helpers/convict/entra-formats.js'
 
 convict.addFormat(convictValidateMongoUri)
+convict.addFormat(convictValidateGuidList)
 convict.addFormat(convictValidateOptionalGuid)
 convict.addFormat(convictValidateScopeName)
 convict.addFormats(convictFormatWithValidator)
@@ -146,10 +148,16 @@ export const config = convict({
       env: 'ENTRA_TENANT_ID'
     },
     clientId: {
-      doc: 'Application (client) ID of the App Registration that exposes this API. Required in production',
+      doc: "Application (client) ID of the API's App Registration: every access token's audience. Required in production",
       format: 'optional-guid',
       default: '',
       env: 'ENTRA_CLIENT_ID'
+    },
+    allowedClientIds: {
+      doc: "Application (client) IDs of the apps allowed to call the API, separated by commas: the UI's App Registration. Each token's `azp` claim must be one of them. Required in production",
+      format: 'guid-list',
+      default: [],
+      env: 'ENTRA_ALLOWED_CLIENT_IDS'
     },
     apiScope: {
       doc: 'Delegated scope the access token must grant (the `scp` claim)',
@@ -171,14 +179,15 @@ if (isProduction) {
 function assertEntraIdConfigured() {
   const missingVariables = [
     ['ENTRA_TENANT_ID', config.get('entra.tenantId')],
-    ['ENTRA_CLIENT_ID', config.get('entra.clientId')]
+    ['ENTRA_CLIENT_ID', config.get('entra.clientId')],
+    ['ENTRA_ALLOWED_CLIENT_IDS', config.get('entra.allowedClientIds')]
   ]
-    .filter(([, value]) => value === '')
+    .filter(([, value]) => value.length === 0)
     .map(([name]) => name)
 
   if (missingVariables.length > 0) {
     throw new Error(
-      `Microsoft Entra ID is not configured: set ${missingVariables.join(' and ')}. They are required when NODE_ENV is production`
+      `Microsoft Entra ID is not configured: set ${missingVariables.join(', ')}. They are required when NODE_ENV is production`
     )
   }
 }
