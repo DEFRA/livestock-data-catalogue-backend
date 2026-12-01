@@ -3814,7 +3814,9 @@ paths:
       description: >-
         Lists registered people, each with their name and email address from
         Microsoft Entra ID and their organisation, so people with the same name can be
-        told apart (S03, A4). A person Entra ID no longer knows has
+        told apart (S03, A4). People are listed in a fixed order, by Entra Object ID,
+        not by name: names aren't stored, so the database can't sort by them. A
+        person Entra ID no longer knows has
         `meta.directoryStatus: notFound`; if Entra ID can't be reached, every person
         has `meta.directoryStatus: unavailable` and no name or email address. Each
         response that includes names or email addresses is recorded in the audit
@@ -3947,8 +3949,11 @@ paths:
       description: >-
         Finds registered people whose name, read from Microsoft Entra ID, matches
         `searchText`, so a person picker never puts a name in an address, which the
-        platform logs in full (BD17). Returns the same details as the list. Nothing is
-        saved, so this needs no `If-Match` and returns 200, not 201.
+        platform logs in full (BD17). Returns the same details as the list, in the
+        same order. Nothing is saved, so this needs no `If-Match` and returns 200, not
+        201. Names aren't stored, so the search runs in Microsoft Entra ID: if it
+        can't be reached, the search fails with 503 `DIRECTORY_UNAVAILABLE` rather
+        than wrongly finding no one.
       tags:
         - People
       x-roles:
@@ -4025,6 +4030,8 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/DirectoryUnavailable'
   /v1/people/{personId}:
     parameters:
       - $ref: '#/components/parameters/PersonId'
@@ -4069,7 +4076,8 @@ paths:
       summary: Search Microsoft Entra ID for someone to register
       description: >-
         Searches Microsoft Entra ID by name, to find someone to register (S03). Returns
-        at most 25 users, each with their Object ID, name and email address only.
+        at most 25 users, each with their Object ID, name and email address only. A
+        user with no display name in Entra ID is left out.
         The words are in the body, never the address (BD17). Nothing is saved, so this
         needs no `If-Match` and returns 200. Each response is recorded in the audit
         stream (who received it, and which Object IDs).
