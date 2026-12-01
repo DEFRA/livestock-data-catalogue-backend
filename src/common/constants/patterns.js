@@ -14,3 +14,13 @@ export const DATA_ASSET_IDENTIFIER_PATTERN = /^DA[1-9A-HJKM-Z]{5}$/
 // Microsoft Entra Object ID. The text form lets other patterns include it
 export const LOWER_CASE_UUID_TEXT = String.raw`[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}`
 export const LOWER_CASE_UUID_PATTERN = new RegExp(`^${LOWER_CASE_UUID_TEXT}$`)
+
+// A web address the catalogue stores, as the OpenAPI document's `WebAddress`
+// schema says (BQ24): the `https` or `http` scheme, an ASCII host with no
+// user name or password before it, an optional port, and then only
+// printable ASCII
+export const WEB_ADDRESS_PATTERN =
+  /^https?:\/\/[A-Za-z\d.-]+(?::\d{1,5})?(?:[/?#][\x21-\x7E]*)?$/
+
+// A `%` that isn't followed by 2 hexadecimal digits, which a URI never holds
+export const BROKEN_PERCENT_ENCODING_PATTERN = /%(?![\dA-Fa-f]{2})/

@@ -1,0 +1,142 @@
+import Joi from 'joi'
+
+import { NOT_A_WEB_ADDRESS, requestFields } from './request-fields.js'
+
+// The Joi error types a value gets, as Hapi validates a request: every
+// problem, with conversions such as trimming applied
+function problemsWith(schema, value) {
+  const { error } = schema.validate(value, { abortEarly: false })
+  return error ? error.details.map(({ type }) => type) : []
+}
+
+function convertedValue(schema, value) {
+  return Joi.attempt(value, schema)
+}
+
+describe('#request fields', () => {
+  describe('a code', () => {
+    test.each([
+      ['capital letters', 'ANIMAL'],
+      ['capital letters and digits joined by _', 'DATA_OWNER_2'],
+      ['capital letters joined by -', 'GB-ENG'],
+      ['50 characters', 'C'.repeat(50)]
+    ])('accepts %s', (_description, code) => {
+      expect(problemsWith(requestFields.code, code)).toEqual([])
+    })
+
+    test.each([
+      ['lower case letters', 'animal'],
+      ['a space', 'NEW VALUE'],
+      ['a leading underscore', '_ANIMAL'],
+      ['2 joining characters together', 'DATA__OWNER'],
+      ['a full stop', 'V1.0']
+    ])('refuses %s as the wrong format', (_description, code) => {
+      expect(problemsWith(requestFields.code, code)).toEqual([
+        'string.pattern.base'
+      ])
+    })
+
+    test('refuses a code over 50 characters as too long', () => {
+      expect(problemsWith(requestFields.code, 'C'.repeat(51))).toContain(
+        'string.max'
+      )
+    })
+
+    test('is never trimmed, because a code is kept exactly as typed', () => {
+      expect(problemsWith(requestFields.code, ' ANIMAL ')).toEqual([
+        'string.pattern.base'
+      ])
+    })
+  })
+
+  describe('a name', () => {
+    test('is trimmed', () => {
+      expect(convertedValue(requestFields.name, '  Welfare  ')).toBe('Welfare')
+    })
+
+    test('is normalised to Unicode NFC, so the same name always compares the same', () => {
+      const decomposed = 'Cafe\u0301'
+
+      expect(convertedValue(requestFields.name, decomposed)).toBe('Caf\u00e9')
+    })
+
+    test('accepts 200 characters', () => {
+      expect(problemsWith(requestFields.name, 'N'.repeat(200))).toEqual([])
+    })
+
+    test('refuses over 200 characters as too long', () => {
+      expect(problemsWith(requestFields.name, 'N'.repeat(201))).toEqual([
+        'string.max'
+      ])
+    })
+
+    test('refuses a name of only spaces as empty', () => {
+      expect(problemsWith(requestFields.name, '   ')).toEqual(['string.empty'])
+    })
+  })
+
+  describe('other text', () => {
+    test('accepts 2,000 characters and refuses more', () => {
+      expect(problemsWith(requestFields.text, 'T'.repeat(2000))).toEqual([])
+      expect(problemsWith(requestFields.text, 'T'.repeat(2001))).toEqual([
+        'string.max'
+      ])
+    })
+  })
+
+  describe('a web address (BQ24)', () => {
+    test.each([
+      ['https', 'https://vocabulary.example.gov.uk/terms/cattle'],
+      ['http', 'http://www.example.gov.uk'],
+      ['a port, query and fragment', 'https://www.example.gov.uk:8443/a?b=c#d'],
+      ['percent-encoding', 'https://www.example.gov.uk/a%20b'],
+      [
+        'an international host in its xn-- form',
+        'https://xn--bcher-kva.example'
+      ]
+    ])('accepts an address with %s', (_description, address) => {
+      expect(problemsWith(requestFields.webAddress, address)).toEqual([])
+    })
+
+    test('is trimmed', () => {
+      expect(
+        convertedValue(requestFields.webAddress, ' https://www.example.gov.uk ')
+      ).toBe('https://www.example.gov.uk')
+    })
+
+    test.each([
+      ['a javascript: address', 'javascript:alert(1)'],
+      ['a data: address', 'data:text/html,example'],
+      ['an ftp address', 'ftp://files.example.gov.uk/terms'],
+      ['a mailto: address', 'mailto:someone@example.gov.uk'],
+      [
+        'a broker address, which only broker references allow',
+        'amqps://broker.example.gov.uk'
+      ],
+      ['a relative address', '/terms/cattle'],
+      ['no address at all', 'not an address'],
+      ['a space', 'https://www.example.gov.uk/a b'],
+      ['a control character', 'https://www.example.gov.uk/a\u0007b'],
+      ['a user name and password', 'https://user:secret@www.example.gov.uk'],
+      ['a host that is not ASCII', 'https://bücher.example'],
+      ['an IP version 6 host', 'https://[::1]/'],
+      ['broken percent-encoding', 'https://www.example.gov.uk/%zz'],
+      ['a character a URI never holds', 'https://www.example.gov.uk/a<b>'],
+      ['a scheme in capitals', 'HTTPS://www.example.gov.uk']
+    ])('refuses %s as not a web address', (_description, address) => {
+      expect(problemsWith(requestFields.webAddress, address)).toEqual([
+        NOT_A_WEB_ADDRESS
+      ])
+    })
+
+    test('accepts 2,048 characters and refuses more as too long', () => {
+      const start = 'https://www.example.gov.uk/'
+      const longest = start + 'a'.repeat(2048 - start.length)
+
+      expect(problemsWith(requestFields.webAddress, longest)).toEqual([])
+      expect(problemsWith(requestFields.webAddress, `${longest}a`)).toEqual([
+        'string.max'
+      ])
+    })
+  })
+})

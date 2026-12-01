@@ -1,4 +1,5 @@
 import { failAction } from './fail-action.js'
+import { NOT_A_WEB_ADDRESS } from '#/json-api/request-fields.js'
 
 function validationFailure(source, details) {
   return {
@@ -138,6 +139,36 @@ describe('#failAction', () => {
         expect.objectContaining({
           output: expect.objectContaining({ statusCode: status }),
           data: { jsonApiErrors: [expect.objectContaining({ code })] }
+        })
+      )
+    }
+  )
+
+  test.each([
+    ['a missing member', 'any.required', 'REQUIRED'],
+    ['text that is empty once trimmed', 'string.empty', 'REQUIRED'],
+    ['text that is too long', 'string.max', 'TOO_LONG'],
+    ['an address that is not a web address', NOT_A_WEB_ADDRESS, 'INVALID_URI'],
+    ['text in the wrong format', 'string.pattern.base', 'INVALID_FORMAT']
+  ])(
+    'answers %s in the body with 400 %s, pointing at the member',
+    (_description, type, code) => {
+      const error = validationFailure('payload', [
+        { path: ['data', 'attributes', 'name'], type }
+      ])
+
+      expect(() => failAction(requestWithLogger(), {}, error)).toThrow(
+        expect.objectContaining({
+          output: expect.objectContaining({ statusCode: 400 }),
+          data: {
+            jsonApiErrors: [
+              expect.objectContaining({
+                status: '400',
+                code,
+                source: { pointer: '/data/attributes/name' }
+              })
+            ]
+          }
         })
       )
     }
