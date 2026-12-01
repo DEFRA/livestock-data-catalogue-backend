@@ -76,6 +76,30 @@ describe('#transactions', () => {
     })
   })
 
+  describe('checking the record ID', () => {
+    test.each([true, false])(
+      'refuses a record ID that is text rather than a BSON UUID before writing anything (transactions: %s)',
+      async (transactionsSupported) => {
+        const write = vi.fn()
+        const followUp = vi.fn()
+
+        await expect(
+          writeWithFollowUp(
+            { client: testDatabase.client, transactionsSupported, logger },
+            {
+              write,
+              followUp,
+              recordId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+            }
+          )
+        ).rejects.toThrow('An internal ID must be a BSON UUID')
+        expect(write).not.toHaveBeenCalled()
+        expect(followUp).not.toHaveBeenCalled()
+        expect(logger.error).not.toHaveBeenCalled()
+      }
+    )
+  })
+
   describe('with transactions', () => {
     const database = () => ({
       client: testDatabase.client,
@@ -173,27 +197,6 @@ describe('#transactions', () => {
         expect.any(String)
       )
     })
-
-    test.each([true, false])(
-      'refuses a record ID that is text rather than a BSON UUID before writing anything (transactions: %s)',
-      async (transactionsSupported) => {
-        const write = vi.fn()
-        const followUp = vi.fn()
-
-        await expect(
-          writeWithFollowUp(
-            { client: testDatabase.client, transactionsSupported, logger },
-            {
-              write,
-              followUp,
-              recordId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
-            }
-          )
-        ).rejects.toThrow('An internal ID must be a BSON UUID')
-        expect(write).not.toHaveBeenCalled()
-        expect(followUp).not.toHaveBeenCalled()
-      }
-    )
 
     test('passes on a failed main write, and never makes the follow-up', async () => {
       const followUp = vi.fn()

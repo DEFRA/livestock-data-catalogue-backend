@@ -55,8 +55,8 @@ export async function supportsTransactions(db) {
  * called again if MongoDB asks for a retry, so it must not call another
  * service. If the follow-up fails, the error log names `recordId`, the
  * internal ID of the record the follow-up belongs to, so the missing entry
- * can be found. It must be a BSON UUID, so only an internal ID can reach
- * the log.
+ * can be found. It must be a BSON UUID: anything else throws a `TypeError`
+ * before either write is made, so only an internal ID can reach the log.
  * @template T
  * @param {object} database
  * @param {import('mongodb').MongoClient} database.client
@@ -67,6 +67,7 @@ export async function supportsTransactions(db) {
  * @param {(session?: import('mongodb').ClientSession, result?: T) => Promise<void>} writes.followUp
  * @param {import('mongodb').UUID} [writes.recordId] the record's internal ID
  * @returns {Promise<{ result: T, followUpWritten: boolean }>}
+ * @throws {TypeError} if `recordId` is given and isn't a BSON UUID
  */
 export async function writeWithFollowUp(
   { client, transactionsSupported, logger },
