@@ -9,16 +9,7 @@ import {
   acceptsJsonApi,
   isJsonApiContentType
 } from '#/json-api/media-type.js'
-
-const PLUGIN_NAME = 'json-api'
-
-/**
- * Route `plugins` settings for a route that answers plain JSON, not JSON:API.
- * Only `GET /health` does, for CDP's health check.
- */
-export const plainJsonRoute = Object.freeze({
-  [PLUGIN_NAME]: { plainJson: true }
-})
+import { answersPlainJson } from '#/json-api/plain-json-route.js'
 
 /**
  * Makes every route other than `GET /health` follow JSON:API 1.1: content
@@ -33,22 +24,13 @@ export const plainJsonRoute = Object.freeze({
  */
 export const jsonApi = {
   plugin: {
-    name: PLUGIN_NAME,
+    name: 'json-api',
     register: (server) => {
       // Before authentication, so a body in the wrong format is never read
       server.ext('onPreAuth', negotiateContent)
       server.ext('onPreResponse', toJsonApiResponse)
     }
   }
-}
-
-/**
- * Whether a route answers plain JSON. The start-up checks allow it only for
- * `GET /health`.
- * @param {{ settings: { plugins: object } }} route a route, or `request.route`
- */
-export function answersPlainJson(route) {
-  return route.settings.plugins[PLUGIN_NAME]?.plainJson === true
 }
 
 function servesJsonApi(request) {

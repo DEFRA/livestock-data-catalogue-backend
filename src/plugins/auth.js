@@ -1,4 +1,5 @@
 import Boom from '@hapi/boom'
+import { ENTRA_STRATEGY } from '#/common/constants/auth.js'
 import { errors as joseErrors } from 'jose'
 
 import {
@@ -12,9 +13,6 @@ import {
 const BEARER_SCHEME_PATTERN = /^Bearer\s+\S/i
 const BEARER_TOKEN_PATTERN = /^Bearer ([\w\-.~+/]+=*)$/i
 const INVALID_TOKEN = 'invalid_token'
-
-// The one strategy every route uses (the start-up checks refuse any other)
-export const ENTRA_STRATEGY = 'entra-id'
 
 // These mean Entra's signing keys could not be fetched, not that the token is bad
 const SIGNING_KEYS_UNAVAILABLE_CODES = new Set([

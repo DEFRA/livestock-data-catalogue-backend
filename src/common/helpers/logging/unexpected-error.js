@@ -7,6 +7,8 @@
  * @param {import('@hapi/hapi').Request} request
  * @param {Error & { code?: unknown }} error
  */
+const CALL_LINE_PATTERN = /^\s+at \S/
+
 export function logUnexpectedError(request, error) {
   const errorFields = {
     type: error.name,
@@ -20,11 +22,21 @@ export function logUnexpectedError(request, error) {
   request.logger.error({ error: errorFields }, 'Unexpected error')
 }
 
-// A stack starts with the error's name and message, then one line for each
-// call ("    at …"). Only the calls are kept.
+// A stack starts with the error's name and message, which can run over
+// several lines, then one line for each call ("    at …"). The message's
+// lines are skipped first, so none can pass for a call, then only the calls
+// are kept.
 function callStackOf(error) {
-  return (error.stack ?? '')
+  if (typeof error.stack !== 'string') {
+    return ''
+  }
+
+  const message = typeof error.message === 'string' ? error.message : ''
+  const messageLines = message.split('\n').length
+
+  return error.stack
     .split('\n')
-    .filter((line) => line.trimStart().startsWith('at '))
+    .slice(messageLines)
+    .filter((line) => CALL_LINE_PATTERN.test(line))
     .join('\n')
 }

@@ -1,6 +1,6 @@
 import { catalogueRoles } from '#/common/constants/roles.js'
-import { ENTRA_STRATEGY } from '#/plugins/auth.js'
-import { answersPlainJson } from '#/plugins/json-api.js'
+import { ENTRA_STRATEGY } from '#/common/constants/auth.js'
+import { answersPlainJson } from '#/json-api/plain-json-route.js'
 
 // The one route that needs no token: CDP's container health check
 const HEALTH_CHECK_ROUTE = 'GET /health'
@@ -58,11 +58,11 @@ export function findUnsafeSettings({
 export function findUnprotectedRoutes(server) {
   return server
     .table()
+    .filter((route) => !isHealthCheck(route))
     .map((route) => ({
       name: `${route.method.toUpperCase()} ${route.path}`,
       route
     }))
-    .filter(({ name }) => name !== HEALTH_CHECK_ROUTE)
     .map(({ name, route }) => ({
       name,
       problem: protectionProblem(server.auth.lookup(route), route)
@@ -83,6 +83,13 @@ export function assertEveryRouteIsProtected(server) {
       `Every route except ${HEALTH_CHECK_ROUTE} must need a token and name its catalogue roles or use the "everyone" marker: ${unprotectedRoutes.join(', ')}`
     )
   }
+}
+
+// Only the server's own GET /health, not one added for another host
+function isHealthCheck(route) {
+  return (
+    route.method === 'get' && route.path === '/health' && !route.settings.vhost
+  )
 }
 
 function protectionProblem(auth, route) {

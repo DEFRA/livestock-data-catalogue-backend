@@ -4,7 +4,10 @@ export const JSON_API_MEDIA_TYPE = 'application/vnd.api+json'
 // JSON:API allows only `ext` and `profile` as media type parameters. The
 // service supports no extensions, so a media type with `ext` is refused too.
 const SUPPORTED_PARAMETERS = new Set(['profile'])
-const WILDCARD_MEDIA_RANGES = new Set(['*/*', 'application/*'])
+// How specifically a media range names JSON:API: 0 means it doesn't match
+const EXACT = 3
+const APPLICATION_WILDCARD = 2
+const ANY_WILDCARD = 1
 
 /**
  * Whether a request body's Content-Type is JSON:API's media type with no
@@ -32,37 +35,33 @@ export function acceptsJsonApi(acceptHeader) {
     return true
   }
 
-  const mediaRanges = acceptHeader.split(',').map(parseMediaType)
+  // The most specific range that matches decides (RFC 9110, section
+  // 12.5.1), so `application/*;q=0, */*` refuses JSON:API
+  let best = { specificity: 0, quality: 0 }
 
-  // The most specific range applies (RFC 9110, section 12.5.1), so a
-  // wildcard can't override JSON:API refused with a weight of 0
-  if (mediaRanges.some(refusesJsonApi)) {
-    return false
+  for (const mediaRange of acceptHeader.split(',').map(parseMediaType)) {
+    const specificity = specificityOf(mediaRange)
+    const isBetter =
+      specificity > best.specificity ||
+      (specificity === best.specificity && mediaRange.quality > best.quality)
+
+    if (specificity > 0 && isBetter) {
+      best = { specificity, quality: mediaRange.quality }
+    }
   }
 
-  return mediaRanges.some(isAcceptableMediaRange)
+  return best.quality > 0
 }
 
-function refusesJsonApi({ mediaType, parameterNames, quality }) {
+function specificityOf({ mediaType, parameterNames }) {
+  if (mediaType === JSON_API_MEDIA_TYPE) {
+    return onlySupported(parameterNames) ? EXACT : 0
+  }
+
   return (
-    mediaType === JSON_API_MEDIA_TYPE &&
-    onlySupported(parameterNames) &&
-    quality === 0
+    { 'application/*': APPLICATION_WILDCARD, '*/*': ANY_WILDCARD }[mediaType] ??
+    0
   )
-}
-
-// A weight that isn't a number above 0, such as `q=0` or `q=x`, isn't
-// acceptable
-function isAcceptableMediaRange({ mediaType, parameterNames, quality }) {
-  if (!(quality > 0)) {
-    return false
-  }
-
-  if (WILDCARD_MEDIA_RANGES.has(mediaType)) {
-    return true
-  }
-
-  return mediaType === JSON_API_MEDIA_TYPE && onlySupported(parameterNames)
 }
 
 function onlySupported(parameterNames) {
@@ -83,7 +82,8 @@ function parseMediaType(value) {
     const name = rawName.trim().toLowerCase()
 
     if (name === 'q') {
-      quality = Number.parseFloat(rawValue)
+      // A weight that isn't a number, such as `q=x`, counts as 0
+      quality = Number.parseFloat(rawValue) || 0
       break
     }
 

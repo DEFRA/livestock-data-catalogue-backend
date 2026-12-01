@@ -1,6 +1,7 @@
 import Joi from 'joi'
 
 import { everyone, roles } from '#/common/constants/roles.js'
+import { errorObject, jsonApiError } from '#/json-api/errors.js'
 import { rateLimitKinds, rateLimitedAs } from '#/plugins/rate-limit.js'
 import {
   entraEnv,
@@ -32,6 +33,15 @@ const testOnlyRoutes = [
       throw new TypeError(
         'Duplicate key for titleName "Private Person Name" on db-internal'
       )
+    }
+  },
+  {
+    method: 'GET',
+    path: '/test-only/unavailable',
+    options: { auth: { access: { scope: everyone } } },
+    handler: () => {
+      // A server error the route chose to send: the route logs it itself
+      throw jsonApiError([errorObject('UNEXPECTED')])
     }
   },
   {
@@ -227,8 +237,50 @@ describe('#requestLogger', () => {
     expect(stderr).not.toHaveBeenCalled()
   })
 
-  // The trace ID is only known inside the request's lifecycle, so these use a
-  // line logged there: a request that fails validation
+  test.each([
+    ['a server error the route chose to send', '/test-only/unavailable'],
+    ['an address that does not exist', '/v1/no-such-address']
+  ])('does not log %s as an unexpected error', async (_scenario, url) => {
+    await callAs([roles.catalogueUser], { method: 'GET', url })
+
+    expect(messagesOf(lines)).toContain('Request completed')
+    expect(parsed(lines).map((line) => line['log.level'])).not.toContain(
+      'error'
+    )
+  })
+
+  test('logs a well-formed CDP request ID as the trace ID of the request line', async () => {
+    await callAs([roles.catalogueUser], {
+      method: 'GET',
+      url: '/test-only/items/DA11111',
+      headers: { 'x-cdp-request-id': 'a1b2c3d4-request-id' }
+    })
+
+    expect(parsed(lines)).toContainEqual(
+      expect.objectContaining({
+        message: 'Request completed',
+        trace: { id: 'a1b2c3d4-request-id' }
+      })
+    )
+  })
+
+  test('does not log a request ID that is not well formed on the request line', async () => {
+    await callAs([roles.catalogueUser], {
+      method: 'GET',
+      url: '/test-only/items/DA11111',
+      headers: { 'x-cdp-request-id': 'Private Person Name' }
+    })
+
+    const completed = parsed(lines).find(
+      (line) => line.message === 'Request completed'
+    )
+    expect(completed.trace).toBeUndefined()
+    expect(lines.join('\n')).not.toContain('Private')
+  })
+
+  // The trace ID from @defra/hapi-tracing is only known inside the
+  // request's lifecycle, so these use a line logged there: a request that
+  // fails validation
   async function logValidationFailureWithRequestId(requestId) {
     await callAs([roles.catalogueUser], {
       method: 'GET',

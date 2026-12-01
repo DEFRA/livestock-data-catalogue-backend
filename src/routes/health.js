@@ -1,4 +1,4 @@
-import { plainJsonRoute } from '#/plugins/json-api.js'
+import { plainJsonRoute } from '#/json-api/plain-json-route.js'
 
 export const health = {
   method: 'GET',

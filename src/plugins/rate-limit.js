@@ -9,8 +9,9 @@ const ONE_MINUTE_IN_MILLISECONDS = 60_000
 // Far more users than one instance serves in a minute, so it bounds memory
 // without ever dropping a real user's count
 const MAX_COUNTED_USERS_AND_KINDS = 10_000
-// Every change is rate-limited (API, section 10)
-const CHANGE_METHODS = new Set(['post', 'put', 'patch', 'delete'])
+// Every change is rate-limited (API, section 10). A route for every method
+// ('*') accepts changes too.
+const CHANGE_METHODS = new Set(['post', 'put', 'patch', 'delete', '*'])
 
 /**
  * The kinds of route with their own per-user limit (API, section 10). A

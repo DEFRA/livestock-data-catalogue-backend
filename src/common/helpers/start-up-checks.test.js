@@ -1,5 +1,5 @@
 import { everyone, roles } from '#/common/constants/roles.js'
-import { plainJsonRoute } from '#/plugins/json-api.js'
+import { plainJsonRoute } from '#/json-api/plain-json-route.js'
 
 function routeWith(path, options) {
   return {
@@ -114,6 +114,16 @@ describe('#start-up checks on routes', () => {
 
     await expect(server.initialize()).rejects.toThrow(
       'GET /test-only/route (answers plain JSON)'
+    )
+  })
+
+  test('refuse to start the service with a GET /health route for another host that needs no token', async () => {
+    server = await createServerWith([
+      { ...routeWith('/health', { auth: false }), vhost: 'example.gov.uk' }
+    ])
+
+    await expect(server.initialize()).rejects.toThrow(
+      'GET /health (needs no token)'
     )
   })
 

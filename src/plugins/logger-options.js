@@ -1,11 +1,9 @@
 import { ecsFormat } from '@elastic/ecs-pino-format'
 import { config } from '#/config.js'
 import { getTraceId } from '@defra/hapi-tracing'
+import { wellFormedTraceId } from '#/common/helpers/logging/trace-id.js'
 
 const logConfig = config.get('log')
-// CDP's request IDs are short tokens. The ID comes from a request header, so
-// anything else is not logged: a caller can't put text in every log line.
-const TRACE_ID_PATTERN = /^[\w-]{1,64}$/
 const serviceName = config.get('serviceName')
 const serviceVersion = config.get('serviceVersion')
 
@@ -37,8 +35,8 @@ export const loggerOptions = {
   nesting: true,
   mixin() {
     const mixinValues = {}
-    const traceId = getTraceId()
-    if (typeof traceId === 'string' && TRACE_ID_PATTERN.test(traceId)) {
+    const traceId = wellFormedTraceId(getTraceId())
+    if (traceId) {
       mixinValues.trace = { id: traceId }
     }
     return mixinValues

@@ -13,6 +13,16 @@ describe('#media-type', () => {
     expect(acceptsJsonApi('application/vnd.api+json; q=0, */*')).toBe(false)
   })
 
+  test('does not let a less specific wildcard override application/* refused with a weight of 0', () => {
+    expect(acceptsJsonApi('application/*; q=0, */*')).toBe(false)
+  })
+
+  test('takes the highest weight when JSON:API is listed twice', () => {
+    expect(
+      acceptsJsonApi('application/vnd.api+json; q=0, application/vnd.api+json')
+    ).toBe(true)
+  })
+
   test('accepts JSON:API with a lower weight alongside a wildcard', () => {
     expect(acceptsJsonApi('application/vnd.api+json; q=0.5, */*')).toBe(true)
   })
