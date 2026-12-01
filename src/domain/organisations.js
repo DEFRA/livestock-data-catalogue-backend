@@ -1,4 +1,5 @@
 import { CODE_PATTERN } from '#/common/constants/patterns.js'
+import { changesToRecord } from '#/domain/changes.js'
 
 // The rules for organisations (S01, S02). Pure functions of values, with
 // IDs as text, so they're tested without a database.
@@ -23,44 +24,15 @@ export function isRemovableMember(member) {
 
 /**
  * What a change does to an organisation: the members it gives a new value,
- * and the optional ones it removes. A member sent with the value it already
- * has, or removed when it has none, changes nothing (prototype decision
- * D40). A name that differs only in case is a change: it's a rename.
+ * and the optional ones it removes (`changesToRecord`). Removing its name
+ * or type throws, because they're needed to save.
  * @param {Record<string, unknown>} stored the organisation as saved
  * @param {Record<string, unknown>} requested each member the request sends:
  *   its new value, or `null` to remove it
  * @returns {{ set: Record<string, unknown>, unset: string[] }}
  */
 export function changesToOrganisation(stored, requested) {
-  const set = {}
-  const unset = []
-
-  for (const [member, value] of Object.entries(requested)) {
-    if (value === null) {
-      if (!isRemovableMember(member)) {
-        throw new TypeError(`${member} is needed to save, so can't be removed`)
-      }
-      if (stored[member] !== undefined) {
-        unset.push(member)
-      }
-      continue
-    }
-
-    if (value !== stored[member]) {
-      set[member] = value
-    }
-  }
-
-  return { set, unset }
-}
-
-/**
- * Whether a change changes anything.
- * @param {{ set: Record<string, unknown>, unset: string[] }} changes
- * @returns {boolean}
- */
-export function changesAnything({ set, unset }) {
-  return Object.keys(set).length > 0 || unset.length > 0
+  return changesToRecord(stored, requested, REMOVABLE_MEMBERS)
 }
 
 /**
