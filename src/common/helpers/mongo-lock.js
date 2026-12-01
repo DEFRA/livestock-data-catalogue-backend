@@ -22,10 +22,24 @@ export async function requireLock(locker, resource) {
 }
 
 /**
+ * Thrown when a lock is still held after waiting for it. Its name and code
+ * say what happened in the logs, which never hold an error's message.
+ */
+export class LockUnavailableError extends Error {
+  get name() {
+    return 'LockUnavailableError'
+  }
+
+  get code() {
+    return 'ERR_LOCK_UNAVAILABLE'
+  }
+}
+
+/**
  * Takes a lock, trying again while someone else holds it: up to `attempts`
  * times, `intervalMilliseconds` apart. If it's still held after that, it
- * throws an error with `failureMessage`, so the work the lock guards never
- * runs without it.
+ * throws a `LockUnavailableError` with `failureMessage`, so the work the
+ * lock guards never runs without it.
  * @param {import('mongo-locks').LockManager} locker
  * @param {string} resource
  * @param {{ attempts: number, intervalMilliseconds: number, failureMessage: string }} lockWait
@@ -45,7 +59,7 @@ export async function waitForLock(
     }
   }
 
-  throw new Error(failureMessage)
+  throw new LockUnavailableError(failureMessage)
 }
 
 /**

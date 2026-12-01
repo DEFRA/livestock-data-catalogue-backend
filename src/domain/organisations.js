@@ -1,9 +1,11 @@
+import { CODE_PATTERN } from '#/common/constants/patterns.js'
+
 // The rules for organisations (S01, S02). Pure functions of values, with
 // IDs as text, so they're tested without a database.
 
 // The members a change can remove. The name and the organisation type are
 // needed to save, so they can only be replaced
-const REMOVABLE_MEMBERS = new Set([
+export const REMOVABLE_MEMBERS = new Set([
   'abbreviatedName',
   'description',
   'websiteReference',
@@ -74,4 +76,19 @@ export function wouldBeOwnAncestor(organisationId, parentId, parentOf) {
   }
 
   return false
+}
+
+/**
+ * What a user is told when an organisation's type isn't in its list, in
+ * S02's words, such as `"CHARITY" is not a recognised Organisation Type`.
+ * It names the code only when it matches the code pattern (capital
+ * letters and digits joined by `_` or `-`), so nothing else a request
+ * sends is ever sent back.
+ * @param {string} code
+ * @returns {string}
+ */
+export function unknownOrganisationTypeDetail(code) {
+  return CODE_PATTERN.test(code)
+    ? `"${code}" is not a recognised Organisation Type`
+    : 'The Organisation Type is not recognised'
 }

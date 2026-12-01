@@ -8,6 +8,7 @@ import { collectionNames } from '#/database/collection-names.js'
 import {
   changesAnything,
   changesToOrganisation,
+  unknownOrganisationTypeDetail,
   wouldBeOwnAncestor
 } from '#/domain/organisations.js'
 import {
@@ -38,11 +39,12 @@ import {
   findOrganisation,
   isNameInUse,
   listOrganisations,
-  organisationChangeOutcomes,
   organisationExists,
   readHierarchy
 } from '#/repositories/organisations.js'
+import { isDuplicateKey } from '#/repositories/duplicate-keys.js'
 import { referenceValueExists } from '#/repositories/reference-values.js'
+import { revisionOutcomes } from '#/repositories/system-attributes.js'
 import { inTransaction } from '#/repositories/transactions.js'
 
 const ORGANISATIONS = collectionNames.organisations
@@ -73,8 +75,21 @@ const HIERARCHY_LOCK_WAIT = Object.freeze({
 const HIERARCHY_LOCK_NOT_FREED =
   'Could not free the organisation hierarchy lock: it expires within 2 minutes'
 
-// Only a rule's own outcome: the repository's are in organisationChangeOutcomes
-const CIRCULAR_HIERARCHY = 'CIRCULAR_HIERARCHY'
+// What the rules can decide about a change, besides the repository's
+// revisionOutcomes
+const ruleOutcomes = Object.freeze({
+  nameInUse: 'NAME_IN_USE',
+  circularHierarchy: 'CIRCULAR_HIERARCHY'
+})
+
+// What an organisation's resource shows as attributes: listed, so a field
+// added to the record later is never shown by accident
+const ATTRIBUTE_NAMES = Object.freeze([
+  'name',
+  'abbreviatedName',
+  'description',
+  'websiteReference'
+])
 
 // The organisation's internal ID in the address. Anything that isn't a
 // lower-case UUID gets 404, the same as an unknown one
@@ -131,21 +146,30 @@ function linkage(type, id) {
   return id === undefined ? null : { type, id }
 }
 
+function attributesOf(organisation) {
+  return Object.fromEntries(
+    ATTRIBUTE_NAMES.filter((name) => organisation[name] !== undefined).map(
+      (name) => [name, organisation[name]]
+    )
+  )
+}
+
 // An organisation as a JSON:API resource. It always has both
 // relationships, with `null` data when it has no parent
-function toResource({
-  id,
-  parentOrganisationId,
-  organisationTypeCode,
-  systemCreatedDateTime,
-  systemUpdatedDateTime,
-  systemRevisionNumber,
-  ...attributes
-}) {
+function toResource(organisation) {
+  const {
+    id,
+    parentOrganisationId,
+    organisationTypeCode,
+    systemCreatedDateTime,
+    systemUpdatedDateTime,
+    systemRevisionNumber
+  } = organisation
+
   return {
     type: ORGANISATIONS,
     id,
-    attributes,
+    attributes: attributesOf(organisation),
     relationships: {
       [PARENT]: { data: linkage(ORGANISATIONS, parentOrganisationId) },
       [TYPE]: { data: linkage(ORGANISATION_TYPES, organisationTypeCode) }
@@ -193,14 +217,12 @@ async function isKnownParent(db, id) {
   return LOWER_CASE_UUID_PATTERN.test(id) && organisationExists(db, id)
 }
 
-// The code is only echoed once it has matched the code pattern, so it's
-// capital letters, digits, `_` and `-`, and at most 50 characters
 async function unknownTypeError(db, code) {
   if (await referenceValueExists(db, ORGANISATION_TYPES, code)) {
     return null
   }
   return errorObject('UNKNOWN_CODE', {
-    detail: `"${code}" is not a recognised Organisation Type`,
+    detail: unknownOrganisationTypeDetail(code),
     source: { pointer: TYPE_POINTER }
   })
 }
@@ -270,8 +292,10 @@ function logOrganisationSaved(request, { type, action, message }, id) {
   )
 }
 
+// ECS allows only `access`, `change`, `info` and `error` as the type of a
+// `database` event, so the action tells a creation from a change
 const CREATED = Object.freeze({
-  type: 'creation',
+  type: 'change',
   action: 'organisation-created',
   message: 'Organisation created'
 })
@@ -291,7 +315,7 @@ async function checkAndChange(db, change, session) {
     set.name !== undefined &&
     (await isNameInUse(db, set.name, { exceptId: id, session }))
   ) {
-    return { outcome: organisationChangeOutcomes.nameInUse }
+    return { outcome: ruleOutcomes.nameInUse }
   }
 
   if (
@@ -302,14 +326,16 @@ async function checkAndChange(db, change, session) {
       await readHierarchy(db, { session })
     )
   ) {
-    return { outcome: CIRCULAR_HIERARCHY }
+    return { outcome: ruleOutcomes.circularHierarchy }
   }
 
   return changeOrganisation(db, { ...change, session })
 }
 
 // Saves a change in one transaction where MongoDB runs them, under the
-// hierarchy lock when it gives the organisation a new parent
+// hierarchy lock when it gives the organisation a new parent. A name
+// another save took after the check is refused by the unique index, which
+// aborts the transaction, so it's turned into its outcome once it's over
 async function saveChange(request, change) {
   const changesParent = change.set.parentOrganisationId !== undefined
   const lock = changesParent
@@ -324,6 +350,11 @@ async function saveChange(request, change) {
       },
       (session) => checkAndChange(request.db, change, session)
     )
+  } catch (error) {
+    if (isDuplicateKey(error)) {
+      return { outcome: ruleOutcomes.nameInUse }
+    }
+    throw error
   } finally {
     if (lock) {
       await freeLock(lock, request.logger, HIERARCHY_LOCK_NOT_FREED)
@@ -333,11 +364,10 @@ async function saveChange(request, change) {
 
 function changedOrganisation(request, { outcome, organisation }) {
   const errorFor = {
-    [organisationChangeOutcomes.notFound]: notFoundError,
-    [organisationChangeOutcomes.revisionMismatch]: () =>
-      revisionMismatchError(request),
-    [organisationChangeOutcomes.nameInUse]: nameInUseError,
-    [CIRCULAR_HIERARCHY]: circularHierarchyError
+    [revisionOutcomes.notFound]: notFoundError,
+    [revisionOutcomes.revisionMismatch]: () => revisionMismatchError(request),
+    [ruleOutcomes.nameInUse]: nameInUseError,
+    [ruleOutcomes.circularHierarchy]: circularHierarchyError
   }[outcome]
 
   if (errorFor) {
@@ -434,8 +464,9 @@ const changeRoute = {
       throw notFoundError()
     }
 
-    // The order of the rules, section 5: the record, its revision, then
-    // what the request sends
+    // Hapi has already checked the body's shape (400). Then, in the order
+    // of the rules, section 5: the record, its revision, and whether the
+    // body's type and id are the address's
     const revision = matchingRevision(request, stored.systemRevisionNumber)
     const requested = requestedMembers(
       changeContent(request.payload, {

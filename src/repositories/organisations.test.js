@@ -6,15 +6,17 @@ import { collectionNames } from '#/database/collection-names.js'
 import { setUpDatabase } from '#/database/set-up.js'
 import { idToText, newId } from '#/repositories/ids.js'
 import {
+  HierarchyTooLargeError,
   addOrganisation,
   changeOrganisation,
   findOrganisation,
   isNameInUse,
   listOrganisations,
-  organisationChangeOutcomes,
   organisationExists,
   readHierarchy
 } from '#/repositories/organisations.js'
+import { isDuplicateKey } from '#/repositories/duplicate-keys.js'
+import { revisionOutcomes } from '#/repositories/system-attributes.js'
 import { inTransaction } from '#/repositories/transactions.js'
 import { connectToTestDatabase } from '#test/helpers/test-database.js'
 
@@ -268,9 +270,16 @@ describe('#organisations repository', () => {
         })
       }
 
-      await expect(readHierarchy(tooLarge)).rejects.toThrow(
+      const failure = readHierarchy(tooLarge)
+
+      await expect(failure).rejects.toThrow(
         `The organisation hierarchy has more than ${MAX_ORGANISATIONS_IN_HIERARCHY} organisations, so it can't be checked`
       )
+      await expect(failure).rejects.toBeInstanceOf(HierarchyTooLargeError)
+      await expect(failure).rejects.toMatchObject({
+        name: 'HierarchyTooLargeError',
+        code: 'ERR_HIERARCHY_TOO_LARGE'
+      })
     })
   })
 
@@ -303,7 +312,7 @@ describe('#organisations repository', () => {
       })
 
       expect(result).toEqual({
-        outcome: organisationChangeOutcomes.updated,
+        outcome: revisionOutcomes.updated,
         organisation: {
           id: agency.id,
           name: 'Example Animal Agency',
@@ -327,7 +336,7 @@ describe('#organisations repository', () => {
       await expect(
         change(agency, { set: { name: 'Second change' } })
       ).resolves.toEqual({
-        outcome: organisationChangeOutcomes.revisionMismatch
+        outcome: revisionOutcomes.revisionMismatch
       })
       expect((await storedDocument(agency.id)).name).toBe('First change')
     })
@@ -338,16 +347,18 @@ describe('#organisations repository', () => {
           { id: UNKNOWN_ID, systemRevisionNumber: 1 },
           { set: { name: 'Example Agency' } }
         )
-      ).resolves.toEqual({ outcome: organisationChangeOutcomes.notFound })
+      ).resolves.toEqual({ outcome: revisionOutcomes.notFound })
     })
 
-    test('does not rename one to another’s name, ignoring case', async () => {
+    test('does not rename one to another’s name, ignoring case, and throws the duplicate key error so a transaction is aborted', async () => {
       await add('Example Agency')
       const other = await add('Other Agency')
 
-      await expect(
-        change(other, { set: { name: 'EXAMPLE AGENCY' } })
-      ).resolves.toEqual({ outcome: organisationChangeOutcomes.nameInUse })
+      const error = await change(other, {
+        set: { name: 'EXAMPLE AGENCY' }
+      }).catch((thrown) => thrown)
+
+      expect(isDuplicateKey(error)).toBe(true)
       expect((await storedDocument(other.id)).name).toBe('Other Agency')
     })
 
@@ -368,7 +379,7 @@ describe('#organisations repository', () => {
           })
       )
 
-      expect(result.outcome).toBe(organisationChangeOutcomes.updated)
+      expect(result.outcome).toBe(revisionOutcomes.updated)
       expect((await storedDocument(agency.id)).name).toBe(
         'Example Animal Agency'
       )
@@ -399,6 +410,38 @@ describe('#organisations repository', () => {
       await expect(
         change(agency, { set: { name: 'N'.repeat(201) } })
       ).rejects.toThrow(MongoServerError)
+    })
+
+    test('gives back only the fields the API shows, even if the record holds another', async () => {
+      const agency = await add('Example Agency')
+      // As if the database's validator had been refused (BQ7), so a field
+      // the record shouldn't hold could be saved
+      await db.command({
+        collMod: collectionNames.organisations,
+        validationLevel: 'off'
+      })
+
+      try {
+        await db
+          .collection(collectionNames.organisations)
+          .updateOne(
+            { _id: new UUID(agency.id) },
+            { $set: { internalNote: 'Never shown' } }
+          )
+
+        const { organisation } = await change(agency, {
+          set: { name: 'Example Animal Agency' }
+        })
+
+        expect(organisation).not.toHaveProperty('internalNote')
+        expect(organisation).not.toHaveProperty('systemUpdatedByUserId')
+        expect(organisation.name).toBe('Example Animal Agency')
+      } finally {
+        await db.command({
+          collMod: collectionNames.organisations,
+          validationLevel: 'strict'
+        })
+      }
     })
   })
 })

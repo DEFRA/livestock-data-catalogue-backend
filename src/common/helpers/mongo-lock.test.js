@@ -1,4 +1,5 @@
 import {
+  LockUnavailableError,
   acquireLock,
   freeLock,
   requireLock,
@@ -103,9 +104,14 @@ describe('Lock Functions', () => {
     test('gives up with its failure message once every attempt finds the lock held', async () => {
       locker.lock.mockResolvedValue(null)
 
-      await expect(waitForLock(locker, 'example', lockWait)).rejects.toThrow(
-        'Could not take the example lock'
-      )
+      const failure = waitForLock(locker, 'example', lockWait)
+
+      await expect(failure).rejects.toThrow('Could not take the example lock')
+      await expect(failure).rejects.toBeInstanceOf(LockUnavailableError)
+      await expect(failure).rejects.toMatchObject({
+        name: 'LockUnavailableError',
+        code: 'ERR_LOCK_UNAVAILABLE'
+      })
       expect(locker.lock).toHaveBeenCalledTimes(3)
     })
   })

@@ -1,6 +1,7 @@
 import {
   changesAnything,
   changesToOrganisation,
+  unknownOrganisationTypeDetail,
   wouldBeOwnAncestor
 } from './organisations.js'
 
@@ -122,4 +123,21 @@ describe('#an organisation cannot be its own ancestor (S01)', () => {
 
     expect(wouldBeOwnAncestor(TEAM, AGENCY, circular)).toBe(true)
   })
+})
+
+describe('#an unknown Organisation Type (S02)', () => {
+  test('Reject an unknown Organisation Type: names the code, in the story’s words', () => {
+    expect(unknownOrganisationTypeDetail('CHARITY')).toBe(
+      '"CHARITY" is not a recognised Organisation Type'
+    )
+  })
+
+  test.each(['<b>charity</b>', 'charity', 'A "quoted" code', ''])(
+    'never sends back %j, which is not a code',
+    (code) => {
+      expect(unknownOrganisationTypeDetail(code)).toBe(
+        'The Organisation Type is not recognised'
+      )
+    }
+  )
 })

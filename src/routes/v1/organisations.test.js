@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { setTimeout as wait } from 'node:timers/promises'
 
+import { MAX_ORGANISATIONS_IN_HIERARCHY } from '#/common/constants/limits.js'
 import { roles } from '#/common/constants/roles.js'
 import { collectionNames } from '#/database/collection-names.js'
-import { idFromText } from '#/repositories/ids.js'
+import { idFromText, newId } from '#/repositories/ids.js'
 import {
   bearerHeaders,
   entraEnv,
@@ -11,7 +12,10 @@ import {
   testUser
 } from '#test/helpers/access-tokens.js'
 import { validDocument } from '#test/helpers/catalogue-documents.js'
-import { expectResponseToMatchOpenApi } from '#test/helpers/openapi.js'
+import {
+  expectErrorToMatchOpenApi,
+  expectResponseToMatchOpenApi
+} from '#test/helpers/openapi.js'
 
 const JSON_API = 'application/vnd.api+json'
 const NO_STORE = 'no-store'
@@ -103,6 +107,7 @@ describe('#organisations', () => {
   })
 
   afterEach(async () => {
+    vi.restoreAllMocks()
     await Promise.all(
       [
         collectionNames.organisations,
@@ -190,7 +195,25 @@ describe('#organisations', () => {
   async function createOrganisation(name, options = {}) {
     const response = await create(newOrganisation({ name }, options))
     expect(response.statusCode, name).toBe(201)
+    await expectResponseToMatchOpenApi(response, CREATE)
     return bodyOf(response).data
+  }
+
+  // Resolves once a change has found the hierarchy lock held, so a test
+  // knows the change is waiting for it, rather than guessing how long that
+  // takes
+  async function untilWaitingForLock() {
+    const lockAttempts = vi.spyOn(server.locker, 'lock')
+    await vi.waitFor(
+      () => {
+        expect(
+          lockAttempts.mock.settledResults.some(
+            ({ type, value }) => type === 'fulfilled' && value === null
+          )
+        ).toBe(true)
+      },
+      { timeout: 4000, interval: 10 }
+    )
   }
 
   async function currentOf(organisation) {
@@ -274,6 +297,7 @@ describe('#organisations', () => {
       )
 
       expect(response.statusCode).toBe(201)
+      await expectResponseToMatchOpenApi(response, CREATE)
       expect(bodyOf(response).data.attributes).toEqual({
         name: 'Example Agency'
       })
@@ -324,6 +348,9 @@ describe('#organisations', () => {
       expect(responses.map(({ statusCode }) => statusCode).sort()).toEqual([
         201, 409
       ])
+      for (const response of responses) {
+        await expectResponseToMatchOpenApi(response, CREATE)
+      }
       expect(bodyOf(await list()).meta.total).toBe(1)
     })
 
@@ -350,6 +377,7 @@ describe('#organisations', () => {
       const response = await create(data)
 
       expect(response.statusCode).toBe(201)
+      await expectResponseToMatchOpenApi(response, CREATE)
       expect(bodyOf(response).data.relationships.parentOrganisation).toEqual({
         data: null
       })
@@ -418,6 +446,7 @@ describe('#organisations', () => {
       )
 
       expect(response.statusCode).toBe(201)
+      await expectResponseToMatchOpenApi(response, CREATE)
       expect(bodyOf(response).data.attributes.websiteReference).toBe(
         'http://www.example.gov.uk'
       )
@@ -632,6 +661,10 @@ describe('#organisations', () => {
       )
 
       expect(response.statusCode).toBe(201)
+      await expectResponseToMatchOpenApi(response, CREATE)
+      expect(bodyOf(response).data.relationships.organisationType).toEqual(
+        typeLinkage('NON_MINISTERIAL_DEPARTMENT')
+      )
     })
 
     test.each([
@@ -674,6 +707,7 @@ describe('#organisations', () => {
       })
 
       expect(response.statusCode).toBe(400)
+      await expectResponseToMatchOpenApi(response, CREATE)
       expect(errorsOf(response)).toEqual([
         expect.objectContaining({
           code: 'REQUIRED',
@@ -748,9 +782,10 @@ describe('#organisations', () => {
         parentId: department.id
       })
 
-      const { data } = bodyOf(await list())
+      const response = await list()
 
-      expect(data).toEqual([agency, department])
+      await expectResponseToMatchOpenApi(response, LIST)
+      expect(bodyOf(response).data).toEqual([agency, department])
     })
 
     test('lists a page at a time', async () => {
@@ -993,6 +1028,64 @@ describe('#organisations', () => {
       }
     )
 
+    test('saves only one of 2 renames to the same name at once, refusing the other with 409 NAME_IN_USE', async () => {
+      const first = await createOrganisation('First Agency')
+      const second = await createOrganisation('Second Agency')
+
+      const responses = await Promise.all([
+        change(first, { attributes: { name: 'Same Name Agency' } }),
+        change(second, { attributes: { name: 'SAME NAME AGENCY' } })
+      ])
+
+      expect(responses.map(({ statusCode }) => statusCode).sort()).toEqual([
+        200, 409
+      ])
+      for (const response of responses) {
+        await expectResponseToMatchOpenApi(response, CHANGE)
+      }
+      const refused = responses.find(({ statusCode }) => statusCode === 409)
+      expect(codesOf(refused)).toEqual(['NAME_IN_USE'])
+      const names = bodyOf(await list()).data.map(
+        ({ attributes }) => attributes.name
+      )
+      expect(
+        names.filter((name) => name.toLowerCase() === 'same name agency')
+      ).toHaveLength(1)
+    })
+
+    test('refuses a rename with 409 NAME_IN_USE when another save took the name after the check, and saves nothing', async () => {
+      await createOrganisation('Other Agency')
+      const agency = await createOrganisation('Example Agency')
+      // As if another save took the name between the check and the write:
+      // the name check finds nothing, so only the unique index refuses it
+      const collection = server.db.collection(collectionNames.organisations)
+      const { countDocuments } = Object.getPrototypeOf(collection)
+      vi.spyOn(
+        Object.getPrototypeOf(collection),
+        'countDocuments'
+      ).mockImplementation(function (filter, options) {
+        return this.collectionName === collectionNames.organisations &&
+          filter?.name !== undefined
+          ? Promise.resolve(0)
+          : countDocuments.call(this, filter, options)
+      })
+
+      const response = await change(agency, {
+        attributes: { name: 'OTHER AGENCY' }
+      })
+
+      expect(response.statusCode).toBe(409)
+      await expectResponseToMatchOpenApi(response, CHANGE)
+      expect(errorsOf(response)).toEqual([
+        expect.objectContaining({
+          code: 'NAME_IN_USE',
+          source: { pointer: NAME_POINTER }
+        })
+      ])
+      vi.restoreAllMocks()
+      expect(await currentOf(agency)).toEqual(agency)
+    })
+
     test('renames an organisation to its own name in another case', async () => {
       const agency = await createOrganisation('Example agency')
 
@@ -1001,6 +1094,7 @@ describe('#organisations', () => {
       })
 
       expect(response.statusCode).toBe(200)
+      await expectResponseToMatchOpenApi(response, CHANGE)
       expect(bodyOf(response).data.attributes.name).toBe('Example Agency')
     })
 
@@ -1093,6 +1187,7 @@ describe('#organisations', () => {
       })
 
       expect(response.statusCode).toBe(200)
+      await expectResponseToMatchOpenApi(response, CHANGE)
       expect(bodyOf(response).data.attributes.description).toBe('Kept')
     })
 
@@ -1329,6 +1424,7 @@ describe('#organisations', () => {
       })
 
       expect(response.statusCode).toBe(409)
+      await expectResponseToMatchOpenApi(response, CHANGE)
       expect(codesOf(response)).toEqual(['NAME_IN_USE'])
     })
 
@@ -1366,6 +1462,7 @@ describe('#organisations', () => {
       const department = await createOrganisation('Example Department')
       const agency = await createOrganisation('Example Agency')
       const lock = await server.locker.lock(HIERARCHY_LOCK)
+      const waiting = untilWaitingForLock()
       let finished = false
 
       const changing = change(agency, {
@@ -1376,13 +1473,15 @@ describe('#organisations', () => {
         finished = true
         return response
       })
-      await wait(250)
+      await waiting
+      await wait(100)
       const finishedWhileLocked = finished
       await lock.free()
       const response = await changing
 
       expect(finishedWhileLocked).toBe(false)
       expect(response.statusCode).toBe(200)
+      await expectResponseToMatchOpenApi(response, CHANGE)
       expect(await server.db.collection('mongo-locks').countDocuments()).toBe(0)
     })
 
@@ -1390,13 +1489,14 @@ describe('#organisations', () => {
       const department = await createOrganisation('Example Department')
       const agency = await createOrganisation('Example Agency')
       const lock = await server.locker.lock(HIERARCHY_LOCK)
+      const waiting = untilWaitingForLock()
 
       const placing = change(agency, {
         relationships: {
           parentOrganisation: organisationLinkage(department.id)
         }
       })
-      await wait(100)
+      await waiting
       const renamed = await change(agency, {
         attributes: { name: 'Example Animal Agency' }
       })
@@ -1404,6 +1504,7 @@ describe('#organisations', () => {
       const placed = await placing
 
       expect(renamed.statusCode).toBe(200)
+      await expectResponseToMatchOpenApi(renamed, CHANGE)
       expect(placed.statusCode).toBe(412)
       await expectResponseToMatchOpenApi(placed, CHANGE)
       expect(codesOf(placed)).toEqual(['REVISION_MISMATCH'])
@@ -1416,13 +1517,14 @@ describe('#organisations', () => {
       const department = await createOrganisation('Example Department')
       const agency = await createOrganisation('Example Agency')
       const lock = await server.locker.lock(HIERARCHY_LOCK)
+      const waiting = untilWaitingForLock()
 
       const placing = change(agency, {
         relationships: {
           parentOrganisation: organisationLinkage(department.id)
         }
       })
-      await wait(100)
+      await waiting
       await server.db
         .collection(collectionNames.organisations)
         .deleteOne({ _id: idFromText(agency.id) })
@@ -1444,6 +1546,7 @@ describe('#organisations', () => {
         })
 
         expect(response.statusCode).toBe(200)
+        await expectResponseToMatchOpenApi(response, CHANGE)
       } finally {
         await lock.free()
       }
@@ -1521,6 +1624,8 @@ describe('#organisations', () => {
       expect(first.headers.etag).toBe('"2"')
       expect(second.statusCode).toBe(200)
       expect(second.headers.etag).toBe('"3"')
+      await expectResponseToMatchOpenApi(first, CHANGE)
+      await expectResponseToMatchOpenApi(second, CHANGE)
     })
   })
 
@@ -1585,7 +1690,9 @@ describe('#organisations', () => {
       )
 
       expect(created.statusCode).toBe(201)
+      await expectResponseToMatchOpenApi(created, CREATE)
       expect(changed.statusCode).toBe(200)
+      await expectResponseToMatchOpenApi(changed, CHANGE)
     })
 
     test('has no way to delete an organisation', async () => {
@@ -1596,7 +1703,9 @@ describe('#organisations', () => {
         url: addressOf(agency.id)
       })
 
+      // DELETE isn't in the OpenAPI document, so its 404 is the shared one
       expect(response.statusCode).toBe(404)
+      await expectErrorToMatchOpenApi(response, 'NotFound')
       expect(await currentOf(agency)).toEqual(agency)
     })
   })
@@ -1716,7 +1825,7 @@ describe('#organisations logs', () => {
   }
 
   async function createAgency(name) {
-    const response = await server.inject({
+    const created = await server.inject({
       method: 'POST',
       url: LIST_ADDRESS,
       headers: await administratorHeaders(),
@@ -1727,7 +1836,9 @@ describe('#organisations logs', () => {
         })
       })
     })
-    return bodyOf(response).data
+    expect(created.statusCode).toBe(201)
+    await expectResponseToMatchOpenApi(created, CREATE)
+    return bodyOf(created).data
   }
 
   async function rename(id, ifMatch, name) {
@@ -1743,6 +1854,7 @@ describe('#organisations logs', () => {
 
   test('logs one line when an organisation is created: its ID, never its name, description or who created it', async () => {
     const agency = await createAgency('Private Looking Agency')
+    expect(agency.attributes.name).toBe('Private Looking Agency')
 
     const created = logLines('Organisation created')
     expect(created).toEqual([
@@ -1750,7 +1862,7 @@ describe('#organisations logs', () => {
         'log.level': 'info',
         event: {
           category: ['database'],
-          type: ['creation'],
+          type: ['change'],
           action: 'organisation-created',
           outcome: 'success'
         },
@@ -1769,6 +1881,7 @@ describe('#organisations logs', () => {
     const response = await rename(agency.id, '"1"', 'Private Looking Name')
 
     expect(response.statusCode).toBe(200)
+    await expectResponseToMatchOpenApi(response, CHANGE)
     const changed = logLines('Organisation changed')
     expect(changed).toEqual([
       expect.objectContaining({
@@ -1786,12 +1899,115 @@ describe('#organisations logs', () => {
     expect(lines.join('\n')).not.toMatch(/Private Looking Name/)
   })
 
+  // The change waits about 5 seconds for the lock before it gives up
+  test('answers 500 when the hierarchy lock stays held, saves nothing, and logs which failure it was', async () => {
+    const department = await createAgency('Lock Example Department')
+    const agency = await createAgency('Lock Example Agency')
+    const lock = await server.locker.lock(HIERARCHY_LOCK)
+
+    try {
+      const response = await server.inject({
+        method: 'PATCH',
+        url: addressOf(agency.id),
+        headers: { ...(await administratorHeaders()), 'if-match': '"1"' },
+        payload: JSON.stringify({
+          data: {
+            type: 'organisations',
+            id: agency.id,
+            relationships: {
+              parentOrganisation: organisationLinkage(department.id)
+            }
+          }
+        })
+      })
+
+      expect(response.statusCode).toBe(500)
+      await expectResponseToMatchOpenApi(response, CHANGE)
+      expect(errorsOf(response).map(({ code }) => code)).toEqual(['UNEXPECTED'])
+      expect(logLines('Unexpected error')).toEqual([
+        expect.objectContaining({
+          'log.level': 'error',
+          error: expect.objectContaining({
+            type: 'LockUnavailableError',
+            code: 'ERR_LOCK_UNAVAILABLE'
+          })
+        })
+      ])
+      expect(logLines('Organisation changed')).toEqual([])
+      const stored = await server.db
+        .collection(collectionNames.organisations)
+        .findOne({ _id: idFromText(agency.id) })
+      expect(stored).not.toHaveProperty('parentOrganisationId')
+      expect(stored.systemRevisionNumber).toBe(1)
+    } finally {
+      await lock.free()
+    }
+  }, 15_000)
+
+  test('answers 500 when the hierarchy is too large to check, saves nothing, and logs which failure it was', async () => {
+    const department = await createAgency('Large Example Department')
+    const agency = await createAgency('Large Example Agency')
+    const savedAt = new Date()
+    const filler = Array.from(
+      { length: MAX_ORGANISATIONS_IN_HIERARCHY },
+      (_value, index) => ({
+        _id: newId(),
+        name: `Filler organisation ${index}`,
+        organisationTypeCode: 'EXECUTIVE_AGENCY',
+        systemCreatedDateTime: savedAt,
+        systemCreatedByUserId: testUser.oid,
+        systemUpdatedDateTime: savedAt,
+        systemUpdatedByUserId: testUser.oid,
+        systemRevisionNumber: 1
+      })
+    )
+    const organisations = server.db.collection(collectionNames.organisations)
+    await organisations.insertMany(filler)
+
+    try {
+      const response = await server.inject({
+        method: 'PATCH',
+        url: addressOf(agency.id),
+        headers: { ...(await administratorHeaders()), 'if-match': '"1"' },
+        payload: JSON.stringify({
+          data: {
+            type: 'organisations',
+            id: agency.id,
+            relationships: {
+              parentOrganisation: organisationLinkage(department.id)
+            }
+          }
+        })
+      })
+
+      expect(response.statusCode).toBe(500)
+      await expectResponseToMatchOpenApi(response, CHANGE)
+      expect(logLines('Unexpected error')).toEqual([
+        expect.objectContaining({
+          error: expect.objectContaining({
+            type: 'HierarchyTooLargeError',
+            code: 'ERR_HIERARCHY_TOO_LARGE'
+          })
+        })
+      ])
+      const stored = await organisations.findOne({
+        _id: idFromText(agency.id)
+      })
+      expect(stored).not.toHaveProperty('parentOrganisationId')
+    } finally {
+      await organisations.deleteMany({
+        _id: { $in: filler.map(({ _id }) => _id) }
+      })
+    }
+  }, 15_000)
+
   test('logs a change against an old revision as a security event, with the user’s ID', async () => {
     const agency = await createAgency('Other Example Agency')
 
     const response = await rename(agency.id, '"7"', 'Renamed Agency')
 
     expect(response.statusCode).toBe(412)
+    await expectResponseToMatchOpenApi(response, CHANGE)
     expect(
       logLines(
         'A change was refused because it was made against an old revision'

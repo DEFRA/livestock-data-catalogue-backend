@@ -1,6 +1,7 @@
 import { LOWER_CASE_UUID_PATTERN } from '#/common/constants/patterns.js'
 import { MAX_ORGANISATIONS_IN_HIERARCHY } from '#/common/constants/limits.js'
 import { collectionNames } from '#/database/collection-names.js'
+import { REMOVABLE_MEMBERS } from '#/domain/organisations.js'
 import { isDuplicateKey } from '#/repositories/duplicate-keys.js'
 import { idFromText, idToText, newId } from '#/repositories/ids.js'
 import {
@@ -10,7 +11,6 @@ import {
 } from '#/repositories/query-options.js'
 import {
   createdAndUpdatedAttributes,
-  revisionOutcomes,
   updateAtRevision
 } from '#/repositories/system-attributes.js'
 
@@ -27,12 +27,6 @@ const TEXT_FIELDS = Object.freeze([
   'organisationTypeCode'
 ])
 const PARENT_FIELD = 'parentOrganisationId'
-const REMOVABLE_FIELDS = new Set([
-  'abbreviatedName',
-  'description',
-  'websiteReference',
-  PARENT_FIELD
-])
 const SYSTEM_FIELDS = Object.freeze([
   'systemCreatedDateTime',
   'systemUpdatedDateTime',
@@ -46,11 +40,6 @@ const SHOWN_FIELDS = Object.freeze(
     [...TEXT_FIELDS, PARENT_FIELD, ...SYSTEM_FIELDS].map((name) => [name, 1])
   )
 )
-
-export const organisationChangeOutcomes = Object.freeze({
-  ...revisionOutcomes,
-  nameInUse: 'NAME_IN_USE'
-})
 
 function organisations(db) {
   return db.collection(collectionNames.organisations)
@@ -68,13 +57,17 @@ function toOrganisation({ _id, parentOrganisationId, ...fields }) {
   }
 }
 
-// Who created or changed it is in the record, but never shown or logged
-function toShownOrganisation({
-  systemCreatedByUserId,
-  systemUpdatedByUserId,
-  ...shown
-}) {
-  return toOrganisation(shown)
+// Only the fields the API shows, never what's left over, so a field added
+// to the record later is never shown by accident. Who created or changed
+// it is in the record, but never shown or logged
+function toShownOrganisation(document) {
+  return toOrganisation(
+    Object.fromEntries(
+      Object.entries(document).filter(
+        ([name]) => name === '_id' || Object.hasOwn(SHOWN_FIELDS, name)
+      )
+    )
+  )
 }
 
 function isText(value) {
@@ -105,7 +98,7 @@ function toStoredFields(fields) {
 }
 
 function assertRemovable(fieldNames) {
-  if (!fieldNames.every((name) => REMOVABLE_FIELDS.has(name))) {
+  if (!fieldNames.every((name) => REMOVABLE_MEMBERS.has(name))) {
     throw new TypeError("Only an organisation's optional fields can be removed")
   }
 }
@@ -113,6 +106,21 @@ function assertRemovable(fieldNames) {
 function assertName(name) {
   if (!isText(name)) {
     throw new TypeError("An organisation's name is text")
+  }
+}
+
+/**
+ * Thrown when the hierarchy has more organisations than the check reads at
+ * once. Its name and code say what happened in the logs, which never hold
+ * an error's message.
+ */
+export class HierarchyTooLargeError extends Error {
+  get name() {
+    return 'HierarchyTooLargeError'
+  }
+
+  get code() {
+    return 'ERR_HIERARCHY_TOO_LARGE'
   }
 }
 
@@ -209,7 +217,7 @@ export async function readHierarchy(db, { session } = {}) {
     .toArray()
 
   if (documents.length > MAX_ORGANISATIONS_IN_HIERARCHY) {
-    throw new Error(
+    throw new HierarchyTooLargeError(
       `The organisation hierarchy has more than ${MAX_ORGANISATIONS_IN_HIERARCHY} organisations, so it can't be checked`
     )
   }
@@ -255,9 +263,11 @@ export async function addOrganisation(db, fields, { userId, now }) {
 /**
  * Changes an organisation, only if it's still at the revision the user last
  * read, and records who changed it and when. The outcome says whether it
- * was updated, not found, changed by someone else first, or not saved
- * because the new name is in use, ignoring case. Any other failure is
- * thrown.
+ * was updated, not found, or changed by someone else first. A new name
+ * that's in use, ignoring case, throws MongoDB's duplicate key error
+ * (`isDuplicateKey`): in a transaction, it must abort the transaction, so
+ * the caller turns it into 409 NAME_IN_USE once the transaction is over.
+ * Any other failure is thrown too.
  * @param {import('mongodb').Db} db
  * @param {object} change
  * @param {string} change.id its internal ID, as text
@@ -283,22 +293,16 @@ export async function changeOrganisation(
     })
   }
 
-  try {
-    const { outcome, document } = await updateAtRevision(organisations(db), {
-      id: idFromText(id),
-      revision,
-      update,
-      userId,
-      now,
-      session
-    })
-    return document
-      ? { outcome, organisation: toShownOrganisation(document) }
-      : { outcome }
-  } catch (error) {
-    if (isDuplicateKey(error)) {
-      return { outcome: organisationChangeOutcomes.nameInUse }
-    }
-    throw error
-  }
+  const { outcome, document } = await updateAtRevision(organisations(db), {
+    id: idFromText(id),
+    revision,
+    update,
+    userId,
+    now,
+    session
+  })
+
+  return document
+    ? { outcome, organisation: toShownOrganisation(document) }
+    : { outcome }
 }
