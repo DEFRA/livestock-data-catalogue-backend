@@ -1,4 +1,5 @@
 import { everyone, roles } from '#/common/constants/roles.js'
+import { plainJsonRoute } from '#/plugins/json-api.js'
 
 function routeWith(path, options) {
   return {
@@ -85,14 +86,45 @@ describe('#start-up checks on routes', () => {
     }
   )
 
-  test('name every route that is not protected', async () => {
+  test('refuse to start the service with a route that uses another authentication strategy', async () => {
+    server = await createServerWith([])
+    server.auth.scheme('test-only-scheme', () => ({
+      authenticate: (_request, h) =>
+        h.authenticated({ credentials: { scope: everyone } })
+    }))
+    server.auth.strategy('test-only-strategy', 'test-only-scheme')
+    server.route(
+      routeWith('/test-only/route', {
+        auth: { strategy: 'test-only-strategy', access: { scope: everyone } }
+      })
+    )
+
+    await expect(server.initialize()).rejects.toThrow(
+      'GET /test-only/route (uses the test-only-strategy strategy)'
+    )
+  })
+
+  test('refuse to start the service with a route other than the health check that answers plain JSON', async () => {
     server = await createServerWith([
-      routeWith('/test-only/open', { auth: false }),
-      { ...routeWith('/health', { auth: false }), method: 'POST' }
+      routeWith('/test-only/route', {
+        auth: { access: { scope: everyone } },
+        plugins: plainJsonRoute
+      })
     ])
 
     await expect(server.initialize()).rejects.toThrow(
-      ': GET /test-only/open (needs no token), POST /health (needs no token)'
+      'GET /test-only/route (answers plain JSON)'
+    )
+  })
+
+  test('name every route that is not protected', async () => {
+    server = await createServerWith([
+      routeWith('/test-only/open', { auth: false }),
+      routeWith('/test-only/optional', { auth: { mode: 'optional' } })
+    ])
+
+    await expect(server.initialize()).rejects.toThrow(
+      ': GET /test-only/open (needs no token), GET /test-only/optional (auth mode is optional)'
     )
   })
 })

@@ -1,6 +1,7 @@
 import Joi from 'joi'
 
 import { everyone, roles } from '#/common/constants/roles.js'
+import { rateLimitKinds, rateLimitedAs } from '#/plugins/rate-limit.js'
 import {
   entraEnv,
   serveSigningKeys,
@@ -38,6 +39,7 @@ const testOnlyRoutes = [
     path: '/test-only/items',
     options: {
       auth: { access: { scope: everyone } },
+      plugins: rateLimitedAs(rateLimitKinds.changes),
       validate: { payload: Joi.object({ data: Joi.object() }) }
     },
     handler: (_request, h) => h.response({ meta: { created: true } }).code(201)

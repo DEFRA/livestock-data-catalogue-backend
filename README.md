@@ -105,13 +105,9 @@ The tests start MongoDB 7.0.28 as a single-node replica set, once for the whole 
 
 ### Production
 
-To mimic the application running in `production` mode locally run:
-
-```bash
-ENVIRONMENT=local npm start
-```
-
-In production mode the Entra ID settings are required (see [Environment variables](#environment-variables)).
+To mimic the application running in `production` mode locally run `npm start`, with `ENVIRONMENT` set to a CDP
+environment's name such as `dev`, and the Entra ID settings (see [Environment variables](#environment-variables)).
+`ENVIRONMENT=local` is refused in production mode, so a CDP environment can't skip the [start-up checks](#start-up-checks).
 
 ### Npm scripts
 
@@ -261,7 +257,7 @@ plugins: rateLimitedAs(rateLimitKinds.searches)
 | `peopleSearches` | `RATE_LIMIT_SEARCHES_PER_MINUTE` | People and directory searches, counted separately |
 | `changes`        | `RATE_LIMIT_CHANGES_PER_MINUTE`  | Every change                                      |
 
-Over the limit, the user gets 429 `TOO_MANY_REQUESTS` with `Retry-After`, and a security event is logged. Counts are held in memory for the current minute only, for at most 10,000 users at once. The service won't start if a route names a kind that doesn't exist.
+Every POST, PUT, PATCH or DELETE route must name a kind. Over the limit, the user gets 429 `TOO_MANY_REQUESTS` with `Retry-After`, and a security event is logged. Counts are held in memory for the current minute only, for at most 10,000 users and kinds at once. With more than one instance, each counts on its own.
 
 ### Logging
 
@@ -274,10 +270,11 @@ Over the limit, the user gets 429 `TOO_MANY_REQUESTS` with `Retry-After`, and a 
 
 The service refuses to start:
 
-- without `ENVIRONMENT`
+- without `ENVIRONMENT`, or with `ENVIRONMENT=local` when `NODE_ENV` is `production`
 - outside `ENVIRONMENT=local`, unless `NODE_ENV` is `production`, `LOG_FORMAT` is `ecs`, `LOG_ENABLED` isn't `false`, `LOG_LEVEL` is `warn`, `info`, `debug` or `trace` (so security events are kept), and `CDP_AUDIT_ENABLED` isn't `false`
 - when `NODE_ENV` is `production` and any Entra ID setting is missing
-- if any route other than `GET /health` doesn't need a token (auth mode `required`, never `try`, `optional` or `auth: false`), or names neither a catalogue role nor the [`everyone` marker](#roles). A scope that only forbids roles, or that admits `DataOwner`, doesn't count
+- if any route other than `GET /health` doesn't need a Microsoft Entra ID token (the `entra-id` strategy, auth mode `required`, never `try`, `optional` or `auth: false`), names neither a catalogue role nor the [`everyone` marker](#roles), or answers plain JSON. A scope that only forbids roles, or that admits `DataOwner`, doesn't count
+- if a POST, PUT, PATCH or DELETE route names no [rate limit](#rate-limits), or any route names one that doesn't exist
 
 ## Configuration
 

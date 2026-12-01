@@ -1,4 +1,6 @@
 import { catalogueRoles } from '#/common/constants/roles.js'
+import { ENTRA_STRATEGY } from '#/plugins/auth.js'
+import { answersPlainJson } from '#/plugins/json-api.js'
 
 // The one route that needs no token: CDP's container health check
 const HEALTH_CHECK_ROUTE = 'GET /health'
@@ -22,8 +24,12 @@ export function findUnsafeSettings({
   log,
   auditEnabled
 }) {
+  // The container image runs in production mode, so a CDP environment set to
+  // `local` by mistake can't switch these checks off
   if (environment === 'local') {
-    return []
+    return nodeEnv === 'production'
+      ? ['ENVIRONMENT must not be local when NODE_ENV is production']
+      : []
   }
 
   return [
@@ -41,10 +47,11 @@ export function findUnsafeSettings({
 }
 
 /**
- * Every route other than `GET /health` must need a token (auth mode
- * `required`) and name the catalogue roles it admits, or the "everyone"
- * marker (BD18, threat model T27). Hapi admits any signed-in user to a route
- * that names no role, so this stops one being added by mistake.
+ * Every route other than `GET /health` must need a Microsoft Entra ID token
+ * (the `entra-id` strategy, auth mode `required`), name the catalogue roles
+ * it admits or use the "everyone" marker, and answer JSON:API (BD18, threat
+ * model T27). Hapi admits any signed-in user to a route that names no role,
+ * so this stops one being added by mistake.
  * @param {import('@hapi/hapi').Server} server
  * @returns {string[]} each route that isn't protected, and why
  */
@@ -53,10 +60,13 @@ export function findUnprotectedRoutes(server) {
     .table()
     .map((route) => ({
       name: `${route.method.toUpperCase()} ${route.path}`,
-      auth: server.auth.lookup(route)
+      route
     }))
     .filter(({ name }) => name !== HEALTH_CHECK_ROUTE)
-    .map(({ name, auth }) => ({ name, problem: protectionProblem(auth) }))
+    .map(({ name, route }) => ({
+      name,
+      problem: protectionProblem(server.auth.lookup(route), route)
+    }))
     .filter(({ problem }) => problem !== null)
     .map(({ name, problem }) => `${name} (${problem})`)
 }
@@ -75,13 +85,21 @@ export function assertEveryRouteIsProtected(server) {
   }
 }
 
-function protectionProblem(auth) {
+function protectionProblem(auth, route) {
   if (!auth) {
     return 'needs no token'
   }
 
   if (auth.mode !== 'required') {
     return `auth mode is ${auth.mode}`
+  }
+
+  if (auth.strategies.length !== 1 || auth.strategies[0] !== ENTRA_STRATEGY) {
+    return `uses the ${auth.strategies.join(', ')} strategy`
+  }
+
+  if (answersPlainJson(route)) {
+    return 'answers plain JSON'
   }
 
   if (!auth.access?.length || !auth.access.every(admitsOnlyCatalogueRoles)) {

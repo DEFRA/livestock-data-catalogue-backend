@@ -13,6 +13,9 @@ const BEARER_SCHEME_PATTERN = /^Bearer\s+\S/i
 const BEARER_TOKEN_PATTERN = /^Bearer ([\w\-.~+/]+=*)$/i
 const INVALID_TOKEN = 'invalid_token'
 
+// The one strategy every route uses (the start-up checks refuse any other)
+export const ENTRA_STRATEGY = 'entra-id'
+
 // These mean Entra's signing keys could not be fetched, not that the token is bad
 const SIGNING_KEYS_UNAVAILABLE_CODES = new Set([
   'ERR_JOSE_GENERIC',
@@ -66,8 +69,8 @@ export const entraAuth = {
           }
         }
       }))
-      server.auth.strategy('entra-id', 'entra-access-token')
-      server.auth.default('entra-id')
+      server.auth.strategy(ENTRA_STRATEGY, 'entra-access-token')
+      server.auth.default(ENTRA_STRATEGY)
     }
   }
 }

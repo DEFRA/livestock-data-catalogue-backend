@@ -51,6 +51,7 @@ describe('#config Microsoft Entra ID settings', () => {
 
   test('starts in production when the tenant ID, client ID and allowed client IDs are set', async () => {
     const config = await loadConfig({
+      ENVIRONMENT: 'dev',
       NODE_ENV: 'production',
       ENTRA_TENANT_ID: TENANT_ID,
       ENTRA_CLIENT_ID: CLIENT_ID,
@@ -222,6 +223,14 @@ describe('#config start-up checks on the settings', () => {
       })
     ).rejects.toThrow(
       'Unsafe settings for the dev environment: LOG_ENABLED must not be false; CDP_AUDIT_ENABLED must not be false'
+    )
+  })
+
+  test('refuses to start as local in production mode, so a CDP environment can’t skip these checks', async () => {
+    await expect(
+      loadConfig({ ...cdpEnv, ENVIRONMENT: 'local' })
+    ).rejects.toThrow(
+      'Unsafe settings for the local environment: ENVIRONMENT must not be local when NODE_ENV is production'
     )
   })
 

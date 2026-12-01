@@ -218,6 +218,19 @@ describe('#rateLimiter settings', () => {
     await server.stop({ timeout: 0 })
   })
 
+  test.each([['POST'], ['PUT'], ['PATCH'], ['DELETE']])(
+    'refuses to start when a %s route names no rate limit, as every change is limited',
+    async (method) => {
+      const server = await createTestServer({})
+      server.route(testRoute(method, '/test-only/unlimited-change'))
+
+      await expect(server.initialize()).rejects.toThrow(
+        `These changes need a rate limit (rateLimitedAs): ${method} /test-only/unlimited-change`
+      )
+      await server.stop({ timeout: 0 })
+    }
+  )
+
   test.each([
     ['RATE_LIMIT_SEARCHES_PER_MINUTE', '0'],
     ['RATE_LIMIT_SEARCHES_PER_MINUTE', '30abc'],

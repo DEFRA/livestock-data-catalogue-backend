@@ -38,8 +38,17 @@ export const jsonApi = {
   }
 }
 
+/**
+ * Whether a route answers plain JSON. The start-up checks allow it only for
+ * `GET /health`.
+ * @param {{ settings: { plugins: object } }} route a route, or `request.route`
+ */
+export function answersPlainJson(route) {
+  return route.settings.plugins[PLUGIN_NAME]?.plainJson === true
+}
+
 function servesJsonApi(request) {
-  return request.route.settings.plugins[PLUGIN_NAME]?.plainJson !== true
+  return !answersPlainJson(request.route)
 }
 
 function negotiateContent(request, h) {
