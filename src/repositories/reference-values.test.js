@@ -7,7 +7,8 @@ import { setUpDatabase } from '#/database/set-up.js'
 import { referenceValues } from '#/reference-data/reference-values.js'
 import {
   addReferenceValue,
-  listReferenceValues
+  listReferenceValues,
+  referenceValueExists
 } from '#/repositories/reference-values.js'
 
 const SET_UP_AT = new Date('2026-12-01T08:00:00.000Z')
@@ -271,5 +272,41 @@ describe('#reference values repository', () => {
         ).rejects.toThrow(TypeError)
       }
     )
+  })
+
+  describe('checking a code', () => {
+    test('finds a seeded value’s code, and one an administrator added', async () => {
+      await addReferenceValue(
+        db,
+        domains,
+        { code: 'AQUA', name: 'Aquaculture' },
+        ADDED_BY
+      )
+
+      await expect(referenceValueExists(db, domains, 'ANIMAL')).resolves.toBe(
+        true
+      )
+      await expect(referenceValueExists(db, domains, 'AQUA')).resolves.toBe(
+        true
+      )
+    })
+
+    test('does not find a code that is not in the list, or differs in case', async () => {
+      await expect(
+        referenceValueExists(db, collectionNames.organisationTypes, 'CHARITY')
+      ).resolves.toBe(false)
+      await expect(referenceValueExists(db, domains, 'animal')).resolves.toBe(
+        false
+      )
+    })
+
+    test('refuses a code that is not text, or a collection that is not a reference list', async () => {
+      await expect(
+        referenceValueExists(db, domains, { $ne: null })
+      ).rejects.toThrow(TypeError)
+      await expect(
+        referenceValueExists(db, collectionNames.organisations, 'ANIMAL')
+      ).rejects.toThrow(TypeError)
+    })
   })
 })

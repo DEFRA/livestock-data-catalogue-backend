@@ -138,3 +138,24 @@ export async function addReferenceValue(
 
   return { added: true, value: { ...fields, systemCreatedDateTime: now } }
 }
+
+/**
+ * Whether a reference list holds a value with this code, exactly as typed,
+ * such as an organisation's type (S02).
+ * @param {import('mongodb').Db} db
+ * @param {string} collectionName one of the 13 reference collections
+ * @param {string} code
+ * @returns {Promise<boolean>}
+ */
+export async function referenceValueExists(db, collectionName, code) {
+  fieldNamesOf(collectionName)
+
+  if (typeof code !== 'string') {
+    throw new TypeError("A reference value's code is text")
+  }
+
+  const count = await db
+    .collection(collectionName)
+    .countDocuments({ code }, queryOptions({ limit: ONE_DOCUMENT }))
+  return count > 0
+}
