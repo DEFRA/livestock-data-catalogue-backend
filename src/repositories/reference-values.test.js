@@ -213,6 +213,27 @@ describe('#reference values repository', () => {
       })
     })
 
+    test('passes on a duplicate key that is neither the code nor the name, so it is never reported as in use', async () => {
+      const refused = new MongoServerError({
+        code: 11000,
+        keyPattern: { _id: 1 }
+      })
+      const collection = {
+        insertOne: vi.fn().mockRejectedValue(refused),
+        countDocuments: vi.fn().mockResolvedValue(0)
+      }
+      const fakeDb = { collection: () => collection }
+
+      await expect(
+        addReferenceValue(
+          fakeDb,
+          domains,
+          { code: 'WELFARE', name: 'Welfare' },
+          ADDED_BY
+        )
+      ).rejects.toBe(refused)
+    })
+
     test('passes on any other failure, such as the database refusing the document', async () => {
       await expect(
         addReferenceValue(

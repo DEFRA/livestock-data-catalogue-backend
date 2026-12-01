@@ -56,7 +56,8 @@ function assertStorable(value, fieldNames) {
 
 // After the unique index refused a value: is its code in use, its name
 // (ignoring case), or both? If neither is found again, the index that
-// refused it says which
+// refused it says which. If that's neither either, the refusal isn't about
+// the value being in use, so it's passed on as the fault it is
 async function findWhatIsInUse(collection, { code, name }, duplicateKeyError) {
   const [codeCount, nameCount] = await Promise.all([
     collection.countDocuments({ code }, queryOptions({ limit: ONE_DOCUMENT })),
@@ -66,11 +67,14 @@ async function findWhatIsInUse(collection, { code, name }, duplicateKeyError) {
     )
   ])
   const refusedBy = Object.keys(duplicateKeyError.keyPattern ?? {})
+  const codeInUse = codeCount > 0 || refusedBy.includes('code')
+  const nameInUse = nameCount > 0 || refusedBy.includes('name')
 
-  return {
-    codeInUse: codeCount > 0 || refusedBy.includes('code'),
-    nameInUse: nameCount > 0 || refusedBy.includes('name')
+  if (!codeInUse && !nameInUse) {
+    throw duplicateKeyError
   }
+
+  return { codeInUse, nameInUse }
 }
 
 function isDuplicateKey(error) {
@@ -103,7 +107,8 @@ export async function listReferenceValues(db, collectionName) {
 
 /**
  * Adds a value to a reference list, unless its code or its name (ignoring
- * case) is in use.
+ * case) is in use. When it isn't added, at least one of `codeInUse` and
+ * `nameInUse` is true. Any other failure is thrown.
  * @param {import('mongodb').Db} db
  * @param {string} collectionName one of the 13 reference collections
  * @param {Record<string, string>} value its code, name and the list's other fields
