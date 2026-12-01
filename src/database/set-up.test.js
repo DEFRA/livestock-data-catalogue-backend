@@ -1,0 +1,428 @@
+import { LockManager } from 'mongo-locks'
+import { MongoServerError } from 'mongodb'
+
+import { connectToTestDatabase } from '#test/helpers/test-database.js'
+import { catalogueCollections } from '#/database/catalogue-collections.js'
+import { SET_UP_LOCK_RESOURCE, setUpDatabase } from '#/database/set-up.js'
+
+const QUICK_LOCK_WAIT = { attempts: 3, intervalMilliseconds: 10 }
+
+// Every index name in the data model, section 4, as it's written there
+const expectedIndexNames = {
+  dataAssets: [
+    'idx_dataAssets_identifier',
+    'idx_dataAssets_titleName',
+    'idx_dataAssets_publicationStateCode_titleName',
+    'idx_dataAssets_publicationStateCode_modificationDate',
+    'idx_dataAssets_systemSearchWords',
+    'idx_dataAssets_governanceAssignments_personId',
+    'idx_dataAssets_relationships_targetResourceIdentifier'
+  ],
+  organisations: [
+    'idx_organisations_name',
+    'idx_organisations_parentOrganisationId'
+  ],
+  people: ['idx_people_entraObjectId'],
+  deliveryGroups: ['idx_deliveryGroups_name'],
+  dataServices: ['idx_dataServices_titleName'],
+  informationAssets: ['idx_informationAssets_name'],
+  keywords: ['idx_keywords_name'],
+  organisationTypes: [
+    'idx_organisationTypes_code',
+    'idx_organisationTypes_name'
+  ],
+  dataAssetTypes: ['idx_dataAssetTypes_code', 'idx_dataAssetTypes_name'],
+  domains: ['idx_domains_code', 'idx_domains_name'],
+  dataAssetLifecycleStates: [
+    'idx_dataAssetLifecycleStates_code',
+    'idx_dataAssetLifecycleStates_name'
+  ],
+  publicationStates: [
+    'idx_publicationStates_code',
+    'idx_publicationStates_name'
+  ],
+  categories: ['idx_categories_code', 'idx_categories_name'],
+  jurisdictions: ['idx_jurisdictions_code', 'idx_jurisdictions_name'],
+  dataAssetGovernanceRoles: [
+    'idx_dataAssetGovernanceRoles_code',
+    'idx_dataAssetGovernanceRoles_name'
+  ],
+  distributionTypes: [
+    'idx_distributionTypes_code',
+    'idx_distributionTypes_name'
+  ],
+  accessMethods: ['idx_accessMethods_code', 'idx_accessMethods_name'],
+  distributionFormats: [
+    'idx_distributionFormats_code',
+    'idx_distributionFormats_name'
+  ],
+  authenticationMethods: [
+    'idx_authenticationMethods_code',
+    'idx_authenticationMethods_name'
+  ],
+  licences: ['idx_licences_code', 'idx_licences_name'],
+  dataAssetChanges: ['idx_dataAssetChanges_dataAssetId_systemCreatedDateTime'],
+  identifierSequences: ['idx_identifierSequences_name']
+}
+
+function refused() {
+  return new MongoServerError({
+    message: 'not authorised to run this command',
+    code: 13,
+    codeName: 'Unauthorized'
+  })
+}
+
+function silentLogger() {
+  return { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
+}
+
+async function newTestDatabase() {
+  const testDatabase = await connectToTestDatabase()
+  const locker = new LockManager(testDatabase.db.collection('mongo-locks'))
+  await locker.ready
+  return { ...testDatabase, locker }
+}
+
+// Everything set-up controls: each collection's options and indexes
+async function databaseState(db) {
+  const collections = await db
+    .listCollections({ name: { $ne: 'mongo-locks' } })
+    .toArray()
+
+  return Promise.all(
+    collections
+      .sort((first, second) => first.name.localeCompare(second.name))
+      .map(async ({ name, options }) => ({
+        name,
+        options,
+        indexes: await db.collection(name).indexes()
+      }))
+  )
+}
+
+describe('#setUpDatabase', () => {
+  describe('on a new database', () => {
+    let testDatabase
+    let setUpLogs
+
+    beforeAll(async () => {
+      testDatabase = await newTestDatabase()
+      const logger = silentLogger()
+      await setUpDatabase({
+        db: testDatabase.db,
+        locker: testDatabase.locker,
+        logger
+      })
+      // Vitest clears mocks before each test, so keep what was logged
+      setUpLogs = {
+        info: logger.info.mock.calls.flat(),
+        warn: logger.warn.mock.calls.flat()
+      }
+    })
+
+    afterAll(async () => {
+      await testDatabase.drop()
+    })
+
+    test('creates the 7 core, 13 reference and 2 support collections', async () => {
+      const names = (await testDatabase.db.listCollections().toArray())
+        .map(({ name }) => name)
+        .filter((name) => name !== 'mongo-locks')
+        .sort()
+
+      expect(names).toEqual(Object.keys(expectedIndexNames).sort())
+      expect(names).toHaveLength(22)
+    })
+
+    test.each(
+      catalogueCollections.map((collection) => [collection.name, collection])
+    )(
+      'gives %s its validator, refusing bad documents outright',
+      async (name, { validator }) => {
+        const [{ options }] = await testDatabase.db
+          .listCollections({ name })
+          .toArray()
+
+        expect(options).toEqual({
+          validator,
+          validationLevel: 'strict',
+          validationAction: 'error'
+        })
+      }
+    )
+
+    test.each(Object.entries(expectedIndexNames))(
+      'gives %s every index the data model names',
+      async (name, indexNames) => {
+        const indexes = await testDatabase.db.collection(name).indexes()
+
+        expect(indexes.map((index) => index.name).sort()).toEqual(
+          ['_id_', ...indexNames].sort()
+        )
+      }
+    )
+
+    test('makes names unique ignoring case, with an English collation of strength 2', async () => {
+      const indexes = await testDatabase.db.collection('keywords').indexes()
+      const nameIndex = indexes.find(({ name }) => name === 'idx_keywords_name')
+
+      expect(nameIndex).toMatchObject({
+        key: { name: 1 },
+        unique: true,
+        collation: { locale: 'en', strength: 2 }
+      })
+    })
+
+    test('orders "recently updated" newest first', async () => {
+      const indexes = await testDatabase.db.collection('dataAssets').indexes()
+
+      expect(
+        indexes.find(
+          ({ name }) =>
+            name === 'idx_dataAssets_publicationStateCode_modificationDate'
+        ).key
+      ).toEqual({ publicationStateCode: 1, modificationDate: -1 })
+    })
+
+    test('logs that the database is set up, with no warnings', () => {
+      expect(setUpLogs.info).toEqual(['Database set up'])
+      expect(setUpLogs.warn).toEqual([])
+    })
+
+    test('changes nothing when it runs a second time', async () => {
+      const before = await databaseState(testDatabase.db)
+      const collMod = vi.spyOn(testDatabase.db, 'command')
+      const createCollection = vi.spyOn(testDatabase.db, 'createCollection')
+
+      await setUpDatabase({
+        db: testDatabase.db,
+        locker: testDatabase.locker,
+        logger: silentLogger()
+      })
+
+      expect(await databaseState(testDatabase.db)).toEqual(before)
+      expect(collMod).not.toHaveBeenCalled()
+      expect(createCollection).not.toHaveBeenCalled()
+      vi.restoreAllMocks()
+    })
+
+    test('puts back a validator that differs from the one in code', async () => {
+      await testDatabase.db.command({
+        collMod: 'keywords',
+        validator: { $jsonSchema: { bsonType: 'object' } }
+      })
+
+      await setUpDatabase({
+        db: testDatabase.db,
+        locker: testDatabase.locker,
+        logger: silentLogger()
+      })
+
+      const [{ options }] = await testDatabase.db
+        .listCollections({ name: 'keywords' })
+        .toArray()
+      expect(options.validator).toEqual(
+        catalogueCollections.find(({ name }) => name === 'keywords').validator
+      )
+    })
+  })
+
+  describe('the set-up lock', () => {
+    let testDatabase
+
+    beforeEach(async () => {
+      testDatabase = await newTestDatabase()
+    })
+
+    afterEach(async () => {
+      vi.restoreAllMocks()
+      await testDatabase.drop()
+    })
+
+    test('takes the lock to set up, and frees it afterwards', async () => {
+      const lock = vi.spyOn(testDatabase.locker, 'lock')
+
+      await setUpDatabase({
+        db: testDatabase.db,
+        locker: testDatabase.locker,
+        logger: silentLogger()
+      })
+
+      expect(lock).toHaveBeenCalledWith(SET_UP_LOCK_RESOURCE)
+      expect(
+        await testDatabase.db
+          .collection('mongo-locks')
+          .countDocuments({ action: SET_UP_LOCK_RESOURCE })
+      ).toBe(0)
+    })
+
+    test('waits while another instance sets up, then sets up itself', async () => {
+      const otherInstance = await testDatabase.locker.lock(SET_UP_LOCK_RESOURCE)
+      setTimeout(() => otherInstance.free(), 30)
+
+      await setUpDatabase({
+        db: testDatabase.db,
+        locker: testDatabase.locker,
+        logger: silentLogger(),
+        lockWait: { attempts: 50, intervalMilliseconds: 10 }
+      })
+
+      expect(await testDatabase.db.listCollections().toArray()).toHaveLength(23)
+    })
+
+    test('stops start-up, changing nothing, when another instance keeps the lock', async () => {
+      const otherInstance = await testDatabase.locker.lock(SET_UP_LOCK_RESOURCE)
+
+      await expect(
+        setUpDatabase({
+          db: testDatabase.db,
+          locker: testDatabase.locker,
+          logger: silentLogger(),
+          lockWait: QUICK_LOCK_WAIT
+        })
+      ).rejects.toThrow(
+        'Could not take the database set-up lock: another instance is still setting up the database'
+      )
+      expect(
+        (await testDatabase.db.listCollections().toArray()).map(
+          ({ name }) => name
+        )
+      ).toEqual(['mongo-locks'])
+      await otherInstance.free()
+    })
+
+    test('frees the lock when set-up fails, so a restart can try again', async () => {
+      vi.spyOn(testDatabase.db, 'listCollections').mockImplementation(() => {
+        throw new Error('database unavailable')
+      })
+
+      await expect(
+        setUpDatabase({
+          db: testDatabase.db,
+          locker: testDatabase.locker,
+          logger: silentLogger(),
+          lockWait: QUICK_LOCK_WAIT
+        })
+      ).rejects.toThrow('database unavailable')
+
+      const lock = await testDatabase.locker.lock(SET_UP_LOCK_RESOURCE)
+      expect(lock).not.toBeNull()
+      await lock.free()
+    })
+  })
+
+  describe('when MongoDB refuses to set validators (BQ7)', () => {
+    let testDatabase
+    let logger
+
+    beforeEach(async () => {
+      testDatabase = await newTestDatabase()
+      logger = silentLogger()
+    })
+
+    afterEach(async () => {
+      vi.restoreAllMocks()
+      await testDatabase.drop()
+    })
+
+    test('creates each collection without its validator, with its indexes, and logs one warning naming them', async () => {
+      const createCollection = testDatabase.db.createCollection.bind(
+        testDatabase.db
+      )
+      vi.spyOn(testDatabase.db, 'createCollection').mockImplementation(
+        (name, options) =>
+          options?.validator
+            ? Promise.reject(refused())
+            : createCollection(name, options)
+      )
+
+      await setUpDatabase({
+        db: testDatabase.db,
+        locker: testDatabase.locker,
+        logger
+      })
+
+      const collections = await testDatabase.db
+        .listCollections({ name: { $ne: 'mongo-locks' } })
+        .toArray()
+      expect(collections).toHaveLength(22)
+      expect(collections.every(({ options }) => !options.validator)).toBe(true)
+      expect(
+        (await testDatabase.db.collection('dataAssets').indexes()).map(
+          ({ name }) => name
+        )
+      ).toContain('idx_dataAssets_titleName')
+      expect(logger.warn).toHaveBeenCalledTimes(1)
+      expect(logger.warn.mock.calls[0][0]).toMatch(
+        /^MongoDB refused to set these collections' validators, so the API's validation is their only check until the permission is granted: /
+      )
+      expect(logger.warn.mock.calls[0][0]).toContain(
+        'dataAssets (created without its validator)'
+      )
+      expect(logger.warn.mock.calls[0][0]).toContain(
+        'identifierSequences (created without its validator)'
+      )
+    })
+
+    test('keeps the validator a collection already has when collMod is refused, and logs one warning naming it', async () => {
+      const oldValidator = { $jsonSchema: { bsonType: 'object' } }
+      await testDatabase.db.createCollection('keywords', {
+        validator: oldValidator
+      })
+      const command = testDatabase.db.command.bind(testDatabase.db)
+      vi.spyOn(testDatabase.db, 'command').mockImplementation((document) =>
+        document.collMod ? Promise.reject(refused()) : command(document)
+      )
+
+      await setUpDatabase({
+        db: testDatabase.db,
+        locker: testDatabase.locker,
+        logger
+      })
+
+      const [{ options }] = await testDatabase.db
+        .listCollections({ name: 'keywords' })
+        .toArray()
+      expect(options.validator).toEqual(oldValidator)
+      expect(logger.warn).toHaveBeenCalledTimes(1)
+      expect(logger.warn).toHaveBeenCalledWith(
+        "MongoDB refused to set these collections' validators, so the API's validation is their only check until the permission is granted: keywords (kept its existing validator)"
+      )
+    })
+
+    test('stops start-up when creating a collection fails for any other reason', async () => {
+      vi.spyOn(testDatabase.db, 'createCollection').mockRejectedValue(
+        new MongoServerError({ message: 'bad value', code: 2 })
+      )
+
+      await expect(
+        setUpDatabase({
+          db: testDatabase.db,
+          locker: testDatabase.locker,
+          logger
+        })
+      ).rejects.toThrow('bad value')
+    })
+
+    test('stops start-up when collMod fails for any other reason', async () => {
+      await testDatabase.db.createCollection('keywords')
+      const command = testDatabase.db.command.bind(testDatabase.db)
+      vi.spyOn(testDatabase.db, 'command').mockImplementation((document) =>
+        document.collMod
+          ? Promise.reject(
+              new MongoServerError({ message: 'bad value', code: 2 })
+            )
+          : command(document)
+      )
+
+      await expect(
+        setUpDatabase({
+          db: testDatabase.db,
+          locker: testDatabase.locker,
+          logger
+        })
+      ).rejects.toThrow('bad value')
+    })
+  })
+})
