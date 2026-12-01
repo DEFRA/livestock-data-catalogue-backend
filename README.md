@@ -48,6 +48,12 @@ The Livestock Data Catalogue's backend: the REST API the catalogue's frontend, `
   - [App Registration settings](#app-registration-settings)
   - [Running locally](#running-locally)
   - [Calling Entra through the CDP proxy](#calling-entra-through-the-cdp-proxy)
+- [People from Microsoft Entra ID](#people-from-microsoft-entra-id)
+  - [The on-behalf-of exchange](#the-on-behalf-of-exchange)
+  - [Microsoft Graph](#microsoft-graph)
+  - [When Entra ID can't be used](#when-entra-id-cant-be-used)
+  - [Setting up an environment](#setting-up-an-environment)
+  - [Personal data](#personal-data)
 - [Development helpers](#development-helpers)
   - [MongoDB Locks](#mongodb-locks)
   - [Proxy](#proxy)
@@ -207,22 +213,27 @@ Tests hold the service to the document:
 
 ## API endpoints
 
-| Endpoint                                       | Description                                                                        | Authentication                                     |
-| :--------------------------------------------- | :--------------------------------------------------------------------------------- | :------------------------------------------------- |
-| `GET: /health`                                 | Health, answered as plain JSON                                                     | None (CDP health check)                            |
-| `GET: /v1/me`                                  | The signed-in user's Entra Object ID and catalogue roles                           | Entra ID access token and any catalogue role       |
-| `GET: /v1/{reference list}`                    | Every value in one of the 16 reference lists below                                 | Entra ID access token and any catalogue role       |
-| `POST: /v1/{reference list}`                   | Add a value to one of the 13 reference lists held in the database (not code lists) | Entra ID access token and the `Administrator` role |
-| `GET: /v1/organisations`                       | A page of organisations, by name                                                   | Entra ID access token and any catalogue role       |
-| `POST: /v1/organisations`                      | Create an organisation                                                             | Entra ID access token and the `Administrator` role |
-| `GET: /v1/organisations/{organisationId}`      | One organisation                                                                   | Entra ID access token and any catalogue role       |
-| `PATCH: /v1/organisations/{organisationId}`    | Rename an organisation, or change its details, type or parent                      | Entra ID access token and the `Administrator` role |
-| `GET: /v1/delivery-groups`                     | A page of delivery groups, by name                                                 | Entra ID access token and any catalogue role       |
-| `POST: /v1/delivery-groups`                    | Create a delivery group in an organisation                                         | Entra ID access token and the `Administrator` role |
-| `GET: /v1/delivery-groups/{deliveryGroupId}`   | One delivery group                                                                 | Entra ID access token and any catalogue role       |
-| `PATCH: /v1/delivery-groups/{deliveryGroupId}` | Rename a delivery group, or change its description                                 | Entra ID access token and the `Administrator` role |
+| Endpoint                                       | Description                                                                        | Authentication                                                      |
+| :--------------------------------------------- | :--------------------------------------------------------------------------------- | :------------------------------------------------------------------ |
+| `GET: /health`                                 | Health, answered as plain JSON                                                     | None (CDP health check)                                             |
+| `GET: /v1/me`                                  | The signed-in user's Entra Object ID, catalogue roles and registered person        | Entra ID access token and any catalogue role                        |
+| `GET: /v1/{reference list}`                    | Every value in one of the 16 reference lists below                                 | Entra ID access token and any catalogue role                        |
+| `POST: /v1/{reference list}`                   | Add a value to one of the 13 reference lists held in the database (not code lists) | Entra ID access token and the `Administrator` role                  |
+| `GET: /v1/organisations`                       | A page of organisations, by name                                                   | Entra ID access token and any catalogue role                        |
+| `POST: /v1/organisations`                      | Create an organisation                                                             | Entra ID access token and the `Administrator` role                  |
+| `GET: /v1/organisations/{organisationId}`      | One organisation                                                                   | Entra ID access token and any catalogue role                        |
+| `PATCH: /v1/organisations/{organisationId}`    | Rename an organisation, or change its details, type or parent                      | Entra ID access token and the `Administrator` role                  |
+| `GET: /v1/delivery-groups`                     | A page of delivery groups, by name                                                 | Entra ID access token and any catalogue role                        |
+| `POST: /v1/delivery-groups`                    | Create a delivery group in an organisation                                         | Entra ID access token and the `Administrator` role                  |
+| `GET: /v1/delivery-groups/{deliveryGroupId}`   | One delivery group                                                                 | Entra ID access token and any catalogue role                        |
+| `PATCH: /v1/delivery-groups/{deliveryGroupId}` | Rename a delivery group, or change its description                                 | Entra ID access token and the `Administrator` role                  |
+| `GET: /v1/people`                              | A page of registered people, with names and email addresses from Entra ID          | Entra ID access token and the `DataSteward` or `Administrator` role |
+| `POST: /v1/people/searches`                    | Registered people whose name matches, sent by POST                                 | Entra ID access token and the `DataSteward` or `Administrator` role |
+| `GET: /v1/people/{personId}`                   | One registered person                                                              | Entra ID access token and the `DataSteward` or `Administrator` role |
+| `POST: /v1/people`                             | Register a person from Microsoft Entra ID                                          | Entra ID access token and the `Administrator` role                  |
+| `POST: /v1/directory-users/searches`           | Search Microsoft Entra ID by name, for someone to register                         | Entra ID access token and the `Administrator` role                  |
 
-`GET /v1/me` tells the frontend which catalogue roles the user has, so it can decide what to show: with two App Registrations, the frontend's own sign-in token has no roles. It never returns the user's name or email address. Every route still checks the roles itself.
+`GET /v1/me` tells the frontend which catalogue roles the user has, so it can decide what to show: with two App Registrations, the frontend's own sign-in token has no roles. It also links to the user's registered person (`relationships.person`), found by their Entra Object ID, or gives `null` if they aren't registered, so the frontend can tell a data steward to ask a catalogue administrator to register them. It never returns the user's name or email address, and reads nothing from Entra ID. Every route still checks the roles itself.
 
 ### Reference data
 
@@ -268,6 +279,19 @@ Tests hold the service to the document:
 - A `PATCH` is checked in this order: the body's shape (400, by Hapi), the delivery group exists (404), its revision (428 or 412), the body's `type` and `id` (409 `ID_MISMATCH`), the organisation not sent (403 `READ_ONLY`), whether it changes anything (if not, 200 with the delivery group as it is), then the name (409).
 - Data assets link to a delivery group by its internal ID, so a rename keeps every link (S07).
 - Each delivery group created or changed logs one line (`Delivery group created` or `Delivery group changed`) with its ID in `deliveryGroup.id`, never its name or what was typed. Who created and last changed it are saved with it, but not logged or returned. The audit event comes with the audit plugin.
+
+### People
+
+[src/routes/v1/people.js](./src/routes/v1/people.js) and [src/routes/v1/directory-users.js](./src/routes/v1/directory-users.js) serve the people that governance roles are assigned to (S03). A person is registered from Microsoft Entra ID, and the catalogue stores only their Entra Object ID and their organisation: their name and email address are read from Entra ID when they're shown, and never stored. How the service reads Entra ID is under [People from Microsoft Entra ID](#people-from-microsoft-entra-id).
+
+- **Register a person** (`POST /v1/people`, catalogue administrators, rate-limited as a change): the attribute `entraObjectId` (a lower-case GUID, else 400 `INVALID_FORMAT`) and the relationship `organisation`, both needed (400 `REQUIRED`). They're checked in this order: the organisation exists (404 `UNKNOWN_ORGANISATION`), the person isn't registered yet (409 `PERSON_ALREADY_REGISTERED`, also when 2 registrations happen at once), then Entra ID knows them (422 `PERSON_NOT_IN_DIRECTORY`). If Entra ID can't be reached, it fails closed with 503 `DIRECTORY_UNAVAILABLE`. The 201 has a `Location` header. People are never changed or deleted in Phase 1, so a person has no `ETag`.
+- **List, read and search** (`GET /v1/people`, `GET /v1/people/{personId}` and `POST /v1/people/searches`, data stewards and administrators): each person has `name` and `emailAddressReference` from Entra ID and the relationship `organisation`, so people with the same name can be told apart (A4). `include=organisation` adds their organisations to `included`. Only catalogue administrators get `entraObjectId`. People are listed by Entra Object ID, not by name, because names aren't stored. `meta.directoryStatus` is `found`, `notFound` (Entra ID no longer knows them, such as someone who has left) or `unavailable` (Entra ID couldn't be reached): then `name` and `emailAddressReference` are `null`, and the list still works.
+- **Search for registered people** (`POST /v1/people/searches`): `searchText` in a `peopleSearches` body. Names aren't stored, so the search runs in Entra ID (the first 5 pages of 999 matches), then keeps the registered people. It fails with 503 `DIRECTORY_UNAVAILABLE` rather than wrongly finding no one, and logs a warning (`PEOPLE_SEARCH_INCOMPLETE`, without the words) if Entra ID had more matches than it read. Pages come with `page[number]` and `page[size]` on the same POST, and `meta`, but no page links.
+- **Search the directory** (`POST /v1/directory-users/searches`, catalogue administrators): `searchText` in a `directoryUserSearches` body. At most 25 users, each with their Object ID as `id`, `name`, and `emailAddressReference` when Entra ID has one. A user with no display name is left out. Nothing is saved. 503 `DIRECTORY_UNAVAILABLE` if Entra ID can't be reached.
+- **Search text** is sent by POST, so a name never appears in an address, which CDP's proxies log in full (BD17). It's letters, combining marks, digits, spaces, full stops, apostrophes and hyphens (else 400 `INVALID_FORMAT`), trimmed with runs of spaces made single and normalised to Unicode NFC, then at least 2 characters (400 `SEARCH_TERMS_TOO_SHORT`: "Enter at least 2 characters") and at most 100 (400 `SEARCH_TERMS_TOO_LONG`), and never more than 200 as sent. A name matches when it has a word starting with each search word.
+- Reading people's names is rate-limited for each user, as `peopleSearches`.
+- Each person registered logs one line (`Person registered`) with their internal ID in `person.id`: never their Entra Object ID, name or email address.
+- Every response that gives people's names or email addresses records, in the CDP audit stream, who received them (the user's Entra Object ID) and whose they were (registered people by internal ID, directory users by Object ID), never the details: see [Logging](#logging).
 
 ## How every route behaves
 
@@ -337,11 +361,11 @@ import { rateLimitKinds, rateLimitedAs } from '#/plugins/rate-limit.js'
 plugins: rateLimitedAs(rateLimitKinds.searches)
 ```
 
-| Kind             | Limit a minute                   | For                                               |
-| :--------------- | :------------------------------- | :------------------------------------------------ |
-| `searches`       | `RATE_LIMIT_SEARCHES_PER_MINUTE` | Data asset and keyword searches                   |
-| `peopleSearches` | `RATE_LIMIT_SEARCHES_PER_MINUTE` | People and directory searches, counted separately |
-| `changes`        | `RATE_LIMIT_CHANGES_PER_MINUTE`  | Every change                                      |
+| Kind             | Limit a minute                   | For                                                                                     |
+| :--------------- | :------------------------------- | :-------------------------------------------------------------------------------------- |
+| `searches`       | `RATE_LIMIT_SEARCHES_PER_MINUTE` | Data asset and keyword searches                                                         |
+| `peopleSearches` | `RATE_LIMIT_SEARCHES_PER_MINUTE` | Listing, reading and searching for people, and the directory search, counted separately |
+| `changes`        | `RATE_LIMIT_CHANGES_PER_MINUTE`  | Every change                                                                            |
 
 Every route that changes data (any method other than GET, HEAD or OPTIONS) must name a kind. Over the limit, the user gets 429 `TOO_MANY_REQUESTS` with `Retry-After`, and a security event is logged. Counts are held in memory for the current minute only, for at most 10,000 users and kinds at once. With more than one instance, each counts on its own.
 
@@ -354,6 +378,8 @@ Every route that changes data (any method other than GET, HEAD or OPTIONS) must 
 - Log objects are built from fixed fields. Never spread request data into a log call: CDP sends any line whose `log.level` is `audit` to the audit stream, so a request must never be able to set a field.
 - A record created or changed through the API logs one line at `info` with `logRecordSaved` ([src/common/helpers/logging/record-saved.js](./src/common/helpers/logging/record-saved.js)): ECS `event.category` `database`, `event.type` `change`, an `event.action` such as `organisation-created`, and only the record's internal ID, such as `organisation.id`. Never its name, what was typed or who saved it.
 - The redaction list has no environment variable, so a setting can't turn redaction off. A test fails if one is added.
+- When Microsoft Entra ID or Microsoft Graph can't be used, one line is logged at `error` (`Microsoft Entra ID could not be used`, `event.action` `microsoft-graph-request`) with only a reason code in `event.reason` (such as `ERR_GRAPH_TIMEOUT`, `ERR_GRAPH_THROTTLED`, `ERR_TOKEN_EXCHANGE_REFUSED` or `ERR_GRAPH_ADDRESS_REFUSED`), the HTTP status in `http.response.status_code` and Entra ID's or the network's error code in `error.code`. Never an address, which can hold search words, a token, a message or anything about a person. Alert on this message.
+- Every response that gives people's names or email addresses sends one `Personal data provided` event to the CDP audit stream with `@defra/cdp-auditing` (GOV.UK API standards: "log when the data is provided and who you provide it to"): `event.action` (such as `people-listed` or `directory-searched`), the user's Entra Object ID in `user.id`, and only IDs in `people.ids` or `directoryUsers.ids`. It goes through the library's own `audit` until the audit plugin, with one shared log destination (`@defra/cdp-auditing` 0.7.0's `setAuditDestination`), takes it over in B8.
 
 ### Start-up checks
 
@@ -362,6 +388,7 @@ The service refuses to start:
 - without `ENVIRONMENT`, or with `ENVIRONMENT=local` when `NODE_ENV` is `production`
 - outside `ENVIRONMENT=local`, unless `NODE_ENV` is `production`, `LOG_FORMAT` is `ecs`, `LOG_ENABLED` isn't `false`, `LOG_LEVEL` is `warn`, `info`, `debug` or `trace` (so security events are kept), and `CDP_AUDIT_ENABLED` isn't `false`
 - when `NODE_ENV` is `production` and any Entra ID setting is missing
+- if `MICROSOFT_GRAPH_BASE_URL` doesn't start with `https://graph.microsoft.com/` and a version, or has a query or fragment, so a Graph token can never be sent anywhere else
 - if any route other than `GET /health` doesn't need a Microsoft Entra ID token (the `entra-id` strategy, auth mode `required`, never `try`, `optional` or `auth: false`), names neither a catalogue role nor the [`everyone` marker](#roles), or answers plain JSON. A scope that only forbids roles, or that admits `DataOwner`, doesn't count
 - if a route that changes data (any method other than GET, HEAD or OPTIONS) names no [rate limit](#rate-limits), or any route names one that doesn't exist
 - if the [database can't be set up](#how-the-database-is-set-up), including when another instance keeps the set-up lock for more than about 2 minutes
@@ -449,6 +476,11 @@ Every setting is an environment variable, read and checked by [src/config.js](./
 | `RATE_LIMIT_SEARCHES_PER_MINUTE`                                                    | Searches, and separately people searches, each user can make a minute on each instance                                                                                             | `60`                                               | No                                                               |
 | `RATE_LIMIT_CHANGES_PER_MINUTE`                                                     | Changes each user can make a minute on each instance                                                                                                                               | `30`                                               | No                                                               |
 | `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_ALLOWED_CLIENT_IDS`, `ENTRA_API_SCOPE` | Microsoft Entra ID, described under [Environment variables](#environment-variables)                                                                                                |                                                    | See there                                                        |
+| `MICROSOFT_GRAPH_BASE_URL`                                                          | Microsoft Graph's base address. The service won't start unless it starts with `https://graph.microsoft.com/` and a version                                                         | `https://graph.microsoft.com/v1.0`                 | No                                                               |
+| `MICROSOFT_GRAPH_TIMEOUT_MILLISECONDS`                                              | The longest each Microsoft Graph call may take, in milliseconds                                                                                                                    | `5000`                                             | No                                                               |
+| `ENTRA_TOKEN_TIMEOUT_MILLISECONDS`                                                  | The longest the on-behalf-of exchange with Entra ID's token endpoint, and each AWS STS call for the web identity token, may take, in milliseconds                                  | `5000`                                             | No                                                               |
+| `ENTRA_FEDERATED_CREDENTIAL_AUDIENCE`                                               | The audience of the AWS web identity token: the audience on the backend's federated credential                                                                                     | `api://AzureADTokenExchange`                       | No                                                               |
+| `PEOPLE_CACHE_SECONDS`                                                              | How long people's names and email addresses stay in memory, in seconds: 1 to 600                                                                                                   | `600`                                              | No                                                               |
 
 The other variables come from the CDP template, such as `PORT`, `MONGO_DATABASE`, `HTTP_PROXY` and `TRACING_HEADER`: see `src/config.js`.
 
@@ -522,6 +554,10 @@ Use `user.id` (the Entra Object ID) to identify a user, for example to record wh
 never hold the user's name or email address, so they can't reach a log or a response by mistake. People's names come
 from Microsoft Graph when they're needed ([ADR 0005](./docs/adr/0005-read-people-from-entra-id.md)).
 
+The validated token itself is kept in `request.auth.artifacts.accessToken`, only for the on-behalf-of exchange with
+Microsoft Entra ID ([People from Microsoft Entra ID](#people-from-microsoft-entra-id)). Never log it or send it
+anywhere else.
+
 ### Roles
 
 The API's App Registration defines the app roles `CatalogueUser`, `DataSteward`, `Administrator` and `DataOwner`.
@@ -592,6 +628,9 @@ set up a new environment:
 - **Assignment required** (required in every environment): set "Assignment required" to Yes on the Enterprise
   Application, so only users or groups assigned to the app can get a token for this API. Every route also needs a
   catalogue role
+- **Microsoft Graph**: the delegated permission `User.ReadBasic.All`, with admin consent, and a federated credential
+  for the backend's AWS role, both on the API's App Registration. See
+  [Setting up an environment](#setting-up-an-environment)
 
 ### Running locally
 
@@ -622,6 +661,100 @@ NO_PROXY=.cdp-int.defra.cloud,.s3.eu-west-2.amazonaws.com,sqs.eu-west-2.amazonaw
 
 Without them, the signing keys can't be fetched and every protected route returns `401`. The service then logs
 `Access token could not be verified` at `error`.
+
+The people API also calls Entra ID's token endpoint (`login.microsoftonline.com`), AWS STS and Microsoft Graph
+(`graph.microsoft.com`). `graph.microsoft.com` isn't on CDP's default proxy allow list: it was added for this service
+in `dev` on 25 November 2026, and each other environment needs it before the people API works there.
+
+## People from Microsoft Entra ID
+
+Registering a person checks Entra ID knows them, and people are shown with their names and email addresses from Entra
+ID, so the service reads Microsoft Graph ([ADR 0005](./docs/adr/0005-read-people-from-entra-id.md)). The code is in
+[src/clients](./src/clients), and [src/plugins/people-directory.js](./src/plugins/people-directory.js) gives routes
+`request.peopleDirectory`, `callDirectory` and `describePeople`.
+
+**Status:** built and tested against stubs only. The on-behalf-of exchange with a federated credential is still to be
+proved by the spike [LDATSPR-61](https://eaflood.atlassian.net/browse/LDATSPR-61) in `dev`, and this isn't deployed
+until it passes (BD12). If the spike proves another way, such as `@azure/identity`, only
+[src/clients/entra-on-behalf-of.js](./src/clients/entra-on-behalf-of.js) and
+[src/clients/web-identity.js](./src/clients/web-identity.js) change.
+
+### The on-behalf-of exchange
+
+The service reads Graph as the signed-in user, never as itself:
+
+1. The auth plugin validates the user's access token first.
+2. [src/clients/web-identity.js](./src/clients/web-identity.js) gets a short-lived AWS web identity token from AWS STS
+   with `@defra/hapi-auth-oidc`'s `WebIdentityTokenProvider` (as the frontend does), for the audience
+   `ENTRA_FEDERATED_CREDENTIAL_AUDIENCE`. That's the backend's client assertion, for the federated credential on the
+   API's App Registration, so there's no client secret. The provider is made on first use, so the service starts
+   without AWS credentials, and each STS call has the `ENTRA_TOKEN_TIMEOUT_MILLISECONDS` timeout.
+3. [src/clients/entra-on-behalf-of.js](./src/clients/entra-on-behalf-of.js) exchanges the user's token at
+   `https://login.microsoftonline.com/<ENTRA_TENANT_ID>/oauth2/v2.0/token` with Node's built-in `fetch`
+   (`grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer`, `requested_token_use=on_behalf_of`, `client_id` is
+   `ENTRA_CLIENT_ID`), for the named scope `https://graph.microsoft.com/User.ReadBasic.All`. Never `.default`, and
+   never an app-only token.
+4. Each user's Graph token is kept in memory for that user only, by their validated Entra Object ID, until a minute
+   before it expires, for at most 1,000 users. One user's token is never used for another, and tokens are never
+   logged. A Graph 401 forgets it.
+
+### Microsoft Graph
+
+[src/clients/microsoft-graph.js](./src/clients/microsoft-graph.js) makes 3 calls, asking only for `id`, `displayName`
+and `mail` (`$select`):
+
+| Need                                       | Call                                                                                         |
+| :----------------------------------------- | :------------------------------------------------------------------------------------------- |
+| Check an Entra Object ID, when registering | `GET /users/{id}`                                                                            |
+| Show names and email addresses             | `GET /users?$filter=id in (…)`, up to 15 IDs a call, in parallel                             |
+| Search by name                             | `GET /users?$search="displayName:…"` with `ConsistencyLevel: eventual`, following next pages |
+
+- Graph's origin, `https://graph.microsoft.com`, is a constant. Every address, including `@odata.nextLink` pages, must
+  start with `MICROSOFT_GRAPH_BASE_URL` on that origin, or the call fails before the token is asked for. Redirects
+  are refused.
+- Entra Object IDs must be lower-case GUIDs and are encoded in addresses. Search words are limited (10 words of up to
+  100 characters, and only the characters search text allows) and escaped inside quotes before they reach `$search`.
+- Every call goes through the CDP proxy and has the `MICROSOFT_GRAPH_TIMEOUT_MILLISECONDS` timeout, including reading
+  the body. Responses are checked against a schema before use.
+- A 429 makes every Graph call fail at once until its `Retry-After` has passed (10 seconds if it gives none, 5 minutes
+  at most).
+- Names and email addresses are kept in memory, on each instance, for `PEOPLE_CACHE_SECONDS` (10 minutes at most),
+  for at most 5,000 people, oldest dropped first. Someone Entra ID doesn't know is remembered as not found for the
+  same time. Failures are never kept, and nothing from Graph is stored or logged.
+- The Graph client's `debugLogging` isn't used: there's no Graph SDK, so nothing logs requests or responses.
+
+### When Entra ID can't be used
+
+- Registering a person and both name searches fail closed with 503 `DIRECTORY_UNAVAILABLE`.
+- Lists and reads of people still work: each person they couldn't read has `meta.directoryStatus: unavailable` and no
+  name.
+- Without `ENTRA_TENANT_ID` and `ENTRA_CLIENT_ID`, such as locally, the service still starts and warns once
+  (`people routes that need Microsoft Graph will return 503 DIRECTORY_UNAVAILABLE`), and no call goes out. Every
+  protected route returns 401 then anyway.
+- Each failure is logged with a reason code only (see [Logging](#logging)).
+
+### Setting up an environment
+
+These go on the API's App Registration, through CCoE, and in CDP:
+
+- the delegated Microsoft Graph permission `User.ReadBasic.All`, with admin consent (BD8, option A)
+- a federated credential for the backend, as in CDP's
+  [federated credentials guide](https://github.com/DEFRA/cdp-documentation/blob/main/how-to/federated-credentials/web-identity-app-reg.md):
+  scenario "Other issuer", issuer the environment's `CDP_JWT_ISSUER`, subject
+  `arn:aws:iam::<AWS_ACCOUNT>:role/livestock-data-catalogue-backend`, audience `ENTRA_FEDERATED_CREDENTIAL_AUDIENCE`
+  (`api://AzureADTokenExchange` by default). `CDP_JWT_ISSUER` and `AWS_ACCOUNT` are CDP's values for the
+  environment: the service doesn't read them
+- `graph.microsoft.com` on the environment's proxy allow list
+- in `dev`, only the team's own and test accounts are registered, until the data protection lead agrees otherwise
+  (BQ8)
+
+### Personal data
+
+- MongoDB holds each registered person's Entra Object ID and organisation only.
+- Names and email addresses are read from Entra ID as the signed-in user and kept only in memory, for at most 10
+  minutes and 5,000 people on each instance. They're never stored, logged or put in an address.
+- The CDP audit stream records who received people's details and whose, by ID only. It's kept indefinitely.
+- Reading staff names and email addresses from Entra ID is a new data flow for the DPIA and the privacy notice.
 
 ## Development helpers
 
