@@ -31,6 +31,13 @@ The Livestock Data Catalogue's backend: the REST API the catalogue's frontend, `
   - [Rate limits](#rate-limits)
   - [Logging](#logging)
   - [Start-up checks](#start-up-checks)
+- [Data](#data)
+  - [Collections](#collections)
+  - [How the database is set up](#how-the-database-is-set-up)
+  - [Seeded values](#seeded-values)
+  - [Writing to the database](#writing-to-the-database)
+  - [If MongoDB refuses validators or transactions](#if-mongodb-refuses-validators-or-transactions)
+  - [Changing the data model, and rolling back](#changing-the-data-model-and-rolling-back)
 - [Configuration](#configuration)
 - [Authentication](#authentication)
   - [What the service checks](#what-the-service-checks)
@@ -101,7 +108,7 @@ To test the application run:
 npm run test
 ```
 
-The tests start MongoDB 7.0.28 as a single-node replica set, once for the whole run (`.vite/mongo-memory-server.js`), so code can use transactions as it can on CDP. Coverage must stay at 90% or more for statements, branches, functions and lines: `vitest.config.js` fails the run otherwise. Test-signed Entra ID tokens and the OpenAPI checks are in `test/helpers/`.
+The tests start MongoDB 7.0.28 as a single-node replica set, once for the whole run (`.vite/mongo-memory-server.js`), so code can use transactions as it can on CDP. Coverage must stay at 90% or more for statements, branches, functions and lines: `vitest.config.js` fails the run otherwise. Test-signed Entra ID tokens and the OpenAPI checks are in `test/helpers/`. Every test file shares the replica set, so each one cleans up after itself: database tests use a database of their own from `test/helpers/test-database.js` and drop it when they finish.
 
 ### Production
 
@@ -277,6 +284,68 @@ The service refuses to start:
 - when `NODE_ENV` is `production` and any Entra ID setting is missing
 - if any route other than `GET /health` doesn't need a Microsoft Entra ID token (the `entra-id` strategy, auth mode `required`, never `try`, `optional` or `auth: false`), names neither a catalogue role nor the [`everyone` marker](#roles), or answers plain JSON. A scope that only forbids roles, or that admits `DataOwner`, doesn't count
 - if a route that changes data (any method other than GET, HEAD or OPTIONS) names no [rate limit](#rate-limits), or any route names one that doesn't exist
+- if the [database can't be set up](#how-the-database-is-set-up), including when another instance keeps the set-up lock for more than about 2 minutes
+
+## Data
+
+The service owns one MongoDB database, `livestock-data-catalogue-backend` (`MONGO_DATABASE`), which no other service reads or writes. The design is the backend plan's data model (`Plans/Backend/BACKEND-DATA-MODEL.md`, sections 1 to 7, in the project's planning documents, which aren't in a public repository yet). The code in [src/database](./src/database) and [src/reference-data](./src/reference-data) is the reviewed source of truth for what's created.
+
+### Collections
+
+| Kind                  | Collections                                                                                                                                                                                                                                                    | Written by                                                  |
+| :-------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------- |
+| 7 core                | `dataAssets` (with its distributions, governance assignments, custodians and relationships embedded), `organisations`, `people`, `deliveryGroups`, `dataServices`, `informationAssets`, `keywords`                                                             | Data stewards and catalogue administrators, through the API |
+| 13 reference lists    | `organisationTypes`, `dataAssetTypes`, `domains`, `dataAssetLifecycleStates`, `publicationStates`, `categories`, `jurisdictions`, `dataAssetGovernanceRoles`, `distributionTypes`, `accessMethods`, `distributionFormats`, `authenticationMethods`, `licences` | Seeded at start-up. Catalogue administrators add values     |
+| 2 support             | `dataAssetChanges` (the change history), `identifierSequences` (the last data asset identifier issued)                                                                                                                                                         | The service                                                 |
+| From the CDP template | `mongo-locks`                                                                                                                                                                                                                                                  | `mongo-locks`                                               |
+
+- **Names:** collections are plural camelCase, fields camelCase, and every index is named `idx_<collection>_<field>[_<field>]` ([src/database/indexes.js](./src/database/indexes.js)).
+- **IDs:** every document's `_id` is a version 4 UUID from `crypto.randomUUID`, stored as a BSON UUID. Records link to each other by `_id` (`organisationId`), and to reference values by code (`domainCode`).
+- **Dates:** business dates are stored at 00:00 UTC on their day and shown as `YYYY-MM-DD`. "Today" is the date in London.
+- **People:** only each person's Microsoft Entra Object ID and organisation are stored, never a name or email address.
+- **Code lists:** update frequency, relationship type and security classification have no collection. They're in [src/reference-data/code-lists.js](./src/reference-data/code-lists.js), and only a new release changes them.
+
+### How the database is set up
+
+Every time the service starts, before it listens for requests, [src/database/set-up.js](./src/database/set-up.js):
+
+1. takes the `catalogue-database-set-up` lock in `mongo-locks`, so only one instance sets up at a time. Another instance waits for it, for about 2 minutes at most, then fails to start
+2. creates any missing collection with its `$jsonSchema` validator (`validationLevel: strict`, `validationAction: error`), and runs `collMod` on any whose validator differs from the code
+3. creates the named indexes. Names that must be unique ignoring case (titles, names and reference value names) use a collation index with `{ locale: 'en', strength: 2 }`
+4. seeds the reference lists and the identifier sequence
+5. frees the lock
+
+Each step can run again safely: a second start changes nothing. The validators are a second line of defence behind the API's validation: they check each field's type, required fields, unknown fields (also inside embedded documents), the identifier and code patterns, the code lists, lengths and list limits. `GET /health` never touches the database.
+
+### Seeded values
+
+- The 13 reference lists start with the values the Phase 1 stories give ([src/reference-data/reference-values.js](./src/reference-data/reference-values.js)). Several are proposed, and the data architect confirms them before production. Avro and Hard Copy have no media type.
+- Seeding only adds a value whose code is missing, created by `system`. It never changes or removes a value, so values a catalogue administrator added survive. If an administrator already used a starting value's name with another code, that starting value is left out and a warning names it.
+- The `dataAssetIdentifier` sequence starts at -1, so the first data asset is DA11111. It's never reset.
+- Made-up catalogue data for local development isn't seeded here: it comes later, with its own script.
+
+### Writing to the database
+
+Repositories ([src/repositories](./src/repositories)) are the only code that queries MongoDB. They share these helpers:
+
+- `queryOptions` adds `maxTimeMS` from `MONGO_QUERY_TIMEOUT_MILLISECONDS` to every query, and `caseInsensitiveQueryOptions` and `sortedByTitleOptions` add the case-insensitive collation, so uniqueness checks and sorts by title or name use their index
+- `updateAtRevision` saves a change only at the revision the user last read (`systemRevisionNumber`), and says whether the record was updated, not found or changed by someone else
+- `createdAttributes` and `createdAndUpdatedAttributes` set the system attributes on new records
+- `writeWithFollowUp` saves 2 writes that belong together, such as a change and its change history entry
+
+### If MongoDB refuses validators or transactions
+
+CDP hasn't yet said whether the service's MongoDB user can create collections with validators or run `collMod`, or whether its MongoDB runs transactions (BQ7). The service works either way and logs which way it's working:
+
+- **Validators refused:** a collection is created without its validator, or keeps the one it has, and one warning at start-up names each collection affected. Only MongoDB's "unauthorised" error does this: any other error stops start-up. The API's validation still checks everything.
+- **No transactions:** the service asks MongoDB at start-up (`server.transactionsSupported`). Without transactions, `writeWithFollowUp` saves the main write first, then the follow-up. If the follow-up fails, the main write stays saved and an error is logged, and the caller still sends its audit event.
+
+### Changing the data model, and rolling back
+
+- Change collections, validators and indexes only in code, through a pull request. Never edit them by hand in a CDP environment.
+- To change an index, add a new one with a new name: MongoDB refuses an index with an existing name and different keys or options, and start-up then fails.
+- To add a starting reference value, add it to the seed list. Never change or remove one that's been seeded in a shared environment.
+- **Rollback:** set-up only adds collections, indexes and missing values, so an older release still starts against a newer database. Validators are the exception: an older release puts back its older validator at start-up, and documents with a newer field then can't be changed. So roll back a release that changes a validator with a small forward fix that keeps the new validator, not a plain revert, and say so in its pull request.
 
 ## Configuration
 
