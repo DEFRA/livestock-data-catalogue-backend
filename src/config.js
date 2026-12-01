@@ -2,6 +2,7 @@ import convict from 'convict'
 import convictFormatWithValidator from 'convict-format-with-validator'
 
 import { convictValidateMongoUri } from '#/common/helpers/convict/validate-mongo-uri.js'
+import { convictValidatePositiveInteger } from '#/common/helpers/convict/positive-integer.js'
 import {
   convictValidateGuidList,
   convictValidateOptionalGuid,
@@ -12,6 +13,7 @@ convict.addFormat(convictValidateMongoUri)
 convict.addFormat(convictValidateGuidList)
 convict.addFormat(convictValidateOptionalGuid)
 convict.addFormat(convictValidateScopeName)
+convict.addFormat(convictValidatePositiveInteger)
 convict.addFormats(convictFormatWithValidator)
 
 const isProduction = process.env.NODE_ENV === 'production'
@@ -133,6 +135,20 @@ export const config = convict({
       format: String,
       default: 'x-cdp-request-id',
       env: 'TRACING_HEADER'
+    }
+  },
+  rateLimit: {
+    searchesPerMinute: {
+      doc: 'How many searches, and separately how many people searches, each user can make in a minute on each instance',
+      format: 'positive-integer',
+      default: 60,
+      env: 'RATE_LIMIT_SEARCHES_PER_MINUTE'
+    },
+    changesPerMinute: {
+      doc: 'How many changes each user can make in a minute on each instance',
+      format: 'positive-integer',
+      default: 30,
+      env: 'RATE_LIMIT_CHANGES_PER_MINUTE'
     }
   },
   entra: {

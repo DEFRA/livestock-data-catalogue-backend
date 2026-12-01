@@ -6,6 +6,7 @@ import { secureContext } from '@defra/hapi-secure-context'
 import { config } from '#/config.js'
 import { entraAuth } from '#/plugins/auth.js'
 import { jsonApi } from '#/plugins/json-api.js'
+import { rateLimiter } from '#/plugins/rate-limit.js'
 import { JSON_API_MEDIA_TYPE } from '#/json-api/media-type.js'
 import { securityHeaders } from '#/plugins/security-headers.js'
 import { router } from '#/plugins/router.js'
@@ -69,6 +70,7 @@ export async function createServer() {
   // pulse          - provides shutdown handlers
   // mongoDb        - sets up mongo connection pool and attaches to `server` and `request` objects
   // entraAuth      - validates Microsoft Entra ID access tokens; the default for every route
+  // rateLimiter    - per-user rate limits on the routes that name one
   // securityHeaders - Content-Security-Policy on every response
   // jsonApi        - JSON:API content negotiation, error responses and Cache-Control
   // router         - routes used in the app
@@ -85,6 +87,10 @@ export async function createServer() {
     {
       plugin: entraAuth,
       options: config.get('entra')
+    },
+    {
+      plugin: rateLimiter,
+      options: config.get('rateLimit')
     },
     securityHeaders,
     jsonApi,
