@@ -180,7 +180,7 @@ info:
     - Per-user rate limits apply to search, the directory search, keyword
       find-or-add, every change, and every operation that reads people's names from
       Microsoft Entra ID: the people list, search and read, the change history, and
-      reading a data asset with people included. Over the limit: 429
+      reading a data asset, which can include people. Over the limit: 429
       `TOO_MANY_REQUESTS` with `Retry-After`.
     - Every response that includes people's names or email addresses is recorded in
       the audit stream: who received it (their Entra Object ID) and which people (by
@@ -708,6 +708,7 @@ paths:
         - Administrator
       parameters:
         - $ref: '#/components/parameters/IncludeDataAsset'
+        - $ref: '#/components/parameters/IfNoneMatch'
       responses:
         '200':
           description: The data asset.
@@ -723,6 +724,14 @@ paths:
                   $ref: '#/components/examples/PublishedDataAssetForManager'
                 publishedForCatalogueUser:
                   $ref: '#/components/examples/PublishedDataAssetForCatalogueUser'
+        '304':
+          description: >-
+            The data asset is still at the revision sent in `If-None-Match`, so it
+            isn't sent again (RFC 9110, conditional requests). Visibility and the
+            `include` checks run first, so a hidden data asset still gets 404.
+          headers:
+            ETag:
+              $ref: '#/components/headers/DataAssetETag'
         '400':
           description: >-
             A query parameter isn't allowed, including `include=approvedBy` from
