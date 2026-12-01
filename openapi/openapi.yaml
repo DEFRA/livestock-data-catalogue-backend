@@ -223,7 +223,9 @@ tags:
     description: >-
       The 16 reference lists. 13 can be added to by catalogue administrators. The 3
       code lists (update frequencies, relationship types and security
-      classifications) change only with a new release.
+      classifications) change only with a new release. The 13 lists are sent in
+      name order, A to Z, ignoring case. The 3 code lists are sent in the order
+      their stories give.
 paths:
   /health:
     get:
