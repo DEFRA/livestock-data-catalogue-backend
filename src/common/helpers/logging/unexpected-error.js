@@ -24,19 +24,27 @@ export function logUnexpectedError(request, error) {
 
 // A stack starts with "<name>: <message>", which can run over several
 // lines, then one line for each call ("    at …"). That heading is cut off
-// first, so no line of the message can pass for a call. If the stack
-// doesn't start with this error's heading (its message was changed after
-// the stack was made, or it came from another error), nothing is logged.
+// first, so no line of the message can pass for a call. If the stack doesn't
+// start with this error's heading, followed by a new line, nothing is logged:
+// its message was changed after the stack was read, or the stack came from
+// another error. One case is left: a message of several lines cut, after the
+// stack was read, to its own first lines, when the lines it lost look like
+// calls. No code here changes an error's message.
 function callStackOf(error) {
   if (typeof error.stack !== 'string') {
     return ''
   }
 
-  const heading = error.message
-    ? `${error.name}: ${error.message}`
-    : String(error.name)
+  // With no message, V8 writes the name alone, and some stack formatters
+  // write it with ": " after it
+  const headings = error.message
+    ? [`${error.name}: ${error.message}`]
+    : [`${error.name}: `, String(error.name)]
+  const heading = headings.find((candidate) =>
+    error.stack.startsWith(`${candidate}\n`)
+  )
 
-  if (!error.stack.startsWith(heading)) {
+  if (heading === undefined) {
     return ''
   }
 
