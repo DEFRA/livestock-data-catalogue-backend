@@ -30,6 +30,7 @@ import { linkedId, toOneRelationship } from '#/json-api/relationships.js'
 import { notRemovable, requestFields } from '#/json-api/request-fields.js'
 import { shownAttributes, systemMeta } from '#/json-api/resources.js'
 import { rateLimitKinds, rateLimitedAs } from '#/plugins/rate-limit.js'
+import { assertOrganisationExists } from '#/routes/v1/organisations.js'
 import {
   addDeliveryGroup,
   changeDeliveryGroup,
@@ -37,7 +38,6 @@ import {
   listDeliveryGroups
 } from '#/repositories/delivery-groups.js'
 import { isDuplicateKeyOn } from '#/repositories/duplicate-keys.js'
-import { organisationExists } from '#/repositories/organisations.js'
 import { revisionOutcomes } from '#/repositories/system-attributes.js'
 
 const DELIVERY_GROUPS = collectionNames.deliveryGroups
@@ -144,22 +144,6 @@ function nameInUseError() {
   return jsonApiError([
     errorObject('NAME_IN_USE', { source: { pointer: NAME_POINTER } })
   ])
-}
-
-// The rules, section 5, step 7: the organisation exists. An ID that isn't
-// a lower-case UUID names none
-async function assertOrganisationExists(db, organisationId) {
-  const exists =
-    LOWER_CASE_UUID_PATTERN.test(organisationId) &&
-    (await organisationExists(db, organisationId))
-
-  if (!exists) {
-    throw jsonApiError([
-      errorObject('UNKNOWN_ORGANISATION', {
-        source: { pointer: ORGANISATION_POINTER }
-      })
-    ])
-  }
 }
 
 // The rules, section 5.3: a delivery group's organisation never changes,

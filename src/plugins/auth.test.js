@@ -40,6 +40,11 @@ const testOnlyRoutes = [
   },
   {
     method: 'GET',
+    path: '/test-only/artifacts',
+    handler: (request) => request.auth.artifacts
+  },
+  {
+    method: 'GET',
     path: '/test-only/administration',
     options: { auth: { access: { scope: [roles.administrator] } } },
     handler: () => ({ message: 'success' })
@@ -193,6 +198,22 @@ describe('#auth Microsoft Entra ID access tokens', () => {
       })
       expect(response.payload).not.toContain(testUser.name)
       expect(response.payload).not.toContain(testUser.preferred_username)
+      expect(logs).toEqual([])
+    })
+
+    test('keeps the validated token for the on-behalf-of exchange, apart from the credentials', async () => {
+      const token = await signAccessToken({
+        claims: { roles: [roles.dataSteward] }
+      })
+
+      const response = await callWithToken(
+        server,
+        '/test-only/artifacts',
+        token
+      )
+
+      expect(response.statusCode).toBe(200)
+      expect(JSON.parse(response.payload)).toEqual({ accessToken: token })
       expect(logs).toEqual([])
     })
 
@@ -725,10 +746,13 @@ describe('#auth Microsoft Entra ID access tokens', () => {
       await server.stop({ timeout: 0 })
     })
 
-    test('warns once at start-up that protected routes will refuse every request', () => {
+    test('warns once at start-up that protected routes will refuse every request, and that Microsoft Graph calls will fail closed', () => {
       expect(startUpWarnings).toEqual([
         [
           'Microsoft Entra ID is not configured (ENTRA_TENANT_ID, ENTRA_CLIENT_ID, ENTRA_ALLOWED_CLIENT_IDS): every protected route will return 401'
+        ],
+        [
+          'Microsoft Entra ID is not configured (ENTRA_TENANT_ID, ENTRA_CLIENT_ID): people routes that need Microsoft Graph will return 503 DIRECTORY_UNAVAILABLE'
         ]
       ])
     })

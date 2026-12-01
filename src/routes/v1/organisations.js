@@ -57,6 +57,8 @@ const ORGANISATION_ADDRESS = `${LIST_ADDRESS}/{organisationId}`
 const NAME_POINTER = '/data/attributes/name'
 const PARENT_POINTER = '/data/relationships/parentOrganisation'
 const TYPE_POINTER = '/data/relationships/organisationType'
+// Where another resource, such as a delivery group, names its organisation
+const LINKED_ORGANISATION_POINTER = '/data/relationships/organisation'
 
 // The relationships' names in the API, and the fields they're saved in
 const PARENT = 'parentOrganisation'
@@ -148,9 +150,14 @@ function linkage(type, id) {
   return id === undefined ? null : { type, id }
 }
 
-// An organisation as a JSON:API resource. It always has both
-// relationships, with `null` data when it has no parent
-function toResource(organisation) {
+/**
+ * An organisation as a JSON:API resource. It always has both relationships,
+ * with `null` data when it has no parent. Other resources include it, such
+ * as a person's organisation, so every response shows it the same way.
+ * @param {object} organisation as the organisations repository gives it
+ * @returns {object}
+ */
+export function organisationResource(organisation) {
   const { id, parentOrganisationId, organisationTypeCode } = organisation
 
   return {
@@ -168,7 +175,7 @@ function toResource(organisation) {
 
 function organisationResponse(h, organisation) {
   return withEntityTag(
-    h.response({ data: toResource(organisation) }),
+    h.response({ data: organisationResource(organisation) }),
     organisation.systemRevisionNumber
   )
 }
@@ -196,8 +203,27 @@ function changeBy(request) {
   return { userId: request.auth.credentials.user.id, now: new Date() }
 }
 
-async function isKnownParent(db, id) {
+// An ID that isn't a lower-case UUID names no organisation
+async function isKnownOrganisation(db, id) {
   return LOWER_CASE_UUID_PATTERN.test(id) && organisationExists(db, id)
+}
+
+/**
+ * The rules, section 5, step 7, for a resource that links to an
+ * organisation, such as a delivery group: the organisation exists, else 404
+ * UNKNOWN_ORGANISATION ("the Organisation does not exist"). A linkage `id`
+ * that isn't a lower-case UUID names none.
+ * @param {import('mongodb').Db} db
+ * @param {string} organisationId the linkage's `id`, as sent
+ */
+export async function assertOrganisationExists(db, organisationId) {
+  if (!(await isKnownOrganisation(db, organisationId))) {
+    throw jsonApiError([
+      errorObject('UNKNOWN_ORGANISATION', {
+        source: { pointer: LINKED_ORGANISATION_POINTER }
+      })
+    ])
+  }
 }
 
 async function unknownTypeError(db, code) {
@@ -211,7 +237,7 @@ async function unknownTypeError(db, code) {
 }
 
 async function unknownParentError(db, id) {
-  if (await isKnownParent(db, id)) {
+  if (await isKnownOrganisation(db, id)) {
     return null
   }
   return errorObject('UNKNOWN_PARENT_ORGANISATION', {
@@ -356,7 +382,7 @@ const listRoute = {
     })
 
     return {
-      data: organisations.map(toResource),
+      data: organisations.map(organisationResource),
       ...pageLinksAndMeta(LIST_ADDRESS, page, total)
     }
   }

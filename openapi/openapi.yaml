@@ -272,8 +272,9 @@ paths:
       description: >-
         Returns the signed-in user's Microsoft Entra ID Object ID and their catalogue
         roles, read from the access token, so the UI can show or hide what each role
-        can do (BD16). From B7, it also links to their registered person, if there is
-        one. The API still checks the roles on every request.
+        can do (BD16), and links to their registered person, or `null` if they aren't
+        one yet, so the UI can tell a data steward to ask a catalogue administrator
+        to register them (BQ11). The API still checks the roles on every request.
       tags:
         - Signed-in user
       x-roles:
@@ -3814,7 +3815,9 @@ paths:
       description: >-
         Lists registered people, each with their name and email address from
         Microsoft Entra ID and their organisation, so people with the same name can be
-        told apart (S03, A4). A person Entra ID no longer knows has
+        told apart (S03, A4). People are listed in a fixed order, by Entra Object ID,
+        not by name: names aren't stored, so the database can't sort by them. A
+        person Entra ID no longer knows has
         `meta.directoryStatus: notFound`; if Entra ID can't be reached, every person
         has `meta.directoryStatus: unavailable` and no name or email address. Each
         response that includes names or email addresses is recorded in the audit
@@ -3947,8 +3950,11 @@ paths:
       description: >-
         Finds registered people whose name, read from Microsoft Entra ID, matches
         `searchText`, so a person picker never puts a name in an address, which the
-        platform logs in full (BD17). Returns the same details as the list. Nothing is
-        saved, so this needs no `If-Match` and returns 200, not 201.
+        platform logs in full (BD17). Returns the same details as the list, in the
+        same order. Nothing is saved, so this needs no `If-Match` and returns 200, not
+        201. Names aren't stored, so the search runs in Microsoft Entra ID: if it
+        can't be reached, the search fails with 503 `DIRECTORY_UNAVAILABLE` rather
+        than wrongly finding no one.
       tags:
         - People
       x-roles:
@@ -4025,6 +4031,8 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/DirectoryUnavailable'
   /v1/people/{personId}:
     parameters:
       - $ref: '#/components/parameters/PersonId'
@@ -4069,7 +4077,8 @@ paths:
       summary: Search Microsoft Entra ID for someone to register
       description: >-
         Searches Microsoft Entra ID by name, to find someone to register (S03). Returns
-        at most 25 users, each with their Object ID, name and email address only.
+        at most 25 users, each with their Object ID, name and email address only. A
+        user with no display name in Entra ID is left out.
         The words are in the body, never the address (BD17). Nothing is saved, so this
         needs no `If-Match` and returns 200. Each response is recorded in the audit
         stream (who received it, and which Object IDs).
@@ -10462,7 +10471,10 @@ components:
             `INVALID_FORMAT`). At least 2 and at most 100 characters after trimming and
             Unicode NFC normalisation (else `SEARCH_TERMS_TOO_SHORT` or
             `SEARCH_TERMS_TOO_LONG`), and never more than 200 as sent (else
-            `SEARCH_TERMS_TOO_LONG`). The service escapes each word and builds the
+            `SEARCH_TERMS_TOO_LONG`). A name matches when it has a word starting with
+            each search word. A word with no letter or digit, such as a hyphen between
+            names, is left out, and text that leaves fewer than 2 characters to search
+            for gets `SEARCH_TERMS_TOO_SHORT`. Only the first 10 words are used. The service escapes each word and builds the
             Microsoft Graph search itself: the text is never put into a Graph address
             as it is. The pattern is an ECMA-262 regular expression with the Unicode
             (`u`) flag, which `\p{…}` needs.
@@ -10540,6 +10552,7 @@ components:
             - type
             - id
             - attributes
+            - relationships
             - links
           additionalProperties: false
           properties:
@@ -10566,12 +10579,13 @@ components:
                     $ref: '#/components/schemas/CatalogueRole'
             relationships:
               type: object
+              required:
+                - person
               additionalProperties: false
               properties:
                 person:
                   description: >-
-                    The user's registered person, or `null` if they aren't one yet. Sent
-                    from B7.
+                    The user's registered person, or `null` if they aren't one yet.
                   type: object
                   required:
                     - data

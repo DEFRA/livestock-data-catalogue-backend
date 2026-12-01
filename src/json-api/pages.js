@@ -35,12 +35,32 @@ export function requestedPage(query) {
   return { number, size, skip: (number - FIRST_PAGE) * size }
 }
 
-function pageAddress(path, number, size) {
+function pageAddress(path, number, size, otherParameters) {
   const query = new URLSearchParams({
+    ...otherParameters,
     [PAGE_NUMBER]: String(number),
     [PAGE_SIZE]: String(size)
   })
   return `${path}?${query}`
+}
+
+function totalPagesOf(total, size) {
+  return Math.ceil(total / size)
+}
+
+/**
+ * The `meta` of a page of a list: how many items there are, and the page
+ * (API, section 4.4). A search sent by POST has no page links, so it gives
+ * only this.
+ * @param {{ number: number, size: number }} page
+ * @param {number} total how many items the list holds
+ * @returns {{ total: number, page: { number: number, size: number, totalPages: number } }}
+ */
+export function pageMeta({ number, size }, total) {
+  return {
+    total,
+    page: { number, size, totalPages: totalPagesOf(total, size) }
+  }
 }
 
 /**
@@ -50,12 +70,20 @@ function pageAddress(path, number, size) {
  * @param {string} path the list's address, such as `/v1/organisations`
  * @param {{ number: number, size: number }} page
  * @param {number} total how many items the list holds
+ * @param {Record<string, string>} [otherParameters] query parameters each
+ *   link keeps, such as `include`, validated by the route
  * @returns {{ links: object, meta: object }}
  */
-export function pageLinksAndMeta(path, { number, size }, total) {
-  const totalPages = Math.ceil(total / size)
+export function pageLinksAndMeta(
+  path,
+  { number, size },
+  total,
+  otherParameters = {}
+) {
+  const totalPages = totalPagesOf(total, size)
   const lastPage = Math.max(totalPages, FIRST_PAGE)
-  const address = (pageNumber) => pageAddress(path, pageNumber, size)
+  const address = (pageNumber) =>
+    pageAddress(path, pageNumber, size, otherParameters)
 
   return {
     links: {
@@ -66,6 +94,6 @@ export function pageLinksAndMeta(path, { number, size }, total) {
       next: number < totalPages ? address(number + 1) : null,
       last: address(lastPage)
     },
-    meta: { total, page: { number, size, totalPages } }
+    meta: pageMeta({ number, size }, total)
   }
 }

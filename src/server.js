@@ -12,6 +12,7 @@ import { securityHeaders } from '#/plugins/security-headers.js'
 import { router } from '#/plugins/router.js'
 import { requestLogger } from '#/plugins/request-logger.js'
 import { mongoDb } from '#/plugins/mongodb.js'
+import { peopleDirectory } from '#/plugins/people-directory.js'
 import { failAction } from '#/common/helpers/fail-action.js'
 import { MAX_PAYLOAD_BYTES } from '#/common/constants/limits.js'
 import { assertEveryRouteIsProtected } from '#/common/helpers/start-up-checks.js'
@@ -72,6 +73,7 @@ export async function createServer() {
   // pulse          - provides shutdown handlers
   // mongoDb        - sets up mongo connection pool and attaches to `server` and `request` objects
   // entraAuth      - validates Microsoft Entra ID access tokens; the default for every route
+  // peopleDirectory - people's names from Microsoft Entra ID, through Microsoft Graph
   // rateLimiter    - per-user rate limits on the routes that name one
   // securityHeaders - Content-Security-Policy on every response
   // jsonApi        - JSON:API content negotiation, error responses and Cache-Control
@@ -89,6 +91,13 @@ export async function createServer() {
     {
       plugin: entraAuth,
       options: config.get('entra')
+    },
+    {
+      plugin: peopleDirectory,
+      options: {
+        entra: config.get('entra'),
+        microsoftGraph: config.get('microsoftGraph')
+      }
     },
     {
       plugin: rateLimiter,

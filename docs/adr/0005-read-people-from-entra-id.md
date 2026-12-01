@@ -1,8 +1,8 @@
 # 5. Read people's names from Microsoft Entra ID
 
-- Status: proposed. Needs the security reviewer, the Cloud Centre of Excellence (CCoE) and the architect to agree (BD8), and the on-behalf-of spike ([LDATSPR-61](https://eaflood.atlassian.net/browse/LDATSPR-61)) to pass in `dev` before B7 is deployed
-- Date: 1 December 2026
-- Jira: [LDATSPR-12](https://eaflood.atlassian.net/browse/LDATSPR-12)
+- Status: proposed. Needs the security reviewer, the Cloud Centre of Excellence (CCoE) and the architect to agree (BD8), and the on-behalf-of spike ([LDATSPR-61](https://eaflood.atlassian.net/browse/LDATSPR-61)) to pass in `dev` before B7 is deployed. Built as option A in B7 and tested against stubs only (BD12)
+- Date: 1 December 2026, updated with the decision as built on 1 December 2026
+- Jira: [LDATSPR-12](https://eaflood.atlassian.net/browse/LDATSPR-12), built in [LDATSPR-18](https://eaflood.atlassian.net/browse/LDATSPR-18)
 
 ## Context
 
@@ -40,6 +40,20 @@ Either way:
 - People are searched with POST, so names never appear in an address, which CDP's proxies log in full (BD17).
 - Each response that includes names or email addresses records who received them, and which people by ID, in the audit stream (GOV.UK API standards).
 
+## As built (B7)
+
+Option A is built, behind small modules, so the spike can change how the token is got without changing the rest:
+
+- **Web identity token:** [src/clients/web-identity.js](../../src/clients/web-identity.js) uses `@defra/hapi-auth-oidc`'s `WebIdentityTokenProvider` (0.6.1, as the frontend), for the audience `ENTRA_FEDERATED_CREDENTIAL_AUDIENCE`. Its own STS client has no timeout, so each STS call it makes is given `ENTRA_TOKEN_TIMEOUT_MILLISECONDS`. It's made on first use, so the service starts without AWS credentials. It renews the token a minute before it expires, and an expired token (which the library gives back when STS fails) is never sent.
+- **On-behalf-of exchange:** [src/clients/entra-on-behalf-of.js](../../src/clients/entra-on-behalf-of.js) posts to Entra ID's v2.0 token endpoint with Node's built-in `fetch`, not `@azure/identity`, which isn't added unless the spike shows it's needed. It runs only after the user's access token is validated (the auth plugin keeps the token in `request.auth.artifacts`), asks for `https://graph.microsoft.com/User.ReadBasic.All` by name, never `.default`, and never asks for an app-only token. Each user's Graph token is kept for that user only, by their validated Entra Object ID, until a minute before it expires, for at most 1,000 users, and never logged. Calls for the same user at the same moment share one exchange.
+- **Graph:** [src/clients/microsoft-graph.js](../../src/clients/microsoft-graph.js) has no Graph SDK, so there's no `debugLogging` to turn on. Every address, including `@odata.nextLink`, must start with `MICROSOFT_GRAPH_BASE_URL` on the constant origin `https://graph.microsoft.com`, checked before the token is asked for, and the service won't start if the setting is anywhere else. Redirects are refused. Entra Object IDs must be lower-case GUIDs and are encoded; search words are limited and escaped inside quotes. Responses are checked against a schema. A 429 stops that user's Graph calls until its `Retry-After` has passed, without holding back other users, and a search's pages together have twice one call's timeout.
+- **Name cache:** [src/clients/people-directory.js](../../src/clients/people-directory.js) keeps names and email addresses for `PEOPLE_CACHE_SECONDS` (600 at most) and for at most 5,000 people, on each instance. Failures aren't kept. It's shared by every user who may read people's details: data stewards and administrators, who could each read the same names from Entra ID with `User.ReadBasic.All`. Revisit this before names are shown to catalogue users (B8), or if guest accounts are ever given a role.
+- **Registered people search:** names aren't stored, so `POST /v1/people/searches` searches Entra ID (up to 5 pages of 999 matches) and keeps the registered people. If Entra ID had more matches, a warning is logged without the words. It fails with 503 rather than finding no one.
+- **"Personal data provided":** sent to the CDP audit stream with `@defra/cdp-auditing`'s `audit`, with IDs only. The audit plugin in B8 takes it over, with one shared log destination.
+- **Failures** are logged with a reason code, the HTTP status and an error code only.
+
+The spike (LDATSPR-61) must also confirm that AWS STS is reached from the service, through the proxy or directly, with the SDK client that `@defra/hapi-auth-oidc` makes.
+
 ## Consequences
 
 Good:
@@ -51,7 +65,9 @@ Good:
 Bad:
 
 - Every page that shows people depends on Microsoft Graph. The cache and the `directoryStatus` fallback limit the effect when it's slow or down, but registering people stops while it's unreachable.
-- Option A isn't proved yet with a federated credential. Until the spike passes, B7's Graph client is built and tested against a mock only.
+- Option A isn't proved yet with a federated credential. Until the spike passes, B7's Graph client is built and tested against stubs only, and isn't deployed.
+- Names aren't stored, so the people list is in Entra Object ID order, not by name, and the registered people search depends on Entra ID's own search.
+- The audit stream keeps who received people's details, by ID, indefinitely, and the name cache holds names and email addresses in memory: both are for the DPIA and the privacy notice.
 - Reading staff names from Entra ID is a new data flow. The data protection lead is told, for the DPIA and the privacy notice, and the Entra ID App Registration request asks for the permission and the federated credential before it's sent.
 
 ## Alternatives considered

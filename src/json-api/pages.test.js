@@ -4,6 +4,7 @@ import {
   DEFAULT_PAGE_SIZE,
   MAX_PAGE_SIZE,
   pageLinksAndMeta,
+  pageMeta,
   pageQueryParameters,
   requestedPage
 } from './pages.js'
@@ -102,6 +103,35 @@ describe('#pages of a list', () => {
       expect(meta).toEqual({
         total: 25,
         page: { number: 9, size: 10, totalPages: 3 }
+      })
+    })
+
+    test('keep the other query parameters the route allows, such as include', () => {
+      const { links } = pageLinksAndMeta(
+        '/v1/people',
+        { number: 2, size: 10 },
+        25,
+        {
+          include: 'organisation'
+        }
+      )
+
+      expect(links).toEqual({
+        self: '/v1/people?include=organisation&page%5Bnumber%5D=2&page%5Bsize%5D=10',
+        first:
+          '/v1/people?include=organisation&page%5Bnumber%5D=1&page%5Bsize%5D=10',
+        prev: '/v1/people?include=organisation&page%5Bnumber%5D=1&page%5Bsize%5D=10',
+        next: '/v1/people?include=organisation&page%5Bnumber%5D=3&page%5Bsize%5D=10',
+        last: '/v1/people?include=organisation&page%5Bnumber%5D=3&page%5Bsize%5D=10'
+      })
+    })
+  })
+
+  describe('meta on its own', () => {
+    test('gives the total and the page, for a search sent by POST', () => {
+      expect(pageMeta({ number: 1, size: 10 }, 11)).toEqual({
+        total: 11,
+        page: { number: 1, size: 10, totalPages: 2 }
       })
     })
   })
