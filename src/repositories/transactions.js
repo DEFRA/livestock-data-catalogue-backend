@@ -72,6 +72,11 @@ export async function writeWithFollowUp(
   { client, transactionsSupported, logger },
   { write, followUp, recordId }
 ) {
+  // Checked before anything is written, so a wrong ID is a mistake found
+  // at once, never a failure to log a missing follow-up later
+  const record =
+    recordId === undefined ? {} : { record: { id: idToText(recordId) } }
+
   if (transactionsSupported) {
     return client.withSession((session) =>
       session.withTransaction(async () => {
@@ -88,8 +93,6 @@ export async function writeWithFollowUp(
     await followUp(undefined, result)
     return { result, followUpWritten: true }
   } catch (error) {
-    const record =
-      recordId === undefined ? {} : { record: { id: idToText(recordId) } }
     logger.error(
       { ...record, error: errorLogFields(error) },
       'A follow-up write failed after its main write was saved without a transaction, so a change history entry may be missing'
