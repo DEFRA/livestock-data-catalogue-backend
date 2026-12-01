@@ -3391,6 +3391,18 @@ paths:
         - CatalogueUser
         - DataSteward
         - Administrator
+      parameters:
+        - name: If-None-Match
+          in: header
+          required: false
+          description: >-
+            Optional. The `ETag` from an earlier read, for example `"7"`. If the
+            organisation is still at that revision, the answer is 304 with no body.
+            Responses are `no-store`, so the UI has no need to send it.
+          schema:
+            type: string
+            maxLength: 100
+          example: '"7"'
       responses:
         '200':
           description: The organisation.
@@ -3404,6 +3416,13 @@ paths:
               examples:
                 organisation:
                   $ref: '#/components/examples/OrganisationDocument'
+        '304':
+          description: >-
+            The organisation is still at the revision sent in `If-None-Match`, so it
+            isn't sent again (RFC 9110, conditional requests).
+          headers:
+            ETag:
+              $ref: '#/components/headers/ResourceETag'
         '400':
           $ref: '#/components/responses/InvalidQueryParameter'
         '401':
@@ -9862,7 +9881,9 @@ components:
         parentOrganisation:
           description: >-
             The organisation it's part of, or `null` (S01). An organisation can't be its
-            own ancestor.
+            own ancestor (422 `CIRCULAR_HIERARCHY`). A linkage `id` that isn't a UUID,
+            or that names no organisation, gets 404 `UNKNOWN_PARENT_ORGANISATION`: "the
+            parent Organisation does not exist".
           type: object
           required:
             - data
@@ -9908,7 +9929,9 @@ components:
     OrganisationUpdateRequest:
       description: >-
         A change to an organisation. Send only the members to change. `null` removes an
-        optional attribute; the name can't be removed.
+        optional attribute or the parent. The name and the organisation type can't be
+        removed: `null`, or a name that's empty once trimmed, gets 400 `REQUIRED`.
+        Saving the values it already has changes nothing: the revision stays the same.
       type: object
       required:
         - data
