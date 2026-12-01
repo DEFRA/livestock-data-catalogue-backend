@@ -1,8 +1,6 @@
-import { MongoServerError } from 'mongodb'
-
-import { DUPLICATE_KEY_ERROR_CODE } from '#/common/constants/database.js'
 import { MAX_REFERENCE_LIST_VALUES } from '#/common/constants/limits.js'
 import { referenceValueFieldNames } from '#/database/validators/reference-values.js'
+import { isDuplicateKey } from '#/repositories/duplicate-keys.js'
 import { newId } from '#/repositories/ids.js'
 import {
   caseInsensitiveQueryOptions,
@@ -75,12 +73,6 @@ async function findWhatIsInUse(collection, { code, name }, duplicateKeyError) {
   }
 
   return { codeInUse, nameInUse }
-}
-
-function isDuplicateKey(error) {
-  return (
-    error instanceof MongoServerError && error.code === DUPLICATE_KEY_ERROR_CODE
-  )
 }
 
 /**
