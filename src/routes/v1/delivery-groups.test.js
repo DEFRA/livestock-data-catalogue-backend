@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
 
+import { ReadPreference } from 'mongodb'
+
 import { roles } from '#/common/constants/roles.js'
 import { collectionNames } from '#/database/collection-names.js'
 import { idFromText } from '#/repositories/ids.js'
@@ -1228,6 +1230,26 @@ describe('#delivery groups', () => {
   })
 
   describe('safe concurrent editing (ETag and If-Match)', () => {
+    test('checks a change against the primary’s copy, so a secondary that is behind cannot give an old revision', async () => {
+      const deliveryGroup = await createDeliveryGroup('Example Delivery Group')
+      const findOne = vi.spyOn(
+        Object.getPrototypeOf(
+          server.db.collection(collectionNames.deliveryGroups)
+        ),
+        'findOne'
+      )
+
+      const response = await change(deliveryGroup, {
+        attributes: { name: 'Example Renamed Delivery Group' }
+      })
+
+      expect(response.statusCode).toBe(200)
+      await expectResponseToMatchOpenApi(response, CHANGE)
+      expect(findOne).toHaveBeenCalledWith(
+        { _id: idFromText(deliveryGroup.id) },
+        expect.objectContaining({ readPreference: ReadPreference.PRIMARY })
+      )
+    })
     test('refuses a change without If-Match with 428 REVISION_REQUIRED', async () => {
       const deliveryGroup = await createDeliveryGroup('Example Delivery Group')
 

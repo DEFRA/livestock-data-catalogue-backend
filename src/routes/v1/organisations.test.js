@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { setTimeout as wait } from 'node:timers/promises'
 
+import { ReadPreference } from 'mongodb'
+
 import { MAX_ORGANISATIONS_IN_HIERARCHY } from '#/common/constants/limits.js'
 import { roles } from '#/common/constants/roles.js'
 import { collectionNames } from '#/database/collection-names.js'
@@ -1555,6 +1557,26 @@ describe('#organisations', () => {
   })
 
   describe('safe concurrent editing (ETag and If-Match)', () => {
+    test('checks a change against the primary’s copy, so a secondary that is behind cannot give an old revision', async () => {
+      const agency = await createOrganisation('Example Agency')
+      const findOne = vi.spyOn(
+        Object.getPrototypeOf(
+          server.db.collection(collectionNames.organisations)
+        ),
+        'findOne'
+      )
+
+      const response = await change(agency, {
+        attributes: { name: 'Example Animal Agency' }
+      })
+
+      expect(response.statusCode).toBe(200)
+      await expectResponseToMatchOpenApi(response, CHANGE)
+      expect(findOne).toHaveBeenCalledWith(
+        { _id: idFromText(agency.id) },
+        expect.objectContaining({ readPreference: ReadPreference.PRIMARY })
+      )
+    })
     test('refuses a change without If-Match with 428 REVISION_REQUIRED', async () => {
       const agency = await createOrganisation('Example Agency')
 
