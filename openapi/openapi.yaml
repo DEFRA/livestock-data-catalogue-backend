@@ -39,9 +39,12 @@ info:
       numbers, and a number with a fraction is refused.
     - **Text** a person types is trimmed and normalised to Unicode NFC. Text that's
       empty once trimmed counts as not sent, so a required member gets 400 `REQUIRED`
-      and an optional one is left out. Control characters, and invisible formatting
-      characters such as zero-width spaces and direction overrides, get 400
-      `INVALID_FORMAT`, except line breaks in descriptions and other longer text.
+      and an optional one is left out. Characters a person can't see, or that change
+      how the text around them is shown, get 400 `INVALID_FORMAT`: control
+      characters, format characters (such as zero-width spaces, direction marks and
+      overrides, and tag characters), private-use characters, lone surrogates, line
+      and paragraph separators, characters that show as blank, and variation
+      selectors. Only longer text, such as a description, may have line breaks.
     - **Query parameters** are only those each operation lists. Any other, including a
       nested one such as `filter[a][b]`, gets 400 `INVALID_QUERY_PARAMETER`. Sparse
       fieldsets (`fields`) aren't supported. Nothing personal is ever sent in a query
