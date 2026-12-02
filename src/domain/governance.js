@@ -30,10 +30,15 @@ import {
 export const ASSIGNMENTS = 'governanceAssignments'
 export const CUSTODIANS = 'custodians'
 
-/** What can stop a governance change, by its error code (rules, section 11). */
+/**
+ * What can stop a governance change: its error code (rules, section 11),
+ * or for the same key as a withdrawn assignment, which is answered with
+ * ASSIGNMENT_OVERLAP in its own words.
+ */
 export const governanceProblems = Object.freeze({
   dataOwnerOverlap: 'DATA_OWNER_OVERLAP',
   assignmentOverlap: 'ASSIGNMENT_OVERLAP',
+  sameKeyAsWithdrawn: 'SAME_KEY_AS_WITHDRAWN',
   custodianAlreadyFromDate: 'CUSTODIAN_ALREADY_FROM_DATE',
   listFull: 'LIST_FULL',
   needsDataOwner: 'DEPRECATED_NEEDS_DATA_OWNER',
@@ -99,9 +104,11 @@ function hasSameKey(first, second) {
  * What stops an assignment holding its period among the data asset's
  * others, if anything (S17; rules, section 6): Data Owner periods never
  * overlap (DATA_OWNER_OVERLAP), and the same person never holds the same
- * role in overlapping periods, or twice from the same date
- * (ASSIGNMENT_OVERLAP). Withdrawn assignments are never current, so their
- * periods don't count (BQ13), and a withdrawn one has no problem.
+ * role in overlapping periods (ASSIGNMENT_OVERLAP), or twice from the same
+ * date, even when one was withdrawn, because the person, role and start
+ * date are its key (`sameKeyAsWithdrawn`). Withdrawn assignments are never
+ * current, so their periods don't count (BQ13), and a withdrawn one has no
+ * problem.
  * @param {object[]} assignments the data asset's assignments
  * @param {{ id?: string, personId: string, governanceRoleCode: string, effectiveFromDate: Date, effectiveToDate?: Date, withdrawnFlag?: boolean }} assignment
  *   a new one, or one of them as a change leaves it
@@ -125,11 +132,14 @@ export function assignmentPeriodProblem(assignments, assignment) {
     return governanceProblems.dataOwnerOverlap
   }
 
-  const holdsItTwice =
-    overlapping.some((other) => holdsSameRole(other, assignment)) ||
-    others.some((other) => hasSameKey(other, assignment))
+  if (overlapping.some((other) => holdsSameRole(other, assignment))) {
+    return governanceProblems.assignmentOverlap
+  }
 
-  return holdsItTwice ? governanceProblems.assignmentOverlap : null
+  // Only a withdrawn one can have the same key without overlapping
+  return others.some((other) => hasSameKey(other, assignment))
+    ? governanceProblems.sameKeyAsWithdrawn
+    : null
 }
 
 function isListFull(dataAsset, member) {

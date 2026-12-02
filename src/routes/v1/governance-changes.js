@@ -47,15 +47,26 @@ const LIST_FULL_DETAILS = Object.freeze({
   [CUSTODIANS]: `A data asset can have up to ${MAX_DATA_ASSET_LIST_ITEMS.custodians} data custodians`
 })
 
+// The person, role and start date are an assignment's key, also when it
+// was withdrawn (data model, section 3.1.2)
+const SAME_KEY_AS_WITHDRAWN_DETAIL =
+  'This person already had this role from this date, in an assignment that was withdrawn. Choose another date'
+
 /**
  * The error for a problem the governance rules found (rules, section 6).
  * @param {string} problem one of `governanceProblems`
  * @param {string} member `ASSIGNMENTS` or `CUSTODIANS`: the list it's in
  */
 export function governanceProblemError(problem, member) {
-  return problem === governanceProblems.listFull
-    ? refusedError(problem, { detail: LIST_FULL_DETAILS[member] })
-    : refusedError(problem)
+  if (problem === governanceProblems.listFull) {
+    return refusedError(problem, { detail: LIST_FULL_DETAILS[member] })
+  }
+  if (problem === governanceProblems.sameKeyAsWithdrawn) {
+    return refusedError(governanceProblems.assignmentOverlap, {
+      detail: SAME_KEY_AS_WITHDRAWN_DETAIL
+    })
+  }
+  return refusedError(problem)
 }
 
 /**

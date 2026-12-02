@@ -440,6 +440,31 @@ describe('#data assets: governance assignments (S17, BQ13, BQ26)', () => {
       expect(codesOf(response)).toEqual(['ASSIGNMENT_OVERLAP'])
     })
 
+    test('the same person, role and start date as a withdrawn assignment, its key, gets 409 ASSIGNMENT_OVERLAP in its own words', async () => {
+      await checked(
+        change(identifiers.draft, itemIds.owner, {
+          attributes: { withdrawnFlag: true }
+        }),
+        CHANGE
+      )
+
+      const response = await checked(
+        add(
+          identifiers.draft,
+          owner('owner', { effectiveFromDate: '2026-01-01' }),
+          { ifMatch: '"2"' }
+        ),
+        ADD
+      )
+
+      expect(response.statusCode).toBe(409)
+      expect(bodyOf(response).errors[0]).toMatchObject({
+        code: 'ASSIGNMENT_OVERLAP',
+        detail:
+          'This person already had this role from this date, in an assignment that was withdrawn. Choose another date'
+      })
+    })
+
     test('A8: a data asset with 200 assignments gets 409 LIST_FULL', async () => {
       await insertDataAssets(
         server.db,

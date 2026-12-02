@@ -2273,7 +2273,8 @@ paths:
           description: |-
             - `DATA_OWNER_OVERLAP`: "end the current Data Owner assignment first" (S17)
             - `ASSIGNMENT_OVERLAP`: the same person already holds this role in an
-              overlapping period
+              overlapping period, or held it from the same date in an assignment that
+              was withdrawn (the person, role and start date are its key)
             - `LIST_FULL`: "A data asset can have up to 200 assignments"
             - `RETIRED_IS_READ_ONLY`: a retired data asset can't change
             - `ID_MISMATCH`: the body's `type` isn't `dataAssetGovernanceAssignments`
@@ -2549,6 +2550,9 @@ paths:
           description: |-
             - `NO_CURRENT_DATA_OWNER`: there's no current Data Owner with no end date
             - `DATA_OWNER_OVERLAP`: the new owner's period would overlap another
+            - `ASSIGNMENT_OVERLAP`: the new owner was already the Data Owner from the
+              same date, in an assignment that was withdrawn (the person, role and
+              start date are its key)
             - `DEPRECATED_DATA_OWNER_GAP`: "The new data owner must start the day after
               [owner] stops, because catalogue users can still see this data asset"
             - `LIST_FULL`: "A data asset can have up to 200 assignments"
@@ -2557,6 +2561,7 @@ paths:
           x-error-codes:
             - NO_CURRENT_DATA_OWNER
             - DATA_OWNER_OVERLAP
+            - ASSIGNMENT_OVERLAP
             - DEPRECATED_DATA_OWNER_GAP
             - LIST_FULL
             - RETIRED_IS_READ_ONLY

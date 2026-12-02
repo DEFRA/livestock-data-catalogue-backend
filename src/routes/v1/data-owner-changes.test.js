@@ -346,6 +346,23 @@ describe('#data assets: change the Data Owner (S17, D39)', () => {
       expect(codesOf(response)).toEqual(['DATA_OWNER_OVERLAP'])
     })
 
+    test('a new Data Owner who was the Data Owner from the same date in a withdrawn assignment: 409 ASSIGNMENT_OVERLAP', async () => {
+      await draftWithOwners('DA89114', [
+        assignmentWithId(itemIds.owner, seeded.personIds.owner, 'DATA_OWNER'),
+        assignmentWithId(
+          itemIds.secondSteward,
+          seeded.personIds.otherSteward,
+          'DATA_OWNER',
+          { from: daysFromToday(31), withdrawn: true }
+        )
+      ])
+
+      const response = await changeOwner('DA89114')
+
+      expect(response.statusCode).toBe(409)
+      expect(codesOf(response)).toEqual(['ASSIGNMENT_OVERLAP'])
+    })
+
     test('A8: a data asset with 200 assignments: 409 LIST_FULL', async () => {
       await draftWithOwners('DA89113', [
         assignmentWithId(itemIds.owner, seeded.personIds.owner, 'DATA_OWNER'),

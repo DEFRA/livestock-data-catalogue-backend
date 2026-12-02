@@ -151,10 +151,10 @@ describe('#governance (S17)', () => {
       ).toBeNull()
     })
 
-    test('the same person, role and start date as a withdrawn assignment is the same key, so it gets ASSIGNMENT_OVERLAP', () => {
+    test('the same person, role and start date as a withdrawn assignment is the same key: sameKeyAsWithdrawn', () => {
       expect(
         assignmentPeriodProblem([steward({ withdrawn: true })], steward())
-      ).toBe('ASSIGNMENT_OVERLAP')
+      ).toBe('SAME_KEY_AS_WITHDRAWN')
     })
 
     test('an assignment is never compared with itself, and a withdrawn one has no problem', () => {
