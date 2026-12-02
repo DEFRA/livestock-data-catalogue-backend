@@ -257,36 +257,10 @@ async function checkedChange(request, { stored, changes, relationships }) {
   }
 }
 
-async function changeDataAssetDetails(request, h) {
-  const {
-    user,
-    today,
-    dataAsset: stored,
-    revision
-  } = request.app.dataAssetChange
-  const { relationships, ...content } = dataAssetChangeContent(
-    request.payload,
-    stored.identifier
-  )
-  const changes = changesToDataAsset(
-    stored,
-    requestedDataAssetFields({ ...content, relationships })
-  )
-
-  // Saving the values it already has changes nothing (D40)
-  if (!changesAnything(changes)) {
-    return changedDataAssetResponse(request, h, stored, {
-      user,
-      today,
-      returnedToDraft: false
-    })
-  }
-
-  const { effect, setKeywords } = await checkedChange(request, {
-    stored,
-    changes,
-    relationships
-  })
+// The rules, section 5, steps 13 and 14: the stamp, then the write, with
+// the change's history entries, and the audit event and log line
+async function saveChange(request, { stored, changes, effect, setKeywords }) {
+  const { user, today, revision } = request.app.dataAssetChange
   const after = changedDataAsset(stored, changes)
   const keywordNames = await keywordNamesFor(request.db, {
     stored,
@@ -325,6 +299,40 @@ async function changeDataAssetDetails(request, h) {
       ? { memberNames: auditedMemberNames(recorded, effect.returnedToDraft) }
       : {}
   )
+  return dataAsset
+}
+
+async function changeDataAssetDetails(request, h) {
+  const { user, today, dataAsset: stored } = request.app.dataAssetChange
+  const { relationships, ...content } = dataAssetChangeContent(
+    request.payload,
+    stored.identifier
+  )
+  const changes = changesToDataAsset(
+    stored,
+    requestedDataAssetFields({ ...content, relationships })
+  )
+
+  // Saving the values it already has changes nothing (D40)
+  if (!changesAnything(changes)) {
+    return changedDataAssetResponse(request, h, stored, {
+      user,
+      today,
+      returnedToDraft: false
+    })
+  }
+
+  const { effect, setKeywords } = await checkedChange(request, {
+    stored,
+    changes,
+    relationships
+  })
+  const dataAsset = await saveChange(request, {
+    stored,
+    changes,
+    effect,
+    setKeywords
+  })
 
   return changedDataAssetResponse(request, h, dataAsset, {
     user,

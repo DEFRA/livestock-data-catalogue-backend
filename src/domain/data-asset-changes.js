@@ -22,6 +22,8 @@ import {
 // IDs and codes as text, business dates as Dates, lists as arrays.
 
 const LIST = 'list'
+const TITLE_NAME = 'titleName'
+const DESCRIPTION = 'description'
 
 function member(name, field = name, kind = 'value') {
   return Object.freeze({ name, field, kind })
@@ -34,8 +36,8 @@ function member(name, field = name, kind = 'value') {
  * the embedded lists change only in their own ways (rules, section 5.3).
  */
 export const CHANGEABLE_MEMBERS = Object.freeze([
-  member('titleName'),
-  member('description'),
+  member(TITLE_NAME),
+  member(DESCRIPTION),
   member('accessRightsDescription'),
   member('provenanceDescription'),
   member('spatialCoverageDescription'),
@@ -68,14 +70,10 @@ const MEMBER_BY_FIELD = new Map(
 )
 
 // Needed to save, so a change can replace them but never remove them
-const REQUIRED_FIELDS = Object.freeze(['titleName', 'description'])
+const REQUIRED_FIELDS = Object.freeze([TITLE_NAME, DESCRIPTION])
 
 // What the search words are made of (rules, section 10)
-const SEARCHED_FIELDS = Object.freeze([
-  'titleName',
-  'description',
-  'keywordIds'
-])
+const SEARCHED_FIELDS = Object.freeze([TITLE_NAME, DESCRIPTION, 'keywordIds'])
 
 // Lists whose items the change history holds by their code, rather than
 // by their ID and name, as keywords are

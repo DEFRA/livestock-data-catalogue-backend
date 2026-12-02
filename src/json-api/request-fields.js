@@ -29,6 +29,10 @@ export const SEARCH_TEXT_TOO_SHORT = 'searchText.tooShort'
 export const SEARCH_TEXT_TOO_LONG = 'searchText.tooLong'
 const SEARCH_TEXT_NOT_ALLOWED = 'string.pattern.base'
 
+// Joi's error types for empty text and a value of the wrong type
+const EMPTY_TEXT = 'string.empty'
+const NOT_TEXT = 'string.base'
+
 const SEARCH_TEXT_ERROR_TYPES = Object.freeze({
   [searchTextProblems.tooShort]: SEARCH_TEXT_TOO_SHORT,
   [searchTextProblems.tooLong]: SEARCH_TEXT_TOO_LONG,
@@ -50,7 +54,7 @@ function toSearchTerms(value, helpers) {
 // not missing
 function reportEmptyAsTooShort(problems) {
   for (const problem of problems) {
-    if (problem.code === 'string.empty') {
+    if (problem.code === EMPTY_TEXT) {
       problem.code = SEARCH_TEXT_TOO_SHORT
     }
   }
@@ -182,8 +186,8 @@ export const requestFields = Object.freeze({
     .error(
       reportAs({
         'any.only': UNKNOWN_LANGUAGE,
-        'string.base': UNKNOWN_LANGUAGE,
-        'string.empty': UNKNOWN_LANGUAGE
+        [NOT_TEXT]: UNKNOWN_LANGUAGE,
+        [EMPTY_TEXT]: UNKNOWN_LANGUAGE
       })
     ),
   // A business date, as YYYY-MM-DD: never a date and time (S06), and a real
@@ -194,7 +198,7 @@ export const requestFields = Object.freeze({
       [NOT_A_DATE]: '{{#label}} must be a date as YYYY-MM-DD',
       [NOT_A_REAL_DATE]: '{{#label}} must be a real date'
     })
-    .error(reportAs({ 'string.base': NOT_A_DATE, 'string.empty': NOT_A_DATE })),
+    .error(reportAs({ [NOT_TEXT]: NOT_A_DATE, [EMPTY_TEXT]: NOT_A_DATE })),
   // A data asset's review frequency: a whole number of months from 1 to 120
   // (S06, D29), sent as a JSON number, never as text
   reviewFrequency: Joi.number()
@@ -236,7 +240,7 @@ const REQUIRED = 'any.required'
 
 // Text that's empty once trimmed, or `null` where a value is expected
 function isRemoval({ code, value }) {
-  return code === 'string.empty' || (code.endsWith('.base') && value === null)
+  return code === EMPTY_TEXT || (code.endsWith('.base') && value === null)
 }
 
 function reportRemovalsAsRequired(problems) {

@@ -35,6 +35,10 @@ export const publicationCheckCodes = Object.freeze({
 })
 
 const codes = publicationCheckCodes
+const CREATION_DATE = 'creationDate'
+const CREATION_DATE_NAME = 'Creation Date'
+const MODIFICATION_DATE = 'modificationDate'
+const VALID_FROM_DATE = 'validFromDate'
 const ONE_DATA_OWNER = 1
 
 // Check 1: each "publish" attribute, by the field it's saved in, its API
@@ -47,9 +51,9 @@ const PUBLISH_ATTRIBUTES = Object.freeze([
   ],
   ['provenanceDescription', 'provenanceDescription', 'Provenance Description'],
   ['creatorPersonId', 'creator', 'Creator'],
-  ['creationDate', 'creationDate', 'Creation Date'],
-  ['modificationDate', 'modificationDate', 'Modification Date'],
-  ['validFromDate', 'validFromDate', 'Valid From Date'],
+  [CREATION_DATE, CREATION_DATE, CREATION_DATE_NAME],
+  [MODIFICATION_DATE, MODIFICATION_DATE, 'Modification Date'],
+  [VALID_FROM_DATE, VALID_FROM_DATE, 'Valid From Date'],
   ['metadataDate', 'metadataDate', 'Metadata Date'],
   ['dataAssetTypeCode', 'dataAssetType', 'Data Asset Type'],
   ['domainCode', 'domain', 'Domain'],
@@ -86,21 +90,21 @@ const REQUIRED_LISTS = Object.freeze([
  */
 export const DATE_PAIRS = Object.freeze([
   Object.freeze({
-    later: 'modificationDate',
+    later: MODIFICATION_DATE,
     laterName: 'Modification Date',
-    earlier: 'creationDate',
-    earlierName: 'Creation Date'
+    earlier: CREATION_DATE,
+    earlierName: CREATION_DATE_NAME
   }),
   Object.freeze({
     later: 'acceptanceDate',
     laterName: 'Acceptance Date',
-    earlier: 'creationDate',
-    earlierName: 'Creation Date'
+    earlier: CREATION_DATE,
+    earlierName: CREATION_DATE_NAME
   }),
   Object.freeze({
     later: 'validToDate',
     laterName: 'Valid To Date',
-    earlier: 'validFromDate',
+    earlier: VALID_FROM_DATE,
     earlierName: 'Valid From Date'
   }),
   Object.freeze({

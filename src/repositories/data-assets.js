@@ -49,6 +49,7 @@ import {
 // case, in any publication state, which the unique index enforces.
 
 const TITLE_NAME = 'titleName'
+const PUBLICATION_STATE = 'publicationStateCode'
 // A saved change is the next revision
 const NEXT_REVISION = 1
 
@@ -59,7 +60,7 @@ const SHOWN_FIELDS = shownFieldsProjection([
   TITLE_NAME,
   'description',
   'organisationId',
-  'publicationStateCode',
+  PUBLICATION_STATE,
   'dataAssetTypeCode',
   'domainCode',
   'lifecycleStateCode',
@@ -98,7 +99,7 @@ const SHOWN_FIELDS = shownFieldsProjection([
 // What decides whether a user can see a data asset that links to another
 const VISIBILITY_FIELDS = shownFieldsProjection([
   'identifier',
-  'publicationStateCode',
+  PUBLICATION_STATE,
   'governanceAssignments'
 ])
 
@@ -127,7 +128,7 @@ export const dataAssetOutcomes = Object.freeze({
 // keywords. The Metadata Date is set on every change
 const CHANGEABLE_FIELDS = new Set([
   ...CHANGEABLE_MEMBERS.map(({ field }) => field),
-  'publicationStateCode',
+  PUBLICATION_STATE,
   'systemSearchWords',
   'systemSearchTitleWords',
   'systemSearchKeywordWords'
