@@ -190,6 +190,7 @@ export function itemsUpdate(update, { today, returnedToDraft }) {
   return {
     ...update,
     $set: {
+      ...update.$set,
       metadataDate: today,
       ...(returnedToDraft && { [PUBLICATION_STATE]: publicationStates.draft })
     }

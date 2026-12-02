@@ -2,6 +2,7 @@ import { MAX_DATA_ASSET_LIST_ITEMS } from '#/common/constants/limits.js'
 
 import { errorObject, jsonApiError } from './errors.js'
 import {
+  NEGATIVE_BYTE_SIZE,
   NOT_A_DATE,
   NOT_A_REAL_DATE,
   NOT_A_WEB_ADDRESS,
@@ -34,6 +35,7 @@ const CODE_FOR_BODY_PROBLEM = new Map([
   ['string.max', 'TOO_LONG'],
   ['array.max', 'TOO_MANY_ITEMS'],
   [NOT_A_WEB_ADDRESS, 'INVALID_URI'],
+  [NEGATIVE_BYTE_SIZE, 'NEGATIVE_BYTE_SIZE'],
   [SEARCH_TEXT_TOO_SHORT, 'SEARCH_TERMS_TOO_SHORT'],
   [SEARCH_TEXT_TOO_LONG, 'SEARCH_TERMS_TOO_LONG'],
   [UNKNOWN_LANGUAGE, 'UNKNOWN_LANGUAGE'],

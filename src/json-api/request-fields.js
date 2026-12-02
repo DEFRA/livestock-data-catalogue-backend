@@ -9,6 +9,7 @@ import {
   MIN_REVIEW_FREQUENCY_MONTHS
 } from '#/common/constants/limits.js'
 import {
+  BROKER_ADDRESS_SCHEMES,
   CODE_PATTERN,
   WEB_ADDRESS_SCHEMES
 } from '#/common/constants/patterns.js'
@@ -78,6 +79,11 @@ export const NOT_A_REAL_DATE = 'date.notARealDate'
 // REVIEW_FREQUENCY_TOO_HIGH (rules, section 5.1; S06, D29)
 export const REVIEW_FREQUENCY_TOO_LOW = 'reviewFrequency.tooLow'
 export const REVIEW_FREQUENCY_TOO_HIGH = 'reviewFrequency.tooHigh'
+
+// The Joi error type for a distribution's byte size under 0. The service
+// answers it with 400 NEGATIVE_BYTE_SIZE: "the byte size cannot be
+// negative" (rules, section 5.1; S18)
+export const NEGATIVE_BYTE_SIZE = 'byteSize.negative'
 
 // The Joi error type for more keywords than a data asset can hold. The
 // service answers it with 400 TOO_MANY_ITEMS, in the prototype's tested
@@ -185,6 +191,21 @@ export const requestFields = Object.freeze({
   // `javascript:`, are refused, so no address the service stores can run
   // a script where it's shown as a link
   webAddress: addressWithOneOf(WEB_ADDRESS_SCHEMES),
+  // A distribution's broker reference (S18): an `https` or `http` address,
+  // or one with a message broker's scheme, such as
+  // `amqps://broker.example.gov.uk` (BQ24, A2). It's shown as text, never
+  // as a link
+  brokerAddress: addressWithOneOf(BROKER_ADDRESS_SCHEMES),
+  // A distribution's size in bytes (S18): a whole number, 0 or more, sent
+  // as a JSON number, never as text. A file can be bigger than 2 GB, so
+  // any whole number JavaScript holds exactly is allowed; a larger one, a
+  // fraction or text gets 400 INVALID_FORMAT
+  byteSize: Joi.number()
+    .strict()
+    .integer()
+    .min(0)
+    .messages({ [NEGATIVE_BYTE_SIZE]: '{{#label}} cannot be negative' })
+    .error(reportAs({ 'number.min': NEGATIVE_BYTE_SIZE })),
   // A keyword's language, as a 2-letter ISO 639-1 code: `en`, `cy`, `gd`
   // or `ga` (S14, Q18). Anything else, including empty text, is a language
   // the catalogue doesn't know

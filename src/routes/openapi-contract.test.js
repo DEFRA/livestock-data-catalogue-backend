@@ -12,10 +12,6 @@ import {
 // the list must be empty once B13 is done. A test fails if a route on it is
 // registered, so it can't go stale.
 const NOT_BUILT_YET = new Set([
-  // B11: distributions and data services
-  'createDistribution',
-  'updateDistribution',
-  'deleteDistribution',
   // B12: governance assignments and custodians
   'createGovernanceAssignment',
   'updateGovernanceAssignment',

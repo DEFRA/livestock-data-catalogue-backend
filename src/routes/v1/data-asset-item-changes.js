@@ -141,3 +141,35 @@ export function itemChangeResponse(h, dataAsset, { effect, data }) {
     meta: { returnedToDraft: effect.returnedToDraft }
   })
 }
+
+/**
+ * Saves a change to a data asset's items whose rules have passed (rules,
+ * section 5, steps 13 and 14): the write, guarded by the revision, with
+ * its change history entries, then one log line and one audit event.
+ * @param {import('@hapi/hapi').Request} request after
+ *   `assertMayChangeDataAsset`
+ * @param {object} change
+ * @param {{ material: boolean, returnedToDraft: boolean }} change.effect
+ * @param {{ attributeChanges: object[], itemChanges: object[] }} change.recorded
+ *   what its change history entry records
+ * @param {{ record: string, action: string, message: string }} change.logAs
+ * @param {(saved: object) => Promise<{ outcome: string, dataAsset?: object }>} change.write
+ *   writes it, given who saves it, when, the revision and its entries
+ * @returns {Promise<object>} the data asset as saved
+ */
+export async function saveItemChange(
+  request,
+  { effect, recorded, logAs, write }
+) {
+  const change = itemChangeBy(request, effect)
+  const { dataAsset } = savedItemChange(
+    request,
+    await write({
+      ...change.saved,
+      entries: itemHistoryEntries(recorded, change)
+    })
+  )
+
+  logItemChangeSaved(request, logAs, change, recorded)
+  return dataAsset
+}

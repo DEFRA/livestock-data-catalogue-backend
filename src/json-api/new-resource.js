@@ -13,16 +13,26 @@ const ID_POINTER = '/data/id'
  * it with 403 READ_ONLY, as JSON:API asks.
  * @param {Record<string, Joi.Schema>} attributes
  * @param {Record<string, Joi.Schema>} [relationships]
+ * @param {{ relationshipsRequired?: boolean }} [options] whether
+ *   `relationships` must be sent: not when none of them is needed
  * @returns {Joi.ObjectSchema}
  */
-export function newResourceDocument(attributes, relationships) {
+export function newResourceDocument(
+  attributes,
+  relationships,
+  { relationshipsRequired = true } = {}
+) {
+  const relationshipsSchema = relationships && Joi.object(relationships)
+
   return Joi.object({
     data: Joi.object({
       type: Joi.string().required(),
       id: Joi.any(),
       attributes: Joi.object(attributes).required(),
-      ...(relationships && {
-        relationships: Joi.object(relationships).required()
+      ...(relationshipsSchema && {
+        relationships: relationshipsRequired
+          ? relationshipsSchema.required()
+          : relationshipsSchema
       })
     }).required()
   }).required()

@@ -1,3 +1,4 @@
+import { DISTRIBUTION_MEMBERS } from '#/domain/distributions.js'
 import { isDataAssetIdentifier } from '#/domain/identifiers.js'
 import { businessDateToText } from '#/repositories/business-dates.js'
 
@@ -67,47 +68,48 @@ export function custodianResource(custodian) {
   }
 }
 
-const DISTRIBUTION_ATTRIBUTES = Object.freeze([
-  'name',
-  'description',
-  'accessReference',
-  'downloadReference',
-  'brokerReference',
-  'topicName',
-  'byteSizeQuantity',
-  'versionNumber'
-])
+/**
+ * The type of each resource a distribution links to, by its relationship's
+ * name. Its other members are attributes.
+ */
+export const DISTRIBUTION_LINK_TYPES = Object.freeze({
+  distributionType: 'distributionTypes',
+  accessMethod: 'accessMethods',
+  distributionFormat: 'distributionFormats',
+  authenticationMethod: 'authenticationMethods',
+  licence: 'licences',
+  dataService: 'dataServices'
+})
 
-// Each relationship of a distribution: its name, the field that holds the
-// linked code or ID, and the linked resource's type
-const DISTRIBUTION_LINKS = Object.freeze([
-  ['distributionType', 'distributionTypeCode', 'distributionTypes'],
-  ['accessMethod', 'accessMethodCode', 'accessMethods'],
-  ['distributionFormat', 'distributionFormatCode', 'distributionFormats'],
-  ['authenticationMethod', 'authenticationMethodCode', 'authenticationMethods'],
-  ['licence', 'licenceCode', 'licences'],
-  ['dataService', 'dataServiceId', 'dataServices']
-])
+function isDistributionLink({ name }) {
+  return Object.hasOwn(DISTRIBUTION_LINK_TYPES, name)
+}
 
 /**
- * A distribution as a JSON:API resource. A link it doesn't have is left
- * out.
+ * A distribution as a JSON:API resource. A value or link it doesn't have
+ * is left out.
  * @param {{ id: string } & Record<string, unknown>} distribution
  * @returns {object}
  */
 export function distributionResource(distribution) {
+  const members = DISTRIBUTION_MEMBERS.filter(
+    ({ field }) => distribution[field] !== undefined
+  )
   return {
     type: itemTypes.distributions,
     id: distribution.id,
     attributes: Object.fromEntries(
-      DISTRIBUTION_ATTRIBUTES.filter(
-        (name) => distribution[name] !== undefined
-      ).map((name) => [name, distribution[name]])
+      members
+        .filter((member) => !isDistributionLink(member))
+        .map(({ name, field }) => [name, distribution[field]])
     ),
     relationships: Object.fromEntries(
-      DISTRIBUTION_LINKS.filter(
-        ([, field]) => distribution[field] !== undefined
-      ).map(([name, field, type]) => [name, linkTo(type, distribution[field])])
+      members
+        .filter(isDistributionLink)
+        .map(({ name, field }) => [
+          name,
+          linkTo(DISTRIBUTION_LINK_TYPES[name], distribution[field])
+        ])
     )
   }
 }

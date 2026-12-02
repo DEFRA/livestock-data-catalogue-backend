@@ -32,6 +32,11 @@ const ERRORS = Object.freeze({
     title: 'Invalid URI',
     detail: 'The reference must be a valid URI'
   },
+  NEGATIVE_BYTE_SIZE: {
+    status: 400,
+    title: 'Negative byte size',
+    detail: 'The byte size cannot be negative'
+  },
   NOT_A_DATE: {
     status: 400,
     title: 'Not a date',
@@ -169,6 +174,11 @@ const ERRORS = Object.freeze({
     title: 'Unknown keyword',
     detail: 'The Keyword does not exist'
   },
+  UNKNOWN_DATA_SERVICE: {
+    status: 404,
+    title: 'Unknown data service',
+    detail: 'The Data Service does not exist'
+  },
   UNKNOWN_DATA_ASSET: {
     status: 404,
     title: 'Unknown data asset',
@@ -195,6 +205,16 @@ const ERRORS = Object.freeze({
     title: 'Deprecated must stay complete',
     detail:
       'Catalogue users can still see this data asset, so it must keep everything it needs to be published'
+  },
+  DEPRECATED_CANNOT_ADD_DISTRIBUTION: {
+    status: 409,
+    title: 'Deprecated cannot add distribution',
+    detail: 'You cannot add a distribution to a deprecated data asset.'
+  },
+  DISTRIBUTION_NAME_IN_USE: {
+    status: 409,
+    title: 'Distribution name already in use',
+    detail: 'This Data Asset already has a Distribution with that name'
   },
   DRAFT_IS_LINKED: {
     status: 409,
