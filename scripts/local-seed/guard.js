@@ -8,12 +8,7 @@ const MONGODB_SCHEME = 'mongodb://'
 
 // The MongoDB hosts the seed may use: this computer, by name or loopback
 // address, or Compose's `mongodb` service
-const LOCAL_HOSTS = Object.freeze([
-  'localhost',
-  '127.0.0.1',
-  '[::1]',
-  'mongodb'
-])
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', 'mongodb'])
 const LOCAL_HOST_AND_PORT =
   /^(?:localhost|127\.0\.0\.1|\[::1\]|mongodb)(?::\d{1,5})?$/
 
@@ -125,7 +120,7 @@ export function serverRefusal(hello) {
   }
 
   const allLocal = membersOf(hello).every((member) =>
-    LOCAL_HOSTS.includes(hostOf(member))
+    LOCAL_HOSTS.has(hostOf(member))
   )
   return allLocal ? null : refusals.server
 }

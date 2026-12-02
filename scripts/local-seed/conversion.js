@@ -49,6 +49,10 @@ const PEOPLE_LINKS = Object.freeze({
   approvedByName: 'approvedByPersonId'
 })
 
+// What a record links to, as the error for a missing one names it
+const AN_ORGANISATION = 'an organisation'
+const A_PERSON = 'a person'
+
 /** Seed data that can't be converted, such as a link to a missing record. */
 export class SeedDataError extends Error {
   get name() {
@@ -137,7 +141,7 @@ function withOrganisation(record, id, links, from) {
     organisationId: idFromText(
       linkedId(links.organisations, organisationName, {
         from,
-        to: 'an organisation'
+        to: AN_ORGANISATION
       })
     )
   }
@@ -176,7 +180,7 @@ function toAssignment({ personEntraObjectId, ...period }, links, from) {
     id: newTextId(),
     personId: linkedId(links.people, personEntraObjectId, {
       from,
-      to: 'a person'
+      to: A_PERSON
     }),
     ...withBusinessDates(period)
   }
@@ -187,7 +191,7 @@ function toCustodian({ organisationName, ...period }, links, from) {
     id: newTextId(),
     organisationId: linkedId(links.organisations, organisationName, {
       from,
-      to: 'an organisation'
+      to: AN_ORGANISATION
     }),
     ...withBusinessDates(period)
   }
@@ -230,7 +234,7 @@ function peopleLinksOf(peopleFields, links, from) {
     ...Object.entries(peopleFields).map(([prototypeField, entraObjectId]) =>
       optionalLink(PEOPLE_LINKS[prototypeField], links.people, entraObjectId, {
         from,
-        to: 'a person'
+        to: A_PERSON
       })
     )
   )
@@ -280,7 +284,7 @@ function toDataAsset(record, links) {
       ...withBusinessDates(kept),
       organisationId: linkedId(links.organisations, organisationName, {
         from,
-        to: 'an organisation'
+        to: AN_ORGANISATION
       }),
       ...optionalLink(
         'deliveryGroupId',
@@ -367,16 +371,11 @@ export function toStoredDataAsset({ dataAsset, keywordNames, system }) {
     distributions,
     ...fields
   } = dataAsset
-  const stored = (items, store) => items?.map(store)
-
   return {
     _id: idFromText(id),
     ...toStoredFields(fields),
     ...withoutUndefined({
-      relationships: stored(relationships, ({ id: itemId, ...item }) => ({
-        _id: idFromText(itemId),
-        ...item
-      })),
+      relationships: stored(relationships, toStoredRelationship),
       governanceAssignments: stored(governanceAssignments, toStoredAssignment),
       custodians: stored(custodians, toStoredCustodian),
       distributions: stored(distributions, toStoredDistribution)
@@ -388,6 +387,14 @@ export function toStoredDataAsset({ dataAsset, keywordNames, system }) {
       keywordNames
     })
   }
+}
+
+function stored(items, store) {
+  return items?.map(store)
+}
+
+function toStoredRelationship({ id, ...relationship }) {
+  return { _id: idFromText(id), ...relationship }
 }
 
 function withoutUndefined(fields) {
