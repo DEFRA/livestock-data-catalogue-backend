@@ -1755,10 +1755,6 @@ paths:
                           data:
                             type: authenticationMethods
                             id: OAUTH2
-                        licence:
-                          data: null
-                        dataService:
-                          data: null
                     meta:
                       returnedToDraft: false
         '400':
@@ -1812,7 +1808,9 @@ paths:
       description: |-
         Changes a distribution (S18 to S24). Send only the members to change. `null`
         removes an optional value; the name can't be removed. When its type stops
-        being EVENT_STREAM, its broker reference and topic name are cleared (A2).
+        being EVENT_STREAM, its broker reference and topic name are cleared (A2),
+        even when the same change sends them. Saving the values it already has
+        changes nothing: 200 with the same `ETag` (D40).
 
         Any change to a distribution is a material change. On a deprecated data
         asset, a change that would newly fail a publication check is refused. Needs
@@ -1887,8 +1885,6 @@ paths:
                           data:
                             type: licences
                             id: OGL
-                        dataService:
-                          data: null
                     meta:
                       returnedToDraft: true
         '400':
@@ -8891,7 +8887,10 @@ components:
           maxLength: 200
           x-material: true
     DistributionRelationships:
-      description: The distribution's links to reference values and its data service.
+      description: >-
+        The distribution's links to reference values and its data service. In a
+        response, a link it doesn't have is left out. In a request, `null` removes a
+        link on a change, and is the same as leaving it out on a new distribution.
       type: object
       additionalProperties: false
       properties:
