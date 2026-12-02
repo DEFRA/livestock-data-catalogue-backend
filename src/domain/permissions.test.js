@@ -9,7 +9,8 @@ import {
   permissionsFor,
   roleActedIn,
   shownAssignments,
-  shownCustodians
+  shownCustodians,
+  shownRelationships
 } from '#/domain/permissions.js'
 
 function day(text) {
@@ -316,6 +317,40 @@ describe('#permissions', () => {
 
       expect(shownCustodians({}, viewer)).toEqual([])
       expect(shownAssignments({}, viewer)).toEqual([])
+    })
+  })
+
+  describe('A3: relationships shown by role', () => {
+    const asset = {
+      relationships: [
+        { id: 'visible', targetResourceIdentifier: 'DA11112' },
+        { id: 'hidden', targetResourceIdentifier: 'DA11113' },
+        {
+          id: 'outside',
+          targetResourceIdentifier: 'https://example.org/keeper-reports'
+        }
+      ]
+    }
+    const visibleIdentifiers = new Set(['DA11112'])
+
+    test('someone who does not manage it gets no relationship to a data asset they can’t see', () => {
+      expect(
+        shownRelationships(asset, { manages: false, visibleIdentifiers }).map(
+          ({ id }) => id
+        )
+      ).toEqual(['visible', 'outside'])
+    })
+
+    test('managers get every relationship, so they can remove one to a data asset they can’t see', () => {
+      expect(
+        shownRelationships(asset, { manages: true, visibleIdentifiers })
+      ).toHaveLength(3)
+    })
+
+    test('a data asset with no relationships shows none', () => {
+      expect(
+        shownRelationships({}, { manages: false, visibleIdentifiers })
+      ).toEqual([])
     })
   })
 })

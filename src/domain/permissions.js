@@ -1,4 +1,5 @@
 import { roles } from '#/common/constants/roles.js'
+import { isDataAssetIdentifier } from '#/domain/identifiers.js'
 import { currentOn } from '#/domain/periods.js'
 import {
   governanceRoles,
@@ -181,4 +182,27 @@ export function shownAssignments(dataAsset, { manages, today }) {
 export function shownCustodians(dataAsset, { manages, today }) {
   const custodians = dataAsset.custodians ?? []
   return manages ? custodians : currentOn(custodians, today)
+}
+
+/**
+ * The data asset's relationships the user is shown (rules, section 9; A3):
+ * its managers get every one, so they can remove one whose target they
+ * can't see. Anyone else doesn't get relationships to data assets they
+ * can't see, so those identifiers never leak. Addresses outside the
+ * catalogue are shown to everyone.
+ * @template {{ targetResourceIdentifier: string }} T
+ * @param {{ relationships?: T[] }} dataAsset
+ * @param {{ manages: boolean, visibleIdentifiers: ReadonlySet<string> }} viewer
+ *   the identifiers of the related data assets the user can see
+ * @returns {T[]}
+ */
+export function shownRelationships(dataAsset, { manages, visibleIdentifiers }) {
+  const relationships = dataAsset.relationships ?? []
+
+  return manages
+    ? relationships
+    : relationships.filter(
+        ({ targetResourceIdentifier: target }) =>
+          !isDataAssetIdentifier(target) || visibleIdentifiers.has(target)
+      )
 }

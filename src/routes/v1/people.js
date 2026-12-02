@@ -136,11 +136,18 @@ function notInDirectoryError() {
   ])
 }
 
-// A person as a JSON:API resource, with their name and email address from
-// Entra ID, or `null` with the reason in `meta.directoryStatus`. Only
-// catalogue administrators, who register people, see the Entra Object ID
-// (A4): data stewards' person pickers don't need it
-function personResource(person, details, { showEntraObjectId }) {
+/**
+ * A person as a JSON:API resource, with their name and email address from
+ * Entra ID, or `null` with the reason in `meta.directoryStatus`. Only
+ * catalogue administrators, who register people, see the Entra Object ID
+ * (A4): data stewards' person pickers don't need it. A data asset includes
+ * it for the people who manage the data asset.
+ * @param {object} person as the people repository gives them
+ * @param {{ status: string, name: string | null, emailAddress: string | null }} details
+ * @param {{ showEntraObjectId: boolean }} view
+ * @returns {object}
+ */
+export function personResource(person, details, { showEntraObjectId }) {
   const { id, entraObjectId, organisationId } = person
 
   return {

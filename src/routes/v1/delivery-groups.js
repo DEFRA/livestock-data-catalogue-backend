@@ -112,8 +112,13 @@ function addressOf(id) {
   return `${LIST_ADDRESS}/${id}`
 }
 
-// A delivery group as a JSON:API resource, always with its organisation
-function toResource(deliveryGroup) {
+/**
+ * A delivery group as a JSON:API resource, always with its organisation.
+ * Other resources include it, such as a data asset's delivery group.
+ * @param {object} deliveryGroup as the delivery groups repository gives it
+ * @returns {object}
+ */
+export function deliveryGroupResource(deliveryGroup) {
   const { id, organisationId } = deliveryGroup
 
   return {
@@ -130,7 +135,7 @@ function toResource(deliveryGroup) {
 
 function deliveryGroupResponse(h, deliveryGroup) {
   return withEntityTag(
-    h.response({ data: toResource(deliveryGroup) }),
+    h.response({ data: deliveryGroupResource(deliveryGroup) }),
     deliveryGroup.systemRevisionNumber
   )
 }
@@ -201,7 +206,7 @@ const listRoute = {
     })
 
     return {
-      data: deliveryGroups.map(toResource),
+      data: deliveryGroups.map(deliveryGroupResource),
       ...pageLinksAndMeta(LIST_ADDRESS, page, total)
     }
   }
