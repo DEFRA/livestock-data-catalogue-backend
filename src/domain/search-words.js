@@ -97,5 +97,6 @@ export function tidySearchTerms(sent) {
  * @returns {string}
  */
 export function wordStartPattern(word) {
-  return `^${word.replaceAll(PATTERN_CHARACTERS, String.raw`\$&`)}`
+  const escaped = word.replaceAll(PATTERN_CHARACTERS, String.raw`\$&`)
+  return `^${escaped}`
 }
