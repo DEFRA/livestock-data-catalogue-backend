@@ -27,6 +27,8 @@ import {
 // changes (S04)
 const TEXT_FIELDS = Object.freeze(['name', 'description'])
 const ORGANISATION_FIELD = 'organisationId'
+// A page holds at most 100 records, each with one delivery group
+const MAX_DELIVERY_GROUPS_READ_AT_ONCE = 100
 
 // What the API shows: never who created or changed it
 const SHOWN_FIELDS = shownFieldsProjection([
@@ -111,6 +113,35 @@ export async function findDeliveryGroup(db, id, { forChange = false } = {}) {
   )
 
   return document && toDeliveryGroup(document)
+}
+
+/**
+ * The delivery groups with these IDs, such as those of a page of data
+ * assets, in no particular order. An ID that names none is left out.
+ * @param {import('mongodb').Db} db
+ * @param {string[]} ids internal IDs, as lower-case UUID text, at most 100
+ * @returns {Promise<object[]>}
+ */
+export async function findDeliveryGroups(db, ids) {
+  if (!Array.isArray(ids) || ids.length > MAX_DELIVERY_GROUPS_READ_AT_ONCE) {
+    throw new TypeError(
+      `At most ${MAX_DELIVERY_GROUPS_READ_AT_ONCE} delivery groups are read at once`
+    )
+  }
+
+  const uniqueIds = [...new Set(ids)]
+  if (uniqueIds.length === 0) {
+    return []
+  }
+
+  const documents = await deliveryGroups(db)
+    .find(
+      { _id: { $in: uniqueIds.map(idFromText) } },
+      queryOptions({ projection: SHOWN_FIELDS, limit: uniqueIds.length })
+    )
+    .toArray()
+
+  return documents.map(toDeliveryGroup)
 }
 
 /**

@@ -1,4 +1,5 @@
 import { MAX_REFERENCE_LIST_VALUES } from '#/common/constants/limits.js'
+import { CODE_PATTERN } from '#/common/constants/patterns.js'
 import { referenceValueFieldNames } from '#/database/validators/reference-values.js'
 import { isDuplicateKey } from '#/repositories/duplicate-keys.js'
 import { newId } from '#/repositories/ids.js'
@@ -158,4 +159,39 @@ export async function referenceValueExists(db, collectionName, code) {
     .collection(collectionName)
     .countDocuments({ code }, queryOptions({ limit: ONE_DOCUMENT }))
   return count > 0
+}
+
+/**
+ * The codes a reference list holds, of these, each once, such as the
+ * domains a search filters by: one that isn't in the list is left out, so
+ * the search ignores it (rules, section 10).
+ * @param {import('mongodb').Db} db
+ * @param {string} collectionName one of the 13 reference collections
+ * @param {string[]} codes each a code, exactly as typed
+ * @returns {Promise<string[]>} in no particular order
+ */
+export async function findKnownCodes(db, collectionName, codes) {
+  fieldNamesOf(collectionName)
+
+  if (
+    !Array.isArray(codes) ||
+    !codes.every((code) => typeof code === 'string' && CODE_PATTERN.test(code))
+  ) {
+    throw new TypeError('Reference value codes are text, such as ANIMAL')
+  }
+
+  const unique = [...new Set(codes)]
+  if (unique.length === 0) {
+    return []
+  }
+
+  const values = await db
+    .collection(collectionName)
+    .find(
+      { code: { $in: unique } },
+      queryOptions({ projection: { _id: 0, code: 1 }, limit: unique.length })
+    )
+    .toArray()
+
+  return values.map(({ code }) => code)
 }

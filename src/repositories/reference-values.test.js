@@ -7,6 +7,7 @@ import { setUpDatabase } from '#/database/set-up.js'
 import { referenceValues } from '#/reference-data/reference-values.js'
 import {
   addReferenceValue,
+  findKnownCodes,
   listReferenceValues,
   referenceValueExists
 } from '#/repositories/reference-values.js'
@@ -272,6 +273,53 @@ describe('#reference values repository', () => {
         ).rejects.toThrow(TypeError)
       }
     )
+  })
+
+  describe('finding which codes a list holds', () => {
+    test('gives the codes in the list, each once, and leaves out the rest', async () => {
+      await addReferenceValue(
+        db,
+        domains,
+        { code: 'AQUA', name: 'Aquaculture' },
+        ADDED_BY
+      )
+
+      const known = await findKnownCodes(db, domains, [
+        'ANIMAL',
+        'WEATHER',
+        'AQUA',
+        'ANIMAL'
+      ])
+
+      expect(known.sort()).toEqual(['ANIMAL', 'AQUA'])
+    })
+
+    test('gives none for no codes, without asking MongoDB', async () => {
+      const find = vi.spyOn(
+        db.collection(domains).constructor.prototype,
+        'find'
+      )
+
+      await expect(findKnownCodes(db, domains, [])).resolves.toEqual([])
+      expect(find).not.toHaveBeenCalled()
+      find.mockRestore()
+    })
+
+    test.each([
+      ['a query operator', [{ $ne: null }]],
+      ['text that is not a code', ['animal']],
+      ['something that is not a list', 'ANIMAL']
+    ])('refuses %s', async (_scenario, codes) => {
+      await expect(findKnownCodes(db, domains, codes)).rejects.toThrow(
+        TypeError
+      )
+    })
+
+    test('refuses a collection that is not a reference list', async () => {
+      await expect(
+        findKnownCodes(db, collectionNames.organisations, ['ANIMAL'])
+      ).rejects.toThrow(TypeError)
+    })
   })
 
   describe('checking a code', () => {
