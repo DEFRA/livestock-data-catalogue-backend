@@ -1,6 +1,9 @@
 import Joi from 'joi'
 
+import { DATA_ASSET_IDENTIFIER_PATTERN } from '#/common/constants/patterns.js'
+import { collectionNames } from '#/database/collection-names.js'
 import { newResourceContent } from '#/json-api/new-resource.js'
+import { toOneRelationship } from '#/json-api/relationships.js'
 
 // What a request to Publish, Deprecate or Retire a data asset may send
 // (API, section 6.1). Each is a JSON:API document whose `type` names the
@@ -40,6 +43,24 @@ export function actionDocument(members = {}) {
 
 /** The Joi schema for Publish, which takes no members. */
 export const PUBLICATION = actionDocument()
+
+/** Where a deprecation names its replacement. */
+export const REPLACEMENT = 'replacement'
+
+/**
+ * The Joi schema for Deprecate: the relationship `replacement`, a data
+ * asset by its identifier or `null` for none, which must be sent (400
+ * REQUIRED). An identifier in the wrong format gets 400 INVALID_FORMAT.
+ */
+export const DEPRECATION = actionDocument({
+  relationships: Joi.object({
+    [REPLACEMENT]: toOneRelationship(
+      collectionNames.dataAssets,
+      Joi.string().pattern(DATA_ASSET_IDENTIFIER_PATTERN),
+      { removable: true }
+    ).required()
+  }).required()
+})
 
 /**
  * The attributes and relationships of an action's document: a `type` that

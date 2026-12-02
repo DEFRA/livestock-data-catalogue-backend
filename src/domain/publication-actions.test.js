@@ -1,5 +1,6 @@
 import {
   actionHistoryEntry,
+  deprecationOf,
   publicationOf
 } from '#/domain/publication-actions.js'
 
@@ -50,6 +51,99 @@ describe('#publication actions', () => {
           newValue: 'PUBLISHED'
         }
       ])
+    })
+  })
+
+  describe('deprecating (S11, S16)', () => {
+    const EARLIER = Object.freeze({
+      id: 'earlier',
+      targetResourceIdentifier: 'DA11113',
+      relationshipTypeCode: 'REPLACED_BY'
+    })
+    const RELATED = Object.freeze({
+      id: 'related',
+      targetResourceIdentifier: 'https://example.org/report',
+      relationshipTypeCode: 'RELATED_TO'
+    })
+    const published = {
+      publicationStateCode: 'PUBLISHED',
+      relationships: [EARLIER, RELATED]
+    }
+
+    test('a replacement replaces the earlier one, and both are recorded', () => {
+      const effect = deprecationOf(published, {
+        replacement: { id: 'new', targetResourceIdentifier: 'DA11112' }
+      })
+      const added = {
+        id: 'new',
+        targetResourceIdentifier: 'DA11112',
+        relationshipTypeCode: 'REPLACED_BY'
+      }
+
+      expect(effect).toEqual({
+        set: { publicationStateCode: 'DEPRECATED' },
+        relationships: [RELATED, added],
+        recorded: {
+          attributeChanges: [
+            {
+              attributeName: 'publicationState',
+              previousValue: 'PUBLISHED',
+              newValue: 'DEPRECATED'
+            }
+          ],
+          itemChanges: [
+            {
+              memberName: 'dataAssetRelationships',
+              changeKindCode: 'REMOVED',
+              itemId: 'earlier',
+              targetResourceIdentifier: 'DA11113',
+              relationshipTypeCode: 'REPLACED_BY'
+            },
+            {
+              memberName: 'dataAssetRelationships',
+              changeKindCode: 'ADDED',
+              itemId: 'new',
+              targetResourceIdentifier: 'DA11112',
+              relationshipTypeCode: 'REPLACED_BY'
+            }
+          ]
+        },
+        listFull: false
+      })
+    })
+
+    test('the replacement it already records is kept, so its relationships do not change', () => {
+      const effect = deprecationOf(published, {
+        replacement: { id: 'new', targetResourceIdentifier: 'DA11113' }
+      })
+
+      expect(effect.relationships).toBeUndefined()
+      expect(effect.recorded.itemChanges).toEqual([])
+    })
+
+    test('no replacement leaves its relationships as they are', () => {
+      const effect = deprecationOf(
+        { publicationStateCode: 'PUBLISHED' },
+        { replacement: null }
+      )
+
+      expect(effect.relationships).toBeUndefined()
+      expect(effect.recorded.itemChanges).toEqual([])
+      expect(effect.listFull).toBe(false)
+    })
+
+    test('a replacement that would be the 101st relationship makes the list full (A8)', () => {
+      const relationships = Array.from({ length: 100 }, (_, position) => ({
+        ...RELATED,
+        id: `related-${position}`
+      }))
+
+      expect(
+        deprecationOf(
+          { publicationStateCode: 'PUBLISHED', relationships },
+          { replacement: { id: 'new', targetResourceIdentifier: 'DA11112' } }
+        ).listFull
+      ).toBe(true)
     })
   })
 

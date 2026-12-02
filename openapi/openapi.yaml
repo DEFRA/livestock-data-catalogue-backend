@@ -1292,8 +1292,8 @@ paths:
         Deprecates a published data asset (S11), naming the data asset that replaces
         it in the relationship `replacement`, or `null` for none. A replacement must
         be a published or deprecated data asset other than itself. It adds a
-        REPLACED_BY relationship, replacing any earlier one (S16). The lifecycle state
-        doesn't change.
+        REPLACED_BY relationship, replacing any earlier one (S16); `null` leaves the
+        data asset's relationships as they are. The lifecycle state doesn't change.
 
         The action is saved as a DEPRECATED entry in the change history, which the
         201 response returns (with `include=dataAsset`, the changed data asset too).
@@ -1386,9 +1386,12 @@ paths:
         '409':
           description: |-
             - `INVALID_STATE_CHANGE`: only a published data asset can be deprecated
+            - `LIST_FULL`: the replacement's REPLACED_BY relationship would be one more
+              than a data asset can hold (A8)
             - `ID_MISMATCH`: the body's `type` isn't `deprecations`
           x-error-codes:
             - INVALID_STATE_CHANGE
+            - LIST_FULL
             - ID_MISMATCH
           content:
             application/vnd.api+json:

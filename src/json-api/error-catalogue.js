@@ -370,6 +370,12 @@ export const ERRORS = Object.freeze({
     title: 'Dates out of order',
     detail: 'The later date cannot be before the earlier date'
   },
+  INVALID_REPLACEMENT: {
+    status: 422,
+    title: 'Invalid replacement',
+    detail:
+      'The replacement must be a published or deprecated Data Asset other than this one'
+  },
   INVALID_RELATIONSHIP_TARGET: {
     status: 422,
     title: 'Invalid relationship target',

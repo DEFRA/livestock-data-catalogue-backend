@@ -5,6 +5,7 @@ import { dataAssetSearchRoutes } from '#/routes/v1/data-asset-search.js'
 import { dataAssetUpdateRoutes } from '#/routes/v1/data-asset-updates.js'
 import { dataAssetRoutes } from '#/routes/v1/data-assets.js'
 import { dataServiceRoutes } from '#/routes/v1/data-services.js'
+import { deprecationRoutes } from '#/routes/v1/deprecations.js'
 import { deliveryGroupRoutes } from '#/routes/v1/delivery-groups.js'
 import { directoryUserRoutes } from '#/routes/v1/directory-users.js'
 import { distributionRoutes } from '#/routes/v1/distributions.js'
@@ -35,6 +36,7 @@ export const router = {
         ...custodianRoutes,
         ...publicationCheckRoutes,
         ...publicationRoutes,
+        ...deprecationRoutes,
         ...organisationRoutes,
         ...deliveryGroupRoutes,
         ...peopleRoutes,

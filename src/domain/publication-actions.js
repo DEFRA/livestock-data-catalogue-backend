@@ -1,10 +1,15 @@
+import { MAX_DATA_ASSET_LIST_ITEMS } from '#/common/constants/limits.js'
+import { relationshipHistoryChanges } from '#/domain/data-asset-relationships.js'
 import { attributeChange, historyEntry } from '#/domain/material-changes.js'
 import {
   isFirstPublication,
   publicationActions,
   stateAfter
 } from '#/domain/publication-states.js'
-import { changeTypes } from '#/reference-data/internal-codes.js'
+import {
+  changeTypes,
+  itemChangeKinds
+} from '#/reference-data/internal-codes.js'
 
 // What each action that changes a data asset's publication state does
 // (rules, section 3): the fields it sets and what its change history entry
@@ -54,6 +59,83 @@ export function publicationOf(dataAsset, { today }) {
       ],
       itemChanges: []
     }
+  }
+}
+
+/** The relationship type a deprecation's replacement is recorded with. */
+export const REPLACED_BY = 'REPLACED_BY'
+
+function isReplacement({ relationshipTypeCode }) {
+  return relationshipTypeCode === REPLACED_BY
+}
+
+function relationshipItemChanges(changeKindCode, relationships) {
+  return relationships.flatMap(
+    (relationship) =>
+      relationshipHistoryChanges(changeKindCode, relationship).itemChanges
+  )
+}
+
+// The REPLACED_BY relationships a replacement removes and adds: every
+// earlier one to another data asset goes, and one to the replacement is
+// kept if it's there already, so naming the same replacement again changes
+// nothing
+function replacementChanges(relationships, replacement) {
+  const earlier = relationships.filter(isReplacement)
+  const kept = earlier.find(
+    ({ targetResourceIdentifier }) =>
+      targetResourceIdentifier === replacement.targetResourceIdentifier
+  )
+
+  return {
+    removed: earlier.filter((relationship) => relationship !== kept),
+    added: kept
+      ? []
+      : [
+          {
+            id: replacement.id,
+            targetResourceIdentifier: replacement.targetResourceIdentifier,
+            relationshipTypeCode: REPLACED_BY
+          }
+        ]
+  }
+}
+
+/**
+ * What deprecating a published data asset does (S11, S16): it becomes
+ * DEPRECATED and, when it names the data asset that replaces it, gains a
+ * REPLACED_BY relationship to it, which replaces any earlier one. Naming
+ * no replacement leaves its relationships as they are. Its lifecycle
+ * state doesn't change. `listFull` says the relationship would be one
+ * more than a data asset can hold (A8).
+ * @param {{ publicationStateCode: string, relationships?: object[] }} dataAsset
+ * @param {{ replacement: { id: string, targetResourceIdentifier: string } | null }} options
+ *   the replacement, with its new relationship's internal ID, or `null`
+ * @returns {{ set: { publicationStateCode: string }, relationships?: object[], recorded: { attributeChanges: object[], itemChanges: object[] }, listFull: boolean }}
+ */
+export function deprecationOf(dataAsset, { replacement }) {
+  const action = publicationActions.deprecate
+  const relationships = dataAsset.relationships ?? []
+  const { removed, added } = replacement
+    ? replacementChanges(relationships, replacement)
+    : { removed: [], added: [] }
+  const after = [
+    ...relationships.filter((relationship) => !removed.includes(relationship)),
+    ...added
+  ]
+  const changesRelationships = removed.length > 0 || added.length > 0
+
+  return {
+    set: { publicationStateCode: stateAfter(action) },
+    ...(changesRelationships && { relationships: after }),
+    recorded: {
+      attributeChanges: [stateChange(dataAsset, action)],
+      itemChanges: [
+        ...relationshipItemChanges(itemChangeKinds.removed, removed),
+        ...relationshipItemChanges(itemChangeKinds.added, added)
+      ]
+    },
+    listFull: after.length > MAX_DATA_ASSET_LIST_ITEMS.relationships
   }
 }
 
