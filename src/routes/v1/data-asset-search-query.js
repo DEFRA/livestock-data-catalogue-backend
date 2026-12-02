@@ -1,5 +1,6 @@
 import Joi from 'joi'
 
+import { MAX_FILTER_VALUES } from '#/common/constants/limits.js'
 import {
   LOWER_CASE_UUID_PATTERN,
   CODE_PATTERN
@@ -20,10 +21,9 @@ import { findKnownCodes } from '#/repositories/reference-values.js'
 const SEPARATOR = ','
 const MANAGED_VALUE = 'true'
 // The longest list of codes or IDs a filter takes (the OpenAPI document's
-// `CodeList` and `UuidList`)
+// `CodeList` and `UuidList`), with at most `MAX_FILTER_VALUES` in each
 const MAX_CODE_LIST_LENGTH = 2550
 const MAX_ID_LIST_LENGTH = 1850
-const MAX_IDS = 50
 const MAX_SORT_LENGTH = 100
 const NOT_A_LIST = 'any.invalid'
 
@@ -69,10 +69,12 @@ const isCode = (item) => CODE_PATTERN.test(item)
 const isId = (item) => LOWER_CASE_UUID_PATTERN.test(item)
 const isSortValue = (item) => SORT_VALUES.includes(item)
 
-const codeList = Joi.string().max(MAX_CODE_LIST_LENGTH).custom(listOf(isCode))
+const codeList = Joi.string()
+  .max(MAX_CODE_LIST_LENGTH)
+  .custom(listOf(isCode, { maxItems: MAX_FILTER_VALUES }))
 const idList = Joi.string()
   .max(MAX_ID_LIST_LENGTH)
-  .custom(listOf(isId, { maxItems: MAX_IDS }))
+  .custom(listOf(isId, { maxItems: MAX_FILTER_VALUES }))
 
 // Each filter, and which of its values are known: codes in its reference
 // list, or IDs of records that exist

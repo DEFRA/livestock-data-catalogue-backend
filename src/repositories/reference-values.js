@@ -1,4 +1,7 @@
-import { MAX_REFERENCE_LIST_VALUES } from '#/common/constants/limits.js'
+import {
+  MAX_FILTER_VALUES,
+  MAX_REFERENCE_LIST_VALUES
+} from '#/common/constants/limits.js'
 import { CODE_PATTERN } from '#/common/constants/patterns.js'
 import { referenceValueFieldNames } from '#/database/validators/reference-values.js'
 import { isDuplicateKey } from '#/repositories/duplicate-keys.js'
@@ -167,7 +170,7 @@ export async function referenceValueExists(db, collectionName, code) {
  * the search ignores it (rules, section 10).
  * @param {import('mongodb').Db} db
  * @param {string} collectionName one of the 13 reference collections
- * @param {string[]} codes each a code, exactly as typed
+ * @param {string[]} codes each a code, exactly as typed, at most 50
  * @returns {Promise<string[]>} in no particular order
  */
 export async function findKnownCodes(db, collectionName, codes) {
@@ -175,9 +178,12 @@ export async function findKnownCodes(db, collectionName, codes) {
 
   if (
     !Array.isArray(codes) ||
+    codes.length > MAX_FILTER_VALUES ||
     !codes.every((code) => typeof code === 'string' && CODE_PATTERN.test(code))
   ) {
-    throw new TypeError('Reference value codes are text, such as ANIMAL')
+    throw new TypeError(
+      `At most ${MAX_FILTER_VALUES} reference value codes, as text such as ANIMAL, are read at once`
+    )
   }
 
   const unique = [...new Set(codes)]

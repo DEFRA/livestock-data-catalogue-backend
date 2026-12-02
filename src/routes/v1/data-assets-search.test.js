@@ -775,6 +775,25 @@ describe('#data assets: search and browse', () => {
       expect(codesOf(response)).toEqual([INVALID_QUERY_PARAMETER])
     })
 
+    test('more than 50 codes in a filter gets 400 INVALID_QUERY_PARAMETER', async () => {
+      const codes = Array.from(
+        { length: 51 },
+        (_value, index) => `CODE_${index}`
+      )
+      const response = await list(
+        listAddress({ 'filter[domain]': codes.join(',') })
+      )
+
+      expect(codesOf(response)).toEqual([INVALID_QUERY_PARAMETER])
+      expect(
+        (
+          await list(
+            listAddress({ 'filter[domain]': codes.slice(1).join(',') })
+          )
+        ).statusCode
+      ).toBe(200)
+    })
+
     test('more than 50 organisations gets 400 INVALID_QUERY_PARAMETER', async () => {
       const response = await list(
         listAddress({

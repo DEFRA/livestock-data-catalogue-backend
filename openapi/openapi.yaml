@@ -7050,7 +7050,7 @@ components:
       examples:
         - ANIMAL
     CodeList:
-      description: Codes, separated by commas. At most 2,550 characters.
+      description: Codes, separated by commas. At most 50 of them, and 2,550 characters.
       type: string
       maxLength: 2550
       pattern: ^[A-Z0-9]+([_-][A-Z0-9]+)*(,[A-Z0-9]+([_-][A-Z0-9]+)*)*$

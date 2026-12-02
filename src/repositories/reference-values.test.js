@@ -308,7 +308,8 @@ describe('#reference values repository', () => {
     test.each([
       ['a query operator', [{ $ne: null }]],
       ['text that is not a code', ['animal']],
-      ['something that is not a list', 'ANIMAL']
+      ['something that is not a list', 'ANIMAL'],
+      ['more than 50 codes', Array.from({ length: 51 }, () => 'ANIMAL')]
     ])('refuses %s', async (_scenario, codes) => {
       await expect(findKnownCodes(db, domains, codes)).rejects.toThrow(
         TypeError

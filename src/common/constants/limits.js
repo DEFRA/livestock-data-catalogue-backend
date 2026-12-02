@@ -34,3 +34,7 @@ export const MAX_DATA_ASSET_LIST_ITEMS = Object.freeze({
 // hierarchy can't be checked whole, so a change of parent then fails
 // rather than risk a cycle
 export const MAX_ORGANISATIONS_IN_HIERARCHY = 10_000
+
+// The most values one search filter takes, such as domain codes or
+// organisation IDs (the OpenAPI document's `CodeList` and `UuidList`)
+export const MAX_FILTER_VALUES = 50
