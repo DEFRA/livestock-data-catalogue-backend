@@ -123,6 +123,8 @@ describe('#data assets: deprecating (S11, S16)', () => {
         ['RELATED_TO', identifiers.otherPublished],
         ['REPLACED_BY', identifiers.otherPublished]
       ])
+      // The relationships it keeps are kept as they were
+      expect(after.relationships[0]).toEqual(before.relationships[1])
       const read = await send({
         ...READ,
         url: `/v1/data-assets/${identifiers.published}`,

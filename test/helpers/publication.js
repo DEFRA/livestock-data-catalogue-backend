@@ -155,7 +155,8 @@ export function publicationCatalogue(seeded) {
         {
           _id: idFromText('00000000-0000-4000-8000-000000000952'),
           targetResourceIdentifier: identifiers.otherPublished,
-          relationshipTypeCode: 'RELATED_TO'
+          relationshipTypeCode: 'RELATED_TO',
+          description: 'Example related data'
         }
       ]
     }),

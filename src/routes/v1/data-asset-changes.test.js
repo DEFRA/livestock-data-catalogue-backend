@@ -304,6 +304,38 @@ describe('#data assets: change history (CAT-NFR-025, Q28, Q43)', () => {
       ])
     })
 
+    test('a code or record with no name is shown as it is stored, or as not available', async () => {
+      await insertEntry(identifiers.readyDraft, {
+        changeTypeCode: 'CHANGED',
+        madeByRoleCode: 'DATA_STEWARD',
+        attributeChanges: [
+          {
+            attributeName: 'domain',
+            previousValue: null,
+            newValue: 'EXAMPLE_UNKNOWN'
+          },
+          {
+            attributeName: 'informationAsset',
+            previousValue: null,
+            newValue: idFromText('00000000-0000-4000-8000-0000000009f1')
+          },
+          {
+            attributeName: 'creator',
+            previousValue: null,
+            newValue: idFromText('00000000-0000-4000-8000-0000000009f2')
+          }
+        ]
+      })
+
+      const [{ attributes }] = bodyOf(
+        await readChanges(identifiers.readyDraft)
+      ).data
+
+      expect(
+        attributes.attributeChanges.map(({ newValue }) => newValue)
+      ).toEqual(['EXAMPLE_UNKNOWN', 'Name not available', 'Name not available'])
+    })
+
     test('the names it gives are recorded in the audit stream, by Entra Object ID, never the names', async () => {
       await publish(identifiers.readyDraft, { ifMatch: '"1"' })
       lines = captureStdout()

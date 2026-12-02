@@ -101,10 +101,12 @@ export async function changeNamesFor(request, entries, action) {
       .map(([entraObjectId]) => entraObjectId)
   })
 
+  // Every list and collection these entries need was read, so only a code
+  // or record that isn't there, which can't be removed, has no name
   return {
-    reference: (listName, code) => references.get(listName)?.get(code) ?? code,
+    reference: (listName, code) => references.get(listName).get(code) ?? code,
     record: (collectionName, id) =>
-      records.get(collectionName)?.get(id) ?? NAME_NOT_AVAILABLE,
+      records.get(collectionName).get(id) ?? NAME_NOT_AVAILABLE,
     person: (personId) =>
       details.get(entraObjectIds.get(personId))?.name ?? NAME_NOT_AVAILABLE,
     user: (entraObjectId) => details.get(entraObjectId) ?? NOT_A_PERSON
