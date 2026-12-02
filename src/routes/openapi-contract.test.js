@@ -11,10 +11,7 @@ import {
 // request removes its operations from this list when it builds them, and
 // the list must be empty once B13 is done. A test fails if a route on it is
 // registered, so it can't go stale.
-const NOT_BUILT_YET = new Set([
-  // B13: publication checks, actions and the change history
-  'listDataAssetChanges'
-])
+const NOT_BUILT_YET = new Set([])
 
 function nameOf({ method, path }) {
   return `${method.toUpperCase()} ${path}`

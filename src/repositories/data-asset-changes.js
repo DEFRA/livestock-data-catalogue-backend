@@ -1,5 +1,6 @@
 import { UUID } from 'mongodb'
 
+import { sortOrder } from '#/common/constants/database.js'
 import { collectionNames } from '#/database/collection-names.js'
 import { idFromText, idToText, newId } from '#/repositories/ids.js'
 import { queryOptions } from '#/repositories/query-options.js'
@@ -81,6 +82,71 @@ export async function addDataAssetChanges(
     })),
     { session }
   )
+}
+
+// An entry as the routes use it: its `id`, and every internal ID in it, as
+// text; dates stay Dates
+function withIdsAsText(value) {
+  if (value instanceof UUID) {
+    return idToText(value)
+  }
+  if (Array.isArray(value)) {
+    return value.map(withIdsAsText)
+  }
+  if (value === null || typeof value !== 'object' || value instanceof Date) {
+    return value
+  }
+  return Object.fromEntries(
+    Object.entries(value).map(([name, field]) => [name, withIdsAsText(field)])
+  )
+}
+
+function toEntry({ _id, ...entry }) {
+  return { id: idToText(_id), ...withIdsAsText(entry) }
+}
+
+// Newest first, which `idx_dataAssetChanges_dataAssetId_systemCreatedDateTime`
+// serves; entries saved in the same millisecond keep one order, so pages
+// never repeat or miss one
+const NEWEST_FIRST = Object.freeze({
+  systemCreatedDateTime: sortOrder.descending,
+  _id: sortOrder.descending
+})
+
+/**
+ * A page of a data asset's change history, newest first, and how many
+ * entries it has (API, section 6.1). A page past the last is read as
+ * empty, without asking MongoDB to skip past every entry.
+ * @param {import('mongodb').Db} db
+ * @param {string} dataAssetId the data asset's internal ID, as text
+ * @param {{ skip: number, limit: number }} page
+ * @returns {Promise<{ total: number, entries: object[] }>} each entry with
+ *   its internal IDs as text and its dates as Dates
+ */
+export async function listDataAssetChanges(db, dataAssetId, { skip, limit }) {
+  const filter = { dataAssetId: idFromText(dataAssetId) }
+  const total = await dataAssetChanges(db).countDocuments(
+    filter,
+    queryOptions()
+  )
+
+  if (skip >= total) {
+    return { total, entries: [] }
+  }
+
+  const documents = await dataAssetChanges(db)
+    .find(
+      filter,
+      queryOptions({
+        projection: { dataAssetId: 0 },
+        sort: NEWEST_FIRST,
+        skip,
+        limit
+      })
+    )
+    .toArray()
+
+  return { total, entries: documents.map(toEntry) }
 }
 
 /**
