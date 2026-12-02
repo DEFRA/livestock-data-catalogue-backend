@@ -40,6 +40,10 @@ const BY_ENTRA_OBJECT_ID = Object.freeze({
 /** The most Entra Object IDs a search for registered people looks for. */
 export const MAX_SEARCHED_ENTRA_OBJECT_IDS = 5000
 
+// The most people read by internal ID at once: everyone a data asset can
+// name, its assignments and its creator, last reviewer and approver
+const MAX_PEOPLE_READ_AT_ONCE = 250
+
 function people(db) {
   return db.collection(collectionNames.people)
 }
@@ -148,6 +152,36 @@ export async function findPerson(db, id) {
   )
 
   return document && toPerson(document)
+}
+
+/**
+ * The registered people with these internal IDs who exist, such as the
+ * people a data asset names. Each is read once.
+ * @param {import('mongodb').Db} db
+ * @param {string[]} ids internal IDs, as lower-case UUID text, at most 250
+ * @returns {Promise<object[]>}
+ */
+export async function findPeople(db, ids) {
+  const unique = [...new Set(ids)]
+
+  if (unique.length > MAX_PEOPLE_READ_AT_ONCE) {
+    throw new TypeError(
+      `At most ${MAX_PEOPLE_READ_AT_ONCE} people are read at once`
+    )
+  }
+
+  if (unique.length === 0) {
+    return []
+  }
+
+  const documents = await people(db)
+    .find(
+      { _id: { $in: unique.map(idFromText) } },
+      queryOptions({ projection: SHOWN_FIELDS, limit: unique.length })
+    )
+    .toArray()
+
+  return documents.map(toPerson)
 }
 
 /**

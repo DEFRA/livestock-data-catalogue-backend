@@ -1,8 +1,11 @@
-import { ReadPreference } from 'mongodb'
+import { MongoError, ReadPreference } from 'mongodb'
 
 import { errorLogFields } from '#/common/helpers/logging/unexpected-error.js'
 import { config } from '#/config.js'
 import { idToText } from '#/repositories/ids.js'
+
+// The label MongoDB puts on an error when a commit's outcome is unknown
+const UNKNOWN_COMMIT_RESULT = 'UnknownTransactionCommitResult'
 
 // MongoDB answers `hello` from a replica set member with the set's name, and
 // from a sharded cluster's router with this message. Both run multi-document
@@ -19,6 +22,21 @@ function transactionOptions() {
     readPreference: ReadPreference.PRIMARY,
     maxCommitTimeMS: config.get('mongo.queryTimeoutMilliseconds')
   }
+}
+
+/**
+ * Whether a transaction's commit failed without saying whether it was
+ * saved, such as when a commit attempt runs past
+ * `MONGO_QUERY_TIMEOUT_MILLISECONDS` or the connection drops. The writes
+ * may still have been saved, so the caller must look before it reports
+ * anything.
+ * @param {unknown} error
+ * @returns {boolean}
+ */
+export function isUnknownCommitOutcome(error) {
+  return (
+    error instanceof MongoError && error.hasErrorLabel(UNKNOWN_COMMIT_RESULT)
+  )
 }
 
 /**

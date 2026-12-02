@@ -1,0 +1,61 @@
+import { UUID } from 'mongodb'
+
+import { collectionNames } from '#/database/collection-names.js'
+import { newId } from '#/repositories/ids.js'
+import { queryOptions } from '#/repositories/query-options.js'
+
+// The change history (data model, section 3.11): one entry for each
+// material change and action, written with the change itself
+// (`writeWithFollowUp`). Entries are only ever added, and removed with the
+// never-published draft they belong to.
+
+function dataAssetChanges(db) {
+  return db.collection(collectionNames.dataAssetChanges)
+}
+
+function assertInternalId(id) {
+  if (!(id instanceof UUID)) {
+    throw new TypeError("A data asset's internal ID must be a BSON UUID")
+  }
+}
+
+/**
+ * Adds an entry to a data asset's change history.
+ * @param {import('mongodb').Db} db
+ * @param {import('mongodb').UUID} dataAssetId
+ * @param {object} entry from `historyEntry` in src/domain/material-changes.js
+ * @param {{ session?: import('mongodb').ClientSession }} [options]
+ */
+export async function addDataAssetChange(
+  db,
+  dataAssetId,
+  entry,
+  { session } = {}
+) {
+  assertInternalId(dataAssetId)
+
+  await dataAssetChanges(db).insertOne(
+    { _id: newId(), dataAssetId, ...entry },
+    { session }
+  )
+}
+
+/**
+ * Removes a data asset's whole change history, when its never-published
+ * draft is deleted (S05, Q26).
+ * @param {import('mongodb').Db} db
+ * @param {import('mongodb').UUID} dataAssetId
+ * @param {{ session?: import('mongodb').ClientSession }} [options]
+ */
+export async function deleteDataAssetChanges(
+  db,
+  dataAssetId,
+  { session } = {}
+) {
+  assertInternalId(dataAssetId)
+
+  await dataAssetChanges(db).deleteMany(
+    { dataAssetId },
+    queryOptions({ session })
+  )
+}
