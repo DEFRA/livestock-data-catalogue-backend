@@ -58,6 +58,11 @@ const ERRORS = Object.freeze({
     title: 'Unknown member',
     detail: 'The member is not allowed'
   },
+  UNKNOWN_LANGUAGE: {
+    status: 400,
+    title: 'Unknown language',
+    detail: 'The language is not recognised'
+  },
   FORBIDDEN: {
     status: 403,
     title: 'Forbidden',

@@ -2,7 +2,8 @@ import { errorObject, jsonApiError } from './errors.js'
 import {
   NOT_A_WEB_ADDRESS,
   SEARCH_TEXT_TOO_LONG,
-  SEARCH_TEXT_TOO_SHORT
+  SEARCH_TEXT_TOO_SHORT,
+  UNKNOWN_LANGUAGE
 } from './request-fields.js'
 
 // One request can't make an unbounded number of errors: a 64 KB body could
@@ -27,7 +28,8 @@ const CODE_FOR_BODY_PROBLEM = new Map([
   ['array.max', 'TOO_MANY_ITEMS'],
   [NOT_A_WEB_ADDRESS, 'INVALID_URI'],
   [SEARCH_TEXT_TOO_SHORT, 'SEARCH_TERMS_TOO_SHORT'],
-  [SEARCH_TEXT_TOO_LONG, 'SEARCH_TERMS_TOO_LONG']
+  [SEARCH_TEXT_TOO_LONG, 'SEARCH_TERMS_TOO_LONG'],
+  [UNKNOWN_LANGUAGE, 'UNKNOWN_LANGUAGE']
 ])
 
 // A query parameter's problems that have their own code. Any other is 400

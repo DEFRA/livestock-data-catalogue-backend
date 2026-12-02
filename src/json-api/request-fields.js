@@ -13,6 +13,7 @@ import {
 } from '#/common/constants/patterns.js'
 import { searchTextProblems, tidySearchText } from '#/domain/people-searches.js'
 import { tidySearchTerms } from '#/domain/search-words.js'
+import { keywordLanguageCodes } from '#/reference-data/internal-codes.js'
 
 // The Joi error type for an address that isn't an allowed web address. The
 // service answers it with 400 INVALID_URI (rules, section 5.1)
@@ -54,6 +55,24 @@ function reportEmptyAsTooShort(problems) {
 }
 
 const WEB_ADDRESS_SCHEMES = ['https', 'http']
+
+// The Joi error type for a keyword's language that isn't one the catalogue
+// knows. The service answers it with 400 UNKNOWN_LANGUAGE (rules, section
+// 5.1)
+export const UNKNOWN_LANGUAGE = 'language.unknown'
+
+// Gives Joi's errors of these types another type, so the service answers
+// them with that type's code
+function reportAs(type, fromTypes) {
+  return (problems) => {
+    for (const problem of problems) {
+      if (fromTypes.includes(problem.code)) {
+        problem.code = type
+      }
+    }
+    return problems
+  }
+}
 
 // Joi checks the address is a URI, and the patterns hold it to the OpenAPI
 // document's narrower `WebAddress`, so every address the service stores
@@ -119,6 +138,15 @@ export const requestFields = Object.freeze({
     )
     .messages({ [NOT_A_WEB_ADDRESS]: '{{#label}} must be a web address' })
     .empty(''),
+  // A keyword's language, as a 2-letter ISO 639-1 code: `en`, `cy`, `gd`
+  // or `ga` (S14, Q18). Anything else, including empty text, is a language
+  // the catalogue doesn't know
+  languageCode: Joi.string()
+    .valid(...keywordLanguageCodes)
+    .messages({ [UNKNOWN_LANGUAGE]: '{{#label}} is not a recognised language' })
+    .error(
+      reportAs(UNKNOWN_LANGUAGE, ['any.only', 'string.base', 'string.empty'])
+    ),
   // Words to find in people's names, tidied (`tidySearchText`). Empty or
   // blank text is too short, not missing
   searchText: Joi.string()
