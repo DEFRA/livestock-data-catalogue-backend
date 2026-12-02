@@ -1,3 +1,7 @@
+import {
+  publicationChecks,
+  publicationRecommendations
+} from '#/domain/publication-checks.js'
 import { publicationStates } from '#/reference-data/internal-codes.js'
 
 // How a data asset moves between publication states (rules, section 3;
@@ -111,4 +115,23 @@ export function isFirstPublication(dataAsset) {
  */
 export function mayRecordDeletionDate(publicationStateCode) {
   return [published, deprecated].includes(publicationStateCode)
+}
+
+/**
+ * What stands between a data asset and publishing it (S26; rules, section
+ * 8): every outstanding publication check, all at once, and the
+ * recommendations that don't stop it. On a first publication, today, which
+ * becomes the Acceptance Date, mustn't be before the Creation Date (A10).
+ * @param {Record<string, unknown>} dataAsset as stored
+ * @param {{ today: Date }} options
+ * @returns {{ outstanding: { code: string, message: string, member: string }[], recommendations: { code: string, message: string, member: string }[] }}
+ */
+export function publicationReadiness(dataAsset, { today }) {
+  return {
+    outstanding: publicationChecks(dataAsset, {
+      today,
+      firstPublication: isFirstPublication(dataAsset)
+    }),
+    recommendations: publicationRecommendations(dataAsset, { today })
+  }
 }

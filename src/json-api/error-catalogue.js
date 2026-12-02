@@ -3,6 +3,24 @@ import {
   MAX_REVIEW_FREQUENCY_MONTHS,
   MIN_REVIEW_FREQUENCY_MONTHS
 } from '#/common/constants/limits.js'
+import { publicationCheckCodes } from '#/domain/publication-checks.js'
+
+// Every publication check Publish can find outstanding (S26; rules,
+// section 8): one 409 each, all at once, with the check's own words as the
+// detail and the member that fixes it in `meta.member` (A7). The Data
+// Custodian is only ever a recommendation, so it's never an error
+const PUBLICATION_CHECK_ERRORS = Object.fromEntries(
+  Object.values(publicationCheckCodes)
+    .filter((code) => code !== publicationCheckCodes.dataCustodianRecommended)
+    .map((code) => [
+      code,
+      {
+        status: 409,
+        title: 'Publication check outstanding',
+        detail: 'A publication check is outstanding'
+      }
+    ])
+)
 
 // Every error the service answers with, by its stable code. The UI decides by
 // the code, never by the status alone. Titles and details hold nothing from
@@ -310,6 +328,7 @@ export const ERRORS = Object.freeze({
     title: 'Retired is read only',
     detail: 'A retired data asset cannot be changed'
   },
+  ...PUBLICATION_CHECK_ERRORS,
   TITLE_NAME_IN_USE: {
     status: 409,
     title: 'Title name already in use',
