@@ -29,6 +29,16 @@ describe('#search words', () => {
     expect(wordsOf('cafe\u0301')).toEqual(wordsOf('caf\u00e9'))
   })
 
+  test.each(['W\u030A', 'Y\u030A', 'J\u030C', 'T\u0308'])(
+    'gives words that are their own words, even when lower-casing leaves a letter and a mark NFC joins (%j)',
+    (text) => {
+      const [word] = wordsOf(text)
+
+      expect(wordsOf(word)).toEqual([word])
+      expect(word).toBe(word.normalize('NFC'))
+    }
+  )
+
   test('has no words in text with none', () => {
     expect(wordsOf(' - ')).toEqual([])
   })

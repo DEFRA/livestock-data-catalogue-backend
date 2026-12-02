@@ -31,6 +31,10 @@ export function wordsOf(text) {
       text
         .normalize('NFC')
         .toLocaleLowerCase(SEARCH_LOCALE)
+        // Lower-casing can leave a letter and a mark NFC joins, such as a
+        // capital W and a ring, so the words are normalised again: the
+        // words of a word are always that word
+        .normalize('NFC')
         .split(WORD_SEPARATOR)
         .filter((word) => word !== '')
     )

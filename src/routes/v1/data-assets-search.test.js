@@ -463,6 +463,16 @@ describe('#data assets: search and browse', () => {
       }
     )
 
+    test.each(['W\u030A', 'J\u030C'])(
+      'searches for a capital letter and a mark that lower-case into another letter (%j)',
+      async (terms) => {
+        const response = await list(searchFor(terms))
+
+        expect(response.statusCode).toBe(200)
+        expect(bodyOf(response).meta.total).toBe(0)
+      }
+    )
+
     test('matches accented letters however they are typed', async () => {
       await changeDataAsset('DA11111', {
         titleName: 'Symudiadau Dŵr',
