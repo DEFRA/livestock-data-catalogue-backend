@@ -286,15 +286,13 @@ function storedFixture(fixture, ids, governanceAssignments = []) {
 }
 
 /**
- * Inserts the made-up organisations, delivery groups and data assets,
- * straight into the database.
+ * Inserts the made-up organisations and delivery groups straight into the
+ * database.
  * @param {import('mongodb').Db} db
- * @param {Record<string, object[]>} [assignments] stored governance
- *   assignments, by data asset identifier
  * @returns {Promise<{ organisations: Record<string, string>, deliveryGroups: Record<string, string> }>}
  *   their internal IDs as text, by key
  */
-export async function insertSearchCatalogue(db, assignments = {}) {
+export async function insertSearchRecords(db) {
   const organisations = await insertNamed(
     db,
     collectionNames.organisations,
@@ -315,14 +313,36 @@ export async function insertSearchCatalogue(db, assignments = {}) {
       ])
     )
   )
-  const ids = { organisations, deliveryGroups }
 
+  return { organisations, deliveryGroups }
+}
+
+/**
+ * Inserts the made-up data assets straight into the database, linked to
+ * the records `insertSearchRecords` inserted.
+ * @param {import('mongodb').Db} db
+ * @param {{ organisations: Record<string, string>, deliveryGroups: Record<string, string> }} ids
+ * @param {Record<string, object[]>} [assignments] stored governance
+ *   assignments, by data asset identifier
+ */
+export async function insertSearchDataAssets(db, ids, assignments = {}) {
   await insertDataAssets(
     db,
     ...searchDataAssetFixtures.map((fixture) =>
       storedFixture(fixture, ids, assignments[fixture.identifier])
     )
   )
+}
 
+/**
+ * Inserts the made-up organisations, delivery groups and data assets.
+ * @param {import('mongodb').Db} db
+ * @param {Record<string, object[]>} [assignments] stored governance
+ *   assignments, by data asset identifier
+ * @returns {Promise<{ organisations: Record<string, string>, deliveryGroups: Record<string, string> }>}
+ */
+export async function insertSearchCatalogue(db, assignments = {}) {
+  const ids = await insertSearchRecords(db)
+  await insertSearchDataAssets(db, ids, assignments)
   return ids
 }

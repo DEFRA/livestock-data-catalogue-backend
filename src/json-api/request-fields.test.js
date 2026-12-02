@@ -2,6 +2,7 @@ import Joi from 'joi'
 
 import {
   NOT_A_WEB_ADDRESS,
+  SEARCH_TEXT_TOO_LONG,
   notRemovable,
   requestFields
 } from './request-fields.js'
@@ -223,6 +224,30 @@ describe('#request fields', () => {
         'string.max'
       ])
     })
+  })
+})
+
+describe('#data asset search terms', () => {
+  const { searchTerms } = requestFields
+
+  test('are tidied: trimmed, with runs of white space made single', () => {
+    expect(convertedValue(searchTerms, '  animal   deaths ')).toBe(
+      'animal deaths'
+    )
+  })
+
+  test('may be empty or blank, which finds every data asset', () => {
+    expect(convertedValue(searchTerms, '')).toBe('')
+    expect(convertedValue(searchTerms, '   ')).toBe('')
+  })
+
+  test('are too long at 101 characters, or more than 400 as sent', () => {
+    expect(problemsWith(searchTerms, 'a'.repeat(101))).toEqual([
+      SEARCH_TEXT_TOO_LONG
+    ])
+    expect(problemsWith(searchTerms, ' '.repeat(401))).toEqual([
+      SEARCH_TEXT_TOO_LONG
+    ])
   })
 })
 

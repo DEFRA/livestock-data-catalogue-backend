@@ -10,7 +10,7 @@ import {
   itemTypes,
   relationshipResource
 } from '#/json-api/data-asset-items.js'
-import { systemMeta } from '#/json-api/resources.js'
+import { shownAttributes, systemMeta } from '#/json-api/resources.js'
 import { businessDateToText } from '#/repositories/business-dates.js'
 
 // A data asset as a JSON:API resource (API, sections 4.1 and 4.2): its
@@ -62,6 +62,25 @@ const TO_ONE_LINKS = Object.freeze([
   ['deliveryGroup', 'deliveryGroupId', 'deliveryGroups'],
   ['informationAsset', 'informationAssetId', 'informationAssets']
 ])
+
+// What a data asset in a list shows (API, section 4.4): a summary
+const SUMMARY_ATTRIBUTES = Object.freeze([
+  'titleName',
+  'description',
+  'modificationDate',
+  'metadataDate',
+  'nextReviewDate'
+])
+const SUMMARY_LINK_NAMES = Object.freeze([
+  'dataAssetType',
+  'domain',
+  'organisation',
+  'deliveryGroup',
+  'publicationState'
+])
+const SUMMARY_LINKS = Object.freeze(
+  TO_ONE_LINKS.filter(([name]) => SUMMARY_LINK_NAMES.includes(name))
+)
 
 // Only for people who manage the data asset (A4)
 const APPROVER_LINK = Object.freeze([
@@ -196,6 +215,36 @@ export function dataAssetResource(dataAsset, view) {
       ...systemMeta(dataAsset),
       ...(view.permissions && { permissions: view.permissions })
     }
+  }
+}
+
+/**
+ * A data asset in a list, as a JSON:API resource: its summary, as JSON:API
+ * allows when no `fields` parameter is sent (API, section 4.4). Every
+ * summary has the same 5 relationships, with `data: null` for a link with
+ * no value, so the UI never has to ask which are there. A list carries no
+ * `meta.permissions`, which the OpenAPI document allows.
+ * @param {object} dataAsset as the data asset searches repository gives it
+ * @returns {object}
+ */
+export function dataAssetSummaryResource(dataAsset) {
+  return {
+    type: DATA_ASSETS,
+    id: dataAsset.identifier,
+    attributes: shownAttributes(attributesOf(dataAsset), SUMMARY_ATTRIBUTES),
+    relationships: Object.fromEntries(
+      SUMMARY_LINKS.map(([name, field, type]) => [
+        name,
+        {
+          data:
+            dataAsset[field] === undefined
+              ? null
+              : { type, id: dataAsset[field] }
+        }
+      ])
+    ),
+    links: { self: dataAssetAddress(dataAsset.identifier) },
+    meta: systemMeta(dataAsset)
   }
 }
 
