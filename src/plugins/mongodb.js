@@ -62,9 +62,18 @@ async function closeClient(client, logger) {
   }
 }
 
-// Everything the database needs before the server takes requests. Returns
-// whether writes that belong together can use a transaction
-async function prepareDatabase(db, locker, logger) {
+/**
+ * Everything the database needs before the server takes requests, which
+ * the local seed also runs first, so it writes to a database set up as
+ * the service sets it up: the lock index, the collections, validators,
+ * indexes and reference lists.
+ * @param {import('mongodb').Db} db
+ * @param {import('mongo-locks').LockManager} locker
+ * @param {{ info: Function, warn: Function, error: Function }} logger
+ * @returns {Promise<boolean>} whether writes that belong together can use
+ *   a transaction
+ */
+export async function prepareDatabase(db, locker, logger) {
   // LockManager starts building its indexes in its constructor. Wait for
   // them, so they exist before requests and a quick stop can't cut them
   // off (mongo-locks 3.2.0 marks `ready` private but has no other way)
