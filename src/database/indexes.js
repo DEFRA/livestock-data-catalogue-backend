@@ -60,6 +60,18 @@ export const catalogueIndexes = Object.freeze({
       publicationStateCode: ascending,
       modificationDate: descending
     }),
+    // "Recently updated" sorts by Modification Date, then by title (rules,
+    // section 10), and every sort by title uses the case-insensitive
+    // collation, which only an index with the same collation can serve
+    index(
+      dataAssets,
+      {
+        publicationStateCode: ascending,
+        modificationDate: descending,
+        titleName: ascending
+      },
+      ignoringCase
+    ),
     index(dataAssets, { systemSearchWords: ascending }),
     index(dataAssets, { 'governanceAssignments.personId': ascending }),
     index(dataAssets, { 'relationships.targetResourceIdentifier': ascending })

@@ -247,6 +247,24 @@ describe('#data asset searches repository', () => {
     })
   })
 
+  describe('recently updated', () => {
+    test('sorts by Modification Date from the index that also orders by title ignoring case', async () => {
+      const { searchCall } = spyOnAggregate()
+      const found = await searchDataAssets(
+        db,
+        search({ sort: ['-modificationDate'] }),
+        { skip: 0, limit: 5 }
+      )
+      const plan = await planOf(searchCall())
+
+      expect(titlesOf(found)[0]).toBe('Animal Deaths')
+      expect(plan.scansCollection).toBe(false)
+      expect(plan.considered).toContain(
+        'idx_dataAssets_publicationStateCode_modificationDate_titleName'
+      )
+    })
+  })
+
   describe('the manage list', () => {
     test('gives a data steward the data assets they are a current Data Steward of, in any state, drafts first', async () => {
       const found = await searchDataAssets(
@@ -408,22 +426,21 @@ describe('#data asset searches repository', () => {
     })
 
     test('leave out a value with no name', async () => {
-      await db
-        .collection(collectionNames.dataAssets)
-        .updateOne(
+      const collection = db.collection(collectionNames.dataAssets)
+      await collection.updateOne(
+        { identifier: 'DA1111F' },
+        { $set: { deliveryGroupId: newId() } }
+      )
+      onTestFinished(() =>
+        collection.updateOne(
           { identifier: 'DA1111F' },
-          { $set: { deliveryGroupId: newId() } }
+          { $unset: { deliveryGroupId: '' } }
         )
+      )
 
       const facets = await countFacets(db, { words: [], filters: {} })
 
       expect(facets.deliveryGroup).toHaveLength(2)
-      await db
-        .collection(collectionNames.dataAssets)
-        .updateOne(
-          { identifier: 'DA1111F' },
-          { $unset: { deliveryGroupId: '' } }
-        )
     })
 
     test('use the search words index, with a time limit', async () => {

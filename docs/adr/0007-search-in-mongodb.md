@@ -18,7 +18,8 @@ Search runs in MongoDB, on word lists the service works out whenever a data asse
 - Search terms are tidied the same way. Each search word becomes an anchored, escaped prefix pattern (`^word`), and every word must match one of `systemSearchWords`. The words hold only letters, marks and numbers, and are escaped as well, so no user text reaches a regular expression or a query operator. A case-sensitive anchored prefix pattern can use the index.
 - The rank (title, then keywords, then the rest) is worked out in the aggregation from the title and keyword words, and results are sorted by rank, then by title with the case-insensitive collation the title index uses.
 - Facets are one more aggregation: the published and deprecated data assets the search words find, then for each filter, the other filters, grouped by the filter's field, with each value's name looked up.
-- Every query has `maxTimeMS` and a limit, and the tests check the plans use the indexes rather than scanning the collection.
+- Every query has `maxTimeMS`. Pages are limited to 100 data assets; the total and the facets count every matching data asset, which the catalogue's size bounds. The tests check the plans use the indexes rather than scanning the collection.
+- "Recently updated" sorts by Modification Date, then by title with the same collation, so it has its own index with that collation, `idx_dataAssets_publicationStateCode_modificationDate_titleName`. The data model's `idx_dataAssets_publicationStateCode_modificationDate` has no collation, so it can't serve a query that names one.
 
 ## Consequences
 
