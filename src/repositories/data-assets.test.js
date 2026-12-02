@@ -11,17 +11,19 @@ import {
 } from '#/repositories/data-asset-changes.js'
 import { toDataAsset } from '#/repositories/data-asset-documents.js'
 import {
-  addDataAsset,
   addDataAssetRelationship,
   changeDataAsset,
+  newRelationshipId,
+  removeDataAssetRelationship
+} from '#/repositories/data-asset-updates.js'
+import {
+  addDataAsset,
   dataAssetLockName,
   dataAssetOutcomes,
   deleteDraftDataAsset,
   findDataAsset,
   findDataAssetsByIdentifiers,
-  isTitleNameInUse,
-  newRelationshipId,
-  removeDataAssetRelationship
+  isTitleNameInUse
 } from '#/repositories/data-assets.js'
 import { issueNextIdentifierPosition } from '#/repositories/identifier-sequences.js'
 import { newId } from '#/repositories/ids.js'

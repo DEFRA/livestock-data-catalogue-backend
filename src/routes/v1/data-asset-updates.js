@@ -19,8 +19,8 @@ import { revisionMismatchError } from '#/json-api/entity-tags.js'
 import { errorObject, jsonApiError } from '#/json-api/errors.js'
 import { rateLimitKinds, rateLimitedAs } from '#/plugins/rate-limit.js'
 import { publicationStates } from '#/reference-data/internal-codes.js'
+import { changeDataAsset } from '#/repositories/data-asset-updates.js'
 import {
-  changeDataAsset,
   dataAssetOutcomes,
   isTitleNameInUse
 } from '#/repositories/data-assets.js'

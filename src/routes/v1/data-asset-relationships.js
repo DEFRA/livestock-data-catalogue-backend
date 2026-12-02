@@ -37,11 +37,10 @@ import { codesOf } from '#/reference-data/frozen-list.js'
 import { itemChangeKinds } from '#/reference-data/internal-codes.js'
 import {
   addDataAssetRelationship,
-  dataAssetOutcomes,
-  findDataAsset,
   newRelationshipId,
   removeDataAssetRelationship
-} from '#/repositories/data-assets.js'
+} from '#/repositories/data-asset-updates.js'
+import { dataAssetOutcomes, findDataAsset } from '#/repositories/data-assets.js'
 import {
   assertMayChangeDataAsset,
   dataAssetResponse,
