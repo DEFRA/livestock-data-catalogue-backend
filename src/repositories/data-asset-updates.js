@@ -66,13 +66,26 @@ function isUpdated(written) {
   return written.outcome === dataAssetOutcomes.updated
 }
 
-// Saves a change to a data asset only if it's still at the revision the
-// user last read, with its change history entries, all or none where
-// MongoDB runs transactions (`writeWithFollowUp`), which also waits for a
-// majority, so a draft's delete, under the same lock, sees a relationship
-// added to it. If the commit's outcome is unknown, it looks for the
-// revision this change saved
-async function saveDataAssetUpdate(
+/**
+ * Saves an update to a data asset only if it's still at the revision the
+ * user last read (BD7), with its change history entries, all or none where
+ * MongoDB runs transactions (`writeWithFollowUp`), which also waits for a
+ * majority, so a draft's delete, under the same lock, sees a relationship
+ * added to it. If the commit's outcome is unknown, it looks for the
+ * revision this change saved. The caller builds a safe update: from
+ * values it has checked, never from a request.
+ * @param {{ db: import('mongodb').Db, client: import('mongodb').MongoClient, transactionsSupported: boolean, logger: object }} database
+ * @param {object} change
+ * @param {string} change.id the data asset's internal ID, as text
+ * @param {number} change.revision the revision the user last read
+ * @param {object} change.update the MongoDB update
+ * @param {object[]} change.entries its change history entries, if any,
+ *   with internal IDs as text
+ * @param {string} change.userId the user's Entra Object ID
+ * @param {Date} change.now
+ * @returns {Promise<{ outcome: string, dataAsset?: object }>}
+ */
+export async function saveDataAssetUpdate(
   database,
   { id, revision, update, entries, userId, now }
 ) {
@@ -165,12 +178,19 @@ export async function changeDataAsset(
   }
 }
 
-// A change to a data asset's relationships also sets its Metadata Date
-// and, if the change sends it back to Draft, its publication state
-function relationshipsUpdate(update, { today, returnedToDraft }) {
+/**
+ * An update to the items a data asset holds, such as its relationships or
+ * distributions, which also sets its Metadata Date and, if the change
+ * sends it back to Draft, its publication state.
+ * @param {object} update the MongoDB update to its items
+ * @param {{ today: Date, returnedToDraft: boolean }} change
+ * @returns {object}
+ */
+export function itemsUpdate(update, { today, returnedToDraft }) {
   return {
     ...update,
     $set: {
+      ...update.$set,
       metadataDate: today,
       ...(returnedToDraft && { [PUBLICATION_STATE]: publicationStates.draft })
     }
@@ -224,7 +244,7 @@ export async function addDataAssetRelationship(
 
   return saveDataAssetUpdate(database, {
     ...change,
-    update: relationshipsUpdate(
+    update: itemsUpdate(
       { $push: { relationships: item } },
       { today, returnedToDraft }
     )
@@ -264,7 +284,7 @@ export async function removeDataAssetRelationship(
 ) {
   return saveDataAssetUpdate(database, {
     ...change,
-    update: relationshipsUpdate(
+    update: itemsUpdate(
       { $pull: { relationships: { _id: idFromText(relationshipId) } } },
       { today, returnedToDraft }
     )

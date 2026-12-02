@@ -212,6 +212,28 @@ describe('#a document that creates a resource with relationships', () => {
       })
     ).toEqual([{ path: 'data/relationships/colour', type: 'object.unknown' }])
   })
+
+  test('lets the relationships be left out when none is needed', () => {
+    const optional = newResourceDocument(
+      { name: Joi.string().required() },
+      { domain: Joi.object({ data: Joi.object() }) },
+      { relationshipsRequired: false }
+    )
+    const document = (relationships) => ({
+      data: {
+        type: 'distributions',
+        attributes: { name: 'Example API' },
+        ...(relationships && { relationships })
+      }
+    })
+
+    expect(optional.validate(document()).error).toBeUndefined()
+    expect(optional.validate(document({})).error).toBeUndefined()
+    expect(
+      optional.validate(document({ colour: { data: null } })).error.details[0]
+        .type
+    ).toBe('object.unknown')
+  })
 })
 
 describe('#the content of a new resource', () => {

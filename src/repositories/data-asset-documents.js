@@ -70,14 +70,15 @@ export function toDataAsset({ _id, ...fields }) {
 }
 
 // The members of a change history entry that link to a record by internal
-// ID (rules, section 4; A9)
+// ID (rules, section 4; A9), including a distribution's data service
 const ID_MEMBERS = new Set([
   'organisation',
   'creator',
   'lastReviewedBy',
   'approvedBy',
   'deliveryGroup',
-  'informationAsset'
+  'informationAsset',
+  'dataService'
 ])
 
 function storedId(value) {
@@ -102,27 +103,32 @@ export function toStoredFields(fields) {
   )
 }
 
+function toStoredAttributeChange(change) {
+  return ID_MEMBERS.has(change.attributeName)
+    ? {
+        ...change,
+        previousValue: storedId(change.previousValue),
+        newValue: storedId(change.newValue)
+      }
+    : change
+}
+
 /**
  * A change history entry as it's stored: linked records' internal IDs,
- * and each list item's, as BSON UUIDs.
+ * and each list item's, as BSON UUIDs, also in a changed item's members.
  * @param {{ attributeChanges: object[], itemChanges: object[] }} entry
  * @returns {object}
  */
 export function toStoredEntry({ attributeChanges, itemChanges, ...entry }) {
   return {
     ...entry,
-    attributeChanges: attributeChanges.map((change) =>
-      ID_MEMBERS.has(change.attributeName)
-        ? {
-            ...change,
-            previousValue: storedId(change.previousValue),
-            newValue: storedId(change.newValue)
-          }
-        : change
-    ),
+    attributeChanges: attributeChanges.map(toStoredAttributeChange),
     itemChanges: itemChanges.map(({ itemId, ...change }) => ({
       ...change,
-      ...(itemId !== undefined && { itemId: storedId(itemId) })
+      ...(itemId !== undefined && { itemId: storedId(itemId) }),
+      ...(change.attributeChanges && {
+        attributeChanges: change.attributeChanges.map(toStoredAttributeChange)
+      })
     }))
   }
 }

@@ -293,20 +293,32 @@ export function isMaterialDataAssetChange(changes) {
  * @returns {{ refusals: { code: string, message: string, member: string }[] } | { material: boolean, returnedToDraft: boolean }}
  */
 export function publicationStateEffect(stored, changes, { today }) {
+  return stateEffectOf(stored, changedDataAsset(stored, changes), {
+    material: isMaterialDataAssetChange(changes),
+    today
+  })
+}
+
+/**
+ * What any change does to the data asset's publication state, from the
+ * data asset before and after it (rules, sections 4.1 and 4.2), as
+ * `publicationStateEffect` says: for a change to an item it holds, such as
+ * a distribution, whose own rules say whether it's material.
+ * @param {Record<string, unknown>} stored
+ * @param {Record<string, unknown>} after the data asset after the change
+ * @param {{ material: boolean, today: Date }} options
+ * @returns {{ refusals: { code: string, message: string, member: string }[] } | { material: boolean, returnedToDraft: boolean }}
+ */
+export function stateEffectOf(stored, after, { material, today }) {
   const state = stored.publicationStateCode
 
   if (state === publicationStates.deprecated) {
-    const refusals = newPublicationProblems(
-      stored,
-      changedDataAsset(stored, changes),
-      { today }
-    )
+    const refusals = newPublicationProblems(stored, after, { today })
     if (refusals.length > 0) {
       return { refusals }
     }
   }
 
-  const material = isMaterialDataAssetChange(changes)
   return {
     material,
     returnedToDraft: material && state === publicationStates.published

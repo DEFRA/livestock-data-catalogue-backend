@@ -1,6 +1,7 @@
 import Joi from 'joi'
 
 import {
+  NEGATIVE_BYTE_SIZE,
   NOT_A_WEB_ADDRESS,
   SEARCH_TEXT_TOO_LONG,
   notRemovable,
@@ -227,6 +228,58 @@ describe('#request fields', () => {
       expect(problemsWith(requestFields.webAddress, `${longest}a`)).toEqual([
         'string.max'
       ])
+    })
+  })
+
+  describe('a broker address (S18, BQ24, A2)', () => {
+    test.each([
+      ['amqps, S18’s own example', 'amqps://broker.example.gov.uk'],
+      ['amqp', 'amqp://broker.example.gov.uk:5672/example'],
+      ['mqtts', 'mqtts://broker.example.gov.uk:8883'],
+      ['mqtt', 'mqtt://broker.example.gov.uk'],
+      ['kafka', 'kafka://broker.example.gov.uk:9092'],
+      ['https', 'https://broker.example.gov.uk/events'],
+      ['http', 'http://broker.example.gov.uk/events']
+    ])('accepts an address with %s', (_description, address) => {
+      expect(problemsWith(requestFields.brokerAddress, address)).toEqual([])
+    })
+
+    test.each([
+      ['a javascript: address', 'javascript:alert(1)'],
+      ['an sftp address', 'sftp://files.example.gov.uk/events'],
+      ['a scheme it doesn’t list', 'nats://broker.example.gov.uk'],
+      ['no address at all', 'broker.example.gov.uk'],
+      ['a space', 'amqps://broker.example.gov.uk/a b'],
+      ['a user name and password', 'amqps://user:secret@broker.example.gov.uk'],
+      ['a scheme in capitals', 'AMQPS://broker.example.gov.uk']
+    ])('refuses %s as not a web address', (_description, address) => {
+      expect(problemsWith(requestFields.brokerAddress, address)).toEqual([
+        NOT_A_WEB_ADDRESS
+      ])
+    })
+  })
+
+  describe('a byte size (S18)', () => {
+    test.each([
+      ['0', 0],
+      ['a size over 2 GB', 5_000_000_000],
+      ['the largest whole number held exactly', Number.MAX_SAFE_INTEGER]
+    ])('accepts %s', (_description, size) => {
+      expect(problemsWith(requestFields.byteSize, size)).toEqual([])
+    })
+
+    test('refuses a negative size: "the byte size cannot be negative"', () => {
+      expect(problemsWith(requestFields.byteSize, -1)).toEqual([
+        NEGATIVE_BYTE_SIZE
+      ])
+    })
+
+    test.each([
+      ['a fraction', 2.5, 'number.integer'],
+      ['text', '1024', 'number.base'],
+      ['a number too large to hold exactly', 2 ** 53, 'number.unsafe']
+    ])('refuses %s', (_description, size, type) => {
+      expect(problemsWith(requestFields.byteSize, size)).toContain(type)
     })
   })
 })

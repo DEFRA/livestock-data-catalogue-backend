@@ -1,4 +1,3 @@
-import { roles } from '#/common/constants/roles.js'
 import { logRecordSaved } from '#/common/helpers/logging/record-saved.js'
 import { collectionNames } from '#/database/collection-names.js'
 import { changesAnything } from '#/domain/changes.js'
@@ -34,6 +33,10 @@ import {
   visibleRelatedDataAssets
 } from '#/routes/v1/data-asset-access.js'
 import {
+  MANAGER_ROLES,
+  deprecatedMustStayCompleteError
+} from '#/routes/v1/data-asset-item-changes.js'
+import {
   DATA_ASSET_CHANGE,
   dataAssetChangeContent,
   requestedDataAssetFields
@@ -54,9 +57,6 @@ const CHANGED = Object.freeze({
   action: 'data-asset-changed',
   message: 'Data asset changed'
 })
-
-const STILL_VISIBLE =
-  'Catalogue users can still see this data asset, so it must keep everything it needs to be published'
 
 function attributePointer(member) {
   return `/data/attributes/${member}`
@@ -96,20 +96,6 @@ function assertDatesInOrder(stored, changes) {
       )
     )
   }
-}
-
-// The rules, section 4.2: one error for each publication check the change
-// would make a deprecated data asset newly fail, naming the member that
-// fixes it
-function deprecatedMustStayCompleteError(refusals) {
-  return jsonApiError(
-    refusals.map(({ message, member }) =>
-      errorObject('DEPRECATED_MUST_STAY_COMPLETE', {
-        detail: `${STILL_VISIBLE}: ${message}`,
-        meta: { member }
-      })
-    )
-  )
 }
 
 async function namesOf(db, keywordIds) {
@@ -312,7 +298,7 @@ const changeRoute = {
   method: 'PATCH',
   path: DATA_ASSET_ADDRESS,
   options: {
-    auth: { access: { scope: [roles.dataSteward, roles.administrator] } },
+    auth: { access: { scope: MANAGER_ROLES } },
     plugins: rateLimitedAs(rateLimitKinds.changes),
     // Who and what, the state and the revision, before the body is checked
     ext: { onPostAuth: { method: assertMayChangeDataAsset } },

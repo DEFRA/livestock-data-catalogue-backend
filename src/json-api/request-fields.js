@@ -9,11 +9,12 @@ import {
   MIN_REVIEW_FREQUENCY_MONTHS
 } from '#/common/constants/limits.js'
 import {
-  BROKEN_PERCENT_ENCODING_PATTERN,
+  BROKER_ADDRESS_SCHEMES,
   CODE_PATTERN,
-  WEB_ADDRESS_PATTERN
+  WEB_ADDRESS_SCHEMES
 } from '#/common/constants/patterns.js'
 import { searchTextProblems, tidySearchText } from '#/domain/people-searches.js'
+import { isAddressWithScheme } from '#/domain/publication-checks.js'
 import { tidySearchTerms } from '#/domain/search-words.js'
 import { keywordLanguageCodes } from '#/reference-data/internal-codes.js'
 import { isRealBusinessDate } from '#/repositories/business-dates.js'
@@ -61,8 +62,6 @@ function reportEmptyAsTooShort(problems) {
   return problems
 }
 
-const WEB_ADDRESS_SCHEMES = ['https', 'http']
-
 // The Joi error type for a keyword's language that isn't one the catalogue
 // knows. The service answers it with 400 UNKNOWN_LANGUAGE (rules, section
 // 5.1)
@@ -80,6 +79,11 @@ export const NOT_A_REAL_DATE = 'date.notARealDate'
 // REVIEW_FREQUENCY_TOO_HIGH (rules, section 5.1; S06, D29)
 export const REVIEW_FREQUENCY_TOO_LOW = 'reviewFrequency.tooLow'
 export const REVIEW_FREQUENCY_TOO_HIGH = 'reviewFrequency.tooHigh'
+
+// The Joi error type for a distribution's byte size under 0. The service
+// answers it with 400 NEGATIVE_BYTE_SIZE: "the byte size cannot be
+// negative" (rules, section 5.1; S18)
+export const NEGATIVE_BYTE_SIZE = 'byteSize.negative'
 
 // The Joi error type for more keywords than a data asset can hold. The
 // service answers it with 400 TOO_MANY_ITEMS, in the prototype's tested
@@ -113,16 +117,31 @@ function toBusinessDateText(value, helpers) {
   return isRealBusinessDate(value) ? value : helpers.error(NOT_A_REAL_DATE)
 }
 
-// Joi checks the address is a URI, and the patterns hold it to the OpenAPI
-// document's narrower `WebAddress`, so every address the service stores
-// matches its own contract
-const webAddressRules = Joi.string()
-  .uri({ scheme: WEB_ADDRESS_SCHEMES })
-  .pattern(WEB_ADDRESS_PATTERN)
-  .pattern(BROKEN_PERCENT_ENCODING_PATTERN, { invert: true })
+// Joi checks the address is a URI with one of the schemes, and
+// `isAddressWithScheme` holds it to the OpenAPI document's narrower
+// `WebAddress` rules on its host and characters, so every address the
+// service stores matches its own contract
+function isAddressWithOneOf(schemes) {
+  const uri = Joi.string().uri({ scheme: [...schemes] })
 
-function isWebAddress(value) {
-  return webAddressRules.validate(value).error === undefined
+  return (value) =>
+    uri.validate(value).error === undefined &&
+    isAddressWithScheme(value, schemes)
+}
+
+// An address with one of these schemes, at most 2,048 characters. Anything
+// else gets 400 INVALID_URI
+function addressWithOneOf(schemes) {
+  const isAllowed = isAddressWithOneOf(schemes)
+
+  return Joi.string()
+    .trim()
+    .max(MAX_ADDRESS_LENGTH)
+    .custom((value, helpers) =>
+      isAllowed(value) ? value : helpers.error(NOT_A_WEB_ADDRESS)
+    )
+    .messages({ [NOT_A_WEB_ADDRESS]: '{{#label}} must be a web address' })
+    .empty('')
 }
 
 // Characters a person can't see, or that change how the text around them
@@ -171,14 +190,22 @@ export const requestFields = Object.freeze({
   // An `https` or `http` address (BQ24). Other schemes, such as
   // `javascript:`, are refused, so no address the service stores can run
   // a script where it's shown as a link
-  webAddress: Joi.string()
-    .trim()
-    .max(MAX_ADDRESS_LENGTH)
-    .custom((value, helpers) =>
-      isWebAddress(value) ? value : helpers.error(NOT_A_WEB_ADDRESS)
-    )
-    .messages({ [NOT_A_WEB_ADDRESS]: '{{#label}} must be a web address' })
-    .empty(''),
+  webAddress: addressWithOneOf(WEB_ADDRESS_SCHEMES),
+  // A distribution's broker reference (S18): an `https` or `http` address,
+  // or one with a message broker's scheme, such as
+  // `amqps://broker.example.gov.uk` (BQ24, A2). It's shown as text, never
+  // as a link
+  brokerAddress: addressWithOneOf(BROKER_ADDRESS_SCHEMES),
+  // A distribution's size in bytes (S18): a whole number, 0 or more, sent
+  // as a JSON number, never as text. A file can be bigger than 2 GB, so
+  // any whole number JavaScript holds exactly is allowed; a larger one, a
+  // fraction or text gets 400 INVALID_FORMAT
+  byteSize: Joi.number()
+    .strict()
+    .integer()
+    .min(0)
+    .messages({ [NEGATIVE_BYTE_SIZE]: '{{#label}} cannot be negative' })
+    .error(reportAs({ 'number.min': NEGATIVE_BYTE_SIZE })),
   // A keyword's language, as a 2-letter ISO 639-1 code: `en`, `cy`, `gd`
   // or `ga` (S14, Q18). Anything else, including empty text, is a language
   // the catalogue doesn't know

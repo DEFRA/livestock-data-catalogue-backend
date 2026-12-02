@@ -77,10 +77,27 @@ function unknownErrors(unknown, relationships, name, code, detailOf) {
   )
 }
 
-async function databaseCodeErrors(db, set, relationships) {
+/**
+ * 404 UNKNOWN_CODE, in the stories' words, for each code a change sets
+ * that isn't in its reference list in the database, pointing at its
+ * relationship or list item.
+ * @param {import('mongodb').Db} db
+ * @param {Record<string, unknown>} set the fields the change sets
+ * @param {Record<string, object>} relationships the request's relationships
+ * @param {readonly (readonly string[])[]} [lists] each code's field, its
+ *   relationship, its list and the list's name in the stories' words
+ * @returns {Promise<object[]>} the JSON:API error objects
+ */
+export async function databaseCodeErrors(
+  db,
+  set,
+  relationships,
+  lists = DATABASE_CODES
+) {
   const errors = await Promise.all(
-    DATABASE_CODES.filter(([field]) => set[field] !== undefined).map(
-      async ([field, name, collectionName, listName]) => {
+    lists
+      .filter(([field]) => set[field] !== undefined)
+      .map(async ([field, name, collectionName, listName]) => {
         const codes = asList(set[field])
         const known = new Set(
           await findKnownCodes(db, collectionName, codes, {
@@ -94,8 +111,7 @@ async function databaseCodeErrors(db, set, relationships) {
           'UNKNOWN_CODE',
           (code) => unknownCodeDetail(code, listName)
         )
-      }
-    )
+      })
   )
   return errors.flat()
 }
@@ -145,7 +161,21 @@ async function peopleErrors(db, set, relationships) {
     )
 }
 
-async function linkErrors(db, set, relationships, { field, name, code, find }) {
+/**
+ * A 404 with this code when a change links to a record that doesn't exist:
+ * a linkage `id` that isn't a UUID counts as one that doesn't.
+ * @param {import('mongodb').Db} db
+ * @param {Record<string, unknown>} set the fields the change sets
+ * @param {Record<string, object>} relationships the request's relationships
+ * @param {{ field: string, name: string, code: string, find: (db: import('mongodb').Db, ids: string[]) => Promise<{ id: string }[]> }} link
+ * @returns {Promise<object[]>} the JSON:API error objects
+ */
+export async function linkErrors(
+  db,
+  set,
+  relationships,
+  { field, name, code, find }
+) {
   if (set[field] === undefined) {
     return []
   }
