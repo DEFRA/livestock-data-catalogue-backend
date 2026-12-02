@@ -108,21 +108,24 @@ export function itemHistoryEntries(recorded, { effect, madeBy, saved }) {
 
 /**
  * One log line, and one audit event, for a change saved to a data asset's
- * items, with only the data asset's identifier and, for a material change,
- * the names of the members it changed (`logRecordSaved`).
+ * items, with only the data asset's identifier, the item's internal ID
+ * and, for a material change, the names of the members it changed
+ * (`logRecordSaved`; API, section 9): never the item's name or addresses.
  * @param {import('@hapi/hapi').Request} request
  * @param {{ record: string, action: string, message: string }} saved
  * @param {{ effect: object, madeBy: { roleCode: string } }} change from
  *   `itemChangeBy`
  * @param {{ attributeChanges: object[], itemChanges: object[] }} recorded
+ * @param {Record<string, { id: string }>} item the item, by its internal
+ *   ID, such as `{ distribution: { id } }`
  */
-export function logItemChangeSaved(request, saved, change, recorded) {
+export function logItemChangeSaved(request, saved, change, recorded, item) {
   const { dataAsset } = request.app.dataAssetChange
   logRecordSaved(
     request,
     { ...saved, roleCode: change.madeBy.roleCode },
     dataAsset.identifier,
-    auditedChange(recorded, change.effect)
+    { ...auditedChange(recorded, change.effect), item }
   )
 }
 
@@ -153,13 +156,15 @@ export function itemChangeResponse(h, dataAsset, { effect, data }) {
  * @param {{ attributeChanges: object[], itemChanges: object[] }} change.recorded
  *   what its change history entry records
  * @param {{ record: string, action: string, message: string }} change.logAs
+ * @param {Record<string, { id: string }>} change.item the item, by its
+ *   internal ID, for the log line and audit event
  * @param {(saved: object) => Promise<{ outcome: string, dataAsset?: object }>} change.write
  *   writes it, given who saves it, when, the revision and its entries
  * @returns {Promise<object>} the data asset as saved
  */
 export async function saveItemChange(
   request,
-  { effect, recorded, logAs, write }
+  { effect, recorded, logAs, item, write }
 ) {
   const change = itemChangeBy(request, effect)
   const { dataAsset } = savedItemChange(
@@ -170,6 +175,6 @@ export async function saveItemChange(
     })
   )
 
-  logItemChangeSaved(request, logAs, change, recorded)
+  logItemChangeSaved(request, logAs, change, recorded, item)
   return dataAsset
 }

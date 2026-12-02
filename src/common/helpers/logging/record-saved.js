@@ -22,16 +22,18 @@ import { auditChangeSaved } from '#/common/helpers/logging/audit-events.js'
  *   acted in, such as `CATALOGUE_ADMINISTRATOR`
  * @param {string} id the record's internal ID, as text, or a data asset's
  *   identifier
- * @param {{ memberNames?: string[] }} [change] for a material change to a
- *   data asset, the API names of the members it changed
+ * @param {{ memberNames?: string[], item?: Record<string, { id: string }> }} [change]
+ *   for a material change to a data asset, the API names of the members it
+ *   changed; and for a change to an item a data asset holds, the item by
+ *   its internal ID, such as `{ distribution: { id } }`
  */
 export function logRecordSaved(
   request,
   { record, action, message, roleCode },
   id,
-  { memberNames } = {}
+  { memberNames, item } = {}
 ) {
-  const subject = { [record]: { id } }
+  const subject = { [record]: { id }, ...item }
 
   request.logger.info(
     {

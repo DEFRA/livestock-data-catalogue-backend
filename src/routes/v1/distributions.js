@@ -66,8 +66,9 @@ function changeOptions(validate) {
 }
 
 // One line, and one audit event, for each distribution added, changed or
-// removed, with only the data asset's identifier and the names of the
-// members it changed: never the distribution's name or addresses
+// removed, with only the data asset's identifier, the distribution's ID
+// and the names of the members it changed: never the distribution's name
+// or addresses
 const RECORD = 'dataAsset'
 const ADDED = Object.freeze({
   record: RECORD,
@@ -84,6 +85,10 @@ const REMOVED = Object.freeze({
   action: 'distribution-removed',
   message: 'Distribution removed'
 })
+
+function itemOf({ id }) {
+  return { distribution: { id } }
+}
 
 function nameInUseError() {
   return refusedError('DISTRIBUTION_NAME_IN_USE', {
@@ -141,8 +146,11 @@ async function addNewDistribution(request, h) {
     DISTRIBUTIONS
   )
 
-  // A deprecated data asset can't gain a distribution (BQ14): a state
-  // rule, so it's checked before the references
+  // A deprecated data asset can't gain a distribution (follow-up (d),
+  // BQ14). No request can change that, so it's checked before the
+  // references and the name, and the user isn't asked to fix values that
+  // could never be saved. The rules (section 4.2) list it with the
+  // deprecated checks of step 12
   if (!mayAddDistribution(dataAsset)) {
     throw refusedError('DEPRECATED_CANNOT_ADD_DISTRIBUTION')
   }
@@ -162,6 +170,7 @@ async function addNewDistribution(request, h) {
     effect,
     recorded: distributionHistoryChanges(itemChangeKinds.added, added),
     logAs: ADDED,
+    item: itemOf(added),
     write: (change) =>
       addDistribution(databaseOf(request), { ...change, distribution: added })
   })
@@ -220,6 +229,7 @@ async function changeOneDistribution(request, h) {
       changes
     }),
     logAs: CHANGED,
+    item: itemOf(stored),
     write: (change) =>
       changeDistribution(databaseOf(request), {
         ...change,
@@ -247,6 +257,7 @@ async function removeOneDistribution(request, h) {
     effect,
     recorded: distributionHistoryChanges(itemChangeKinds.removed, stored),
     logAs: REMOVED,
+    item: itemOf(stored),
     write: (change) =>
       removeDistribution(databaseOf(request), {
         ...change,

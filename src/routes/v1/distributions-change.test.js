@@ -212,6 +212,7 @@ describe('#data assets: change and remove a distribution (S18 to S24, Q27)', () 
         expect.objectContaining({
           event: expect.objectContaining({ action: 'distribution-changed' }),
           dataAsset: { id: identifiers.draft },
+          distribution: { id: distributionIds.api },
           change: { memberNames: ['distributions'] }
         })
       ])
@@ -664,6 +665,7 @@ describe('#data assets: change and remove a distribution (S18 to S24, Q27)', () 
         expect.objectContaining({
           event: expect.objectContaining({ action: 'distribution-removed' }),
           dataAsset: { id: identifiers.draft },
+          distribution: { id: distributionIds.api },
           change: { memberNames: ['distributions'] }
         })
       ])

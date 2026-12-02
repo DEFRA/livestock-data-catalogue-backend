@@ -136,32 +136,41 @@ const STREAM = Object.freeze({
  */
 export async function insertLinkedRecords(db) {
   const inserted = {
-    dataService: {
-      ...validDocument(collectionNames.dataServices),
-      titleName: 'Example distributions service'
-    },
-    keyword: {
-      ...validDocument(collectionNames.keywords),
-      name: 'example distributions keyword',
-      languageCode: 'en'
-    },
-    informationAsset: {
-      ...validDocument(collectionNames.informationAssets),
-      name: 'Example information asset for distributions'
-    }
+    dataService: [
+      collectionNames.dataServices,
+      {
+        ...validDocument(collectionNames.dataServices),
+        titleName: 'Example distributions service'
+      }
+    ],
+    keyword: [
+      collectionNames.keywords,
+      {
+        ...validDocument(collectionNames.keywords),
+        name: 'example distributions keyword',
+        languageCode: 'en'
+      }
+    ],
+    informationAsset: [
+      collectionNames.informationAssets,
+      {
+        ...validDocument(collectionNames.informationAssets),
+        name: 'Example information asset for distributions'
+      }
+    ]
   }
 
-  for (const [name, document] of Object.entries(inserted)) {
-    const collectionName = {
-      dataService: collectionNames.dataServices,
-      keyword: collectionNames.keywords,
-      informationAsset: collectionNames.informationAssets
-    }[name]
-    await db.collection(collectionName).insertOne(document)
-  }
+  await Promise.all(
+    Object.values(inserted).map(([collectionName, document]) =>
+      db.collection(collectionName).insertOne(document)
+    )
+  )
 
   return Object.fromEntries(
-    Object.entries(inserted).map(([name, { _id }]) => [name, _id.toHexString()])
+    Object.entries(inserted).map(([name, [, { _id }]]) => [
+      name,
+      _id.toHexString()
+    ])
   )
 }
 

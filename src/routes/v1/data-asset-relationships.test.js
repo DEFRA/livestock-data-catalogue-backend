@@ -282,14 +282,18 @@ describe('#data assets: relationships (S16)', () => {
       ])
     })
 
-    test('sends one audit event and logs one line, with the data asset’s identifier and no member names', async () => {
-      await added(PUBLISHED_SOURCE, relationshipDocument(EXTERNAL))
+    test('sends one audit event and logs one line, with the data asset’s identifier, the relationship’s ID and no member names', async () => {
+      const response = await added(
+        PUBLISHED_SOURCE,
+        relationshipDocument(EXTERNAL)
+      )
 
       const [event] = auditEventsIn(lines)
       expect(event).toMatchObject({
         event: { action: 'data-asset-relationship-added' },
         user: { id: users.steward.oid, roles: ['DATA_STEWARD'] },
-        dataAsset: { id: PUBLISHED_SOURCE }
+        dataAsset: { id: PUBLISHED_SOURCE },
+        dataAssetRelationship: { id: bodyOf(response).data.id }
       })
       expect(event).not.toHaveProperty('change')
       expect(logLinesIn(lines, 'Data asset relationship added')).toHaveLength(1)
@@ -626,7 +630,8 @@ describe('#data assets: relationships (S16)', () => {
           event: expect.objectContaining({
             action: 'data-asset-relationship-removed'
           }),
-          dataAsset: { id: SOURCE }
+          dataAsset: { id: SOURCE },
+          dataAssetRelationship: { id: EXISTING_ID }
         })
       ])
     })

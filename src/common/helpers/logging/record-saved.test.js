@@ -82,4 +82,33 @@ describe('#logRecordSaved', () => {
     })
     expect(request.logger.info.mock.calls[0][0]).not.toHaveProperty('change')
   })
+
+  test('names the item a change to a data asset’s items saved, by its ID, in the log line and the audit event', () => {
+    const request = requestFor(USER_ID)
+
+    logRecordSaved(
+      request,
+      {
+        record: 'dataAsset',
+        action: 'distribution-removed',
+        message: 'Distribution removed',
+        roleCode: 'DATA_STEWARD'
+      },
+      'DA11111',
+      {
+        memberNames: ['distributions'],
+        item: { distribution: { id: RECORD_ID } }
+      }
+    )
+
+    expect(request.logger.info.mock.calls[0][0]).toMatchObject({
+      dataAsset: { id: 'DA11111' },
+      distribution: { id: RECORD_ID }
+    })
+    expect(audit.mock.calls[0][0]).toMatchObject({
+      dataAsset: { id: 'DA11111' },
+      distribution: { id: RECORD_ID },
+      change: { memberNames: ['distributions'] }
+    })
+  })
 })

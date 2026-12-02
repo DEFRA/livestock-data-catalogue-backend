@@ -211,10 +211,16 @@ describe('#data assets: add a distribution (S18 to S24)', () => {
           event: expect.objectContaining({ action: 'distribution-added' }),
           user: { id: users.steward.oid, roles: ['DATA_STEWARD'] },
           dataAsset: { id: identifiers.draft },
+          distribution: { id: data.id },
           change: { memberNames: ['distributions'] }
         })
       ])
-      expect(logLinesIn(lines, 'Distribution added')).toHaveLength(1)
+      expect(logLinesIn(lines, 'Distribution added')).toEqual([
+        expect.objectContaining({
+          dataAsset: { id: identifiers.draft },
+          distribution: { id: data.id }
+        })
+      ])
       expect(lines.join('\n')).not.toContain(NEW_NAME)
     })
 
