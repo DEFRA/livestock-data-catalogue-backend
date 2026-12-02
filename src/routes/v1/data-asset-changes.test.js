@@ -126,7 +126,16 @@ describe('#data assets: change history (CAT-NFR-025, Q28, Q43)', () => {
 
   describe('its managers read it', () => {
     test('newest first: who, the role they acted in, when, and the old and new values as names', async () => {
+      const counter = vi
+        .spyOn(server.metrics, 'counter')
+        .mockResolvedValue(undefined)
       await publishChangeAndPublishAgain()
+      // Each publication, and the return to Draft, is counted
+      expect(counter.mock.calls).toEqual([
+        ['dataAssetPublished', 1],
+        ['dataAssetReturnedToDraft', 1],
+        ['dataAssetPublished', 1]
+      ])
 
       const response = await readChanges(identifiers.readyDraft)
 

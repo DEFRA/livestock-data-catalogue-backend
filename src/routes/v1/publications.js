@@ -1,3 +1,4 @@
+import { countPublication } from '#/common/helpers/catalogue-metrics.js'
 import { publicationOf } from '#/domain/publication-actions.js'
 import {
   publicationActions,
@@ -42,12 +43,14 @@ async function publishDataAsset(request, h) {
     throw outstandingChecksError(outstanding)
   }
 
-  return saveAction(request, h, {
+  const response = await saveAction(request, h, {
     action: PUBLISH,
     effect: publicationOf(dataAsset, { today }),
     logAs: PUBLISHED,
     meta: recommendationsMeta(recommendations)
   })
+  countPublication(request)
+  return response
 }
 
 const publishRoute = {

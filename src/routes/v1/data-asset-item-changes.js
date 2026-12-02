@@ -1,4 +1,5 @@
 import { roles } from '#/common/constants/roles.js'
+import { countReturnToDraft } from '#/common/helpers/catalogue-metrics.js'
 import { logRecordSaved } from '#/common/helpers/logging/record-saved.js'
 import {
   auditedChange,
@@ -183,5 +184,6 @@ export async function saveItemChange(
   )
 
   logItemChangeSaved(request, logAs, change, recorded, item)
+  countReturnToDraft(request, effect)
   return dataAsset
 }

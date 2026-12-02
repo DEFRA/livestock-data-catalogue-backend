@@ -14,7 +14,8 @@ import {
 } from '#test/helpers/data-assets.js'
 import {
   daysFromToday,
-  insertGovernanceRecords
+  insertGovernanceRecords,
+  newCustodianDocument
 } from '#test/helpers/governance.js'
 import { never } from '#test/helpers/microsoft-graph-stub.js'
 import { expectResponseToMatchOpenApi } from '#test/helpers/openapi.js'
@@ -281,6 +282,39 @@ describe('#data assets: publishing (S11, S26)', () => {
           directoryUsers: { ids: [users.steward.oid] }
         })
       ])
+    })
+  })
+
+  describe('what is counted (service plan, section 11)', () => {
+    function countedMetrics() {
+      return vi.spyOn(server.metrics, 'counter').mockResolvedValue(undefined)
+    }
+
+    test('each publication is counted, and a refused one is not', async () => {
+      const counter = countedMetrics()
+
+      await publish(identifiers.emptyDraft)
+      await publish(identifiers.readyDraft)
+
+      expect(counter.mock.calls).toEqual([['dataAssetPublished', 1]])
+    })
+
+    test('a material change to a published data asset counts a return to Draft', async () => {
+      await publish(identifiers.readyDraft)
+      const counter = countedMetrics()
+
+      const response = await send({
+        method: 'POST',
+        url: `/v1/data-assets/${identifiers.readyDraft}/custodians`,
+        as: users.administrator,
+        headers: { 'if-match': '"2"' },
+        payload: newCustodianDocument({
+          organisationId: seeded.organisationId
+        })
+      })
+
+      expect(response.statusCode).toBe(201)
+      expect(counter.mock.calls).toEqual([['dataAssetReturnedToDraft', 1]])
     })
   })
 
