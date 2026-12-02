@@ -33,7 +33,10 @@ export function isNotModified(request, currentRevision) {
 
   return (
     ifNoneMatch !== undefined &&
-    ifNoneMatch.split(/\s*,\s*/).includes(`"${currentRevision}"`)
+    ifNoneMatch
+      .split(',')
+      .map((entityTag) => entityTag.trim())
+      .includes(`"${currentRevision}"`)
   )
 }
 
