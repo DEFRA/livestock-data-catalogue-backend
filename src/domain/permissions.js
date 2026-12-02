@@ -158,18 +158,30 @@ export function roleActedIn(user, { creating = false } = {}) {
     : madeByRoles.dataSteward
 }
 
+// The roles whose current holders everyone sees (A4)
+const ROLES_SHOWN_TO_EVERYONE = Object.freeze([
+  governanceRoles.dataOwner,
+  governanceRoles.dataSteward
+])
+
 /**
  * The governance assignments the user is shown (A4): its managers get every
  * one, including previous, future and withdrawn ones. Anyone else gets only
- * the current ones.
- * @template T
+ * the current Data Owner and Data Stewards: never an assignment in a role
+ * an administrator added (BQ12), which has no behaviour yet (fail closed).
+ * @template {{ governanceRoleCode: string }} T
  * @param {{ governanceAssignments?: T[] }} dataAsset
  * @param {{ manages: boolean, today: Date }} viewer
  * @returns {T[]}
  */
 export function shownAssignments(dataAsset, { manages, today }) {
   const assignments = dataAsset.governanceAssignments ?? []
-  return manages ? assignments : currentOn(assignments, today)
+
+  return manages
+    ? assignments
+    : currentOn(assignments, today).filter(({ governanceRoleCode }) =>
+        ROLES_SHOWN_TO_EVERYONE.includes(governanceRoleCode)
+      )
 }
 
 /**

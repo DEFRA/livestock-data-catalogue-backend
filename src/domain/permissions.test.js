@@ -295,6 +295,24 @@ describe('#permissions', () => {
       ])
     })
 
+    test('someone who does not manage it never gets a current assignment in a role an administrator added (BQ12)', () => {
+      const withNewRole = {
+        governanceAssignments: [
+          assignment(STEWARD_ID, 'DATA_STEWARD'),
+          assignment(OTHER_PERSON_ID, 'DATA_ADVISER')
+        ]
+      }
+
+      expect(
+        shownAssignments(withNewRole, { manages: false, today: TODAY }).map(
+          ({ personId }) => personId
+        )
+      ).toEqual([STEWARD_ID])
+      expect(
+        shownAssignments(withNewRole, { manages: true, today: TODAY })
+      ).toHaveLength(2)
+    })
+
     test('managers get every assignment: previous, future and withdrawn ones too', () => {
       expect(
         shownAssignments(asset, { manages: true, today: TODAY })

@@ -210,6 +210,25 @@ describe('#data assets: read and visibility', () => {
     }
   }
 
+  // Makes the published data asset's creator someone whose name isn't in
+  // the service's name cache yet, so reading it calls Microsoft Graph
+  async function uncachedCreator() {
+    const creator = {
+      ...validDocument(collectionNames.people),
+      entraObjectId: randomUUID(),
+      organisationId: idFromText(organisationId)
+    }
+    await server.db.collection(collectionNames.people).insertOne(creator)
+    await server.db
+      .collection(collectionNames.dataAssets)
+      .updateOne(
+        { identifier: PUBLISHED },
+        { $set: { creatorPersonId: creator._id } }
+      )
+    stub.graphCalls.length = 0
+    return creator
+  }
+
   function read(as, identifier, { include, headers } = {}) {
     return send({
       ...READ,
@@ -315,6 +334,20 @@ describe('#data assets: read and visibility', () => {
         )
 
       await readOk(users.catalogueUser, RELATED)
+    })
+
+    test('a 304 reads no one’s name from Entra ID and records no one as provided', async () => {
+      await uncachedCreator()
+
+      const response = await read(users.catalogueUser, PUBLISHED, {
+        include: 'creator',
+        headers: { 'if-none-match': '"1"' }
+      })
+
+      expect(response.statusCode).toBe(304)
+      expect(response.payload).toBe('')
+      expect(stub.graphCalls).toEqual([])
+      expect(auditEventsIn(lines)).toEqual([])
     })
 
     test('answers 304 to If-None-Match with its current ETag', async () => {
@@ -531,23 +564,20 @@ describe('#data assets: read and visibility', () => {
             source: { parameter: 'include' }
           })
         ])
+        // The UI never asks for it, so it's a security event
+        expect(auditEventsIn(lines)).toEqual([
+          expect.objectContaining({
+            event: expect.objectContaining({
+              reason: 'ERR_INCLUDE_NOT_ALLOWED'
+            }),
+            user: { id: as.oid }
+          })
+        ])
       }
     )
 
     test('shows people without names when Microsoft Entra ID can’t be reached, and records no one as provided', async () => {
-      // A creator whose name isn't in the service's name cache yet
-      const creator = {
-        ...validDocument(collectionNames.people),
-        entraObjectId: randomUUID(),
-        organisationId: idFromText(organisationId)
-      }
-      await server.db.collection(collectionNames.people).insertOne(creator)
-      await server.db
-        .collection(collectionNames.dataAssets)
-        .updateOne(
-          { identifier: PUBLISHED },
-          { $set: { creatorPersonId: creator._id } }
-        )
+      await uncachedCreator()
       stub.graph = never
 
       const response = await readOk(users.catalogueUser, PUBLISHED, {

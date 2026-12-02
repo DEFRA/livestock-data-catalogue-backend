@@ -2,6 +2,7 @@ import Joi from 'joi'
 
 import { directoryStatuses } from '#/clients/people-directory.js'
 import { roles } from '#/common/constants/roles.js'
+import { logSecurityEvent } from '#/common/helpers/logging/security-event.js'
 import { collectionNames } from '#/database/collection-names.js'
 import {
   dataAssetResource,
@@ -125,14 +126,20 @@ export function requestedIncludes(query) {
 /**
  * Refuses `include=approvedBy` from anyone who doesn't manage the data
  * asset, with 400 INVALID_QUERY_PARAMETER, as JSON:API asks for an include
- * path the server doesn't support for them (rules, section 9; A4). The
- * caller checks the user can see the data asset first, so this never
- * reveals a hidden one.
+ * path the server doesn't support for them (rules, section 9; A4). The UI
+ * never asks for it, so it's logged as a security event. The caller checks
+ * the user can see the data asset first, so this never reveals a hidden
+ * one.
+ * @param {import('@hapi/hapi').Request} request
  * @param {string[]} includes
  * @param {{ manages: boolean }} viewer
  */
-export function assertIncludesAllowed(includes, { manages }) {
+export function assertIncludesAllowed(request, includes, { manages }) {
   if (includes.includes(APPROVED_BY) && !manages) {
+    logSecurityEvent(request, {
+      reason: 'ERR_INCLUDE_NOT_ALLOWED',
+      message: 'An include only managers may ask for was refused'
+    })
     throw jsonApiError([
       errorObject('INVALID_QUERY_PARAMETER', {
         detail: 'Only people who manage this data asset can include approvedBy',

@@ -19,6 +19,7 @@ import {
   dataAssetResource
 } from '#/json-api/data-asset-resource.js'
 import {
+  isNotModified,
   matchingRevision,
   revisionMismatchError,
   withEntityTag
@@ -218,7 +219,13 @@ async function readDataAsset(request, h) {
   const dataAsset = await visibleDataAsset(request, user, today)
   const manages = canManage(user, dataAsset, today)
   const includes = requestedIncludes(request.query)
-  assertIncludesAllowed(includes, { manages })
+  assertIncludesAllowed(request, includes, { manages })
+
+  // Before anything is read from Microsoft Entra ID or recorded as
+  // provided, because a 304 sends nothing
+  if (isNotModified(request, dataAsset.systemRevisionNumber)) {
+    return dataAssetResponse(h, dataAsset, null).code(httpStatus.notModified)
+  }
 
   const visibleTargets = await visibleRelatedDataAssets(
     request,
