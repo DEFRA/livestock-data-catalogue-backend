@@ -1,4 +1,9 @@
-import { currentOn, isCurrentOn, periodsOverlap } from '#/domain/periods.js'
+import {
+  currentOn,
+  dayAfter,
+  isCurrentOn,
+  periodsOverlap
+} from '#/domain/periods.js'
 
 function day(text) {
   return new Date(`${text}T00:00:00.000Z`)
@@ -110,6 +115,23 @@ describe('#periods', () => {
     ])('%s', (_scenario, first, second, overlap) => {
       expect(periodsOverlap(first, second)).toBe(overlap)
       expect(periodsOverlap(second, first)).toBe(overlap)
+    })
+  })
+
+  describe('S17: the day after an end date', () => {
+    test.each([
+      ['2027-03-31', '2027-04-01'],
+      ['2027-12-31', '2028-01-01'],
+      ['2028-02-28', '2028-02-29'],
+      ['2027-03-27', '2027-03-28']
+    ])('a period ended on %s stops being current on %s', (end, next) => {
+      expect(dayAfter(day(end))).toEqual(day(next))
+      expect(
+        isCurrentOn(
+          { effectiveFromDate: day('2027-01-01'), effectiveToDate: day(end) },
+          dayAfter(day(end))
+        )
+      ).toBe(false)
     })
   })
 })

@@ -1,3 +1,5 @@
+import { MILLISECONDS_IN_A_DAY } from '#/common/constants/time.js'
+
 // Periods of governance assignments and custodianships (S17; rules, section
 // 1). Dates are business dates as stored: a Date at 00:00 UTC on its day.
 // "Today" is the date in London (`todayInLondon`), passed in, so callers
@@ -55,4 +57,15 @@ export function periodsOverlap(first, second) {
     timeOf(second.effectiveFromDate) <= timeOf(first.effectiveToDate)
 
   return firstStartsInTime && secondStartsInTime
+}
+
+/**
+ * The day after a date: the first day a period ended on that date is no
+ * longer current (S17: "no longer the Data Steward from 2027-04-01" after
+ * an end date of 2027-03-31).
+ * @param {Date} date
+ * @returns {Date}
+ */
+export function dayAfter(date) {
+  return new Date(timeOf(date) + MILLISECONDS_IN_A_DAY)
 }

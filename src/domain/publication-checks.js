@@ -4,6 +4,10 @@ import {
   WEB_ADDRESS_PATTERN,
   WEB_ADDRESS_SCHEMES
 } from '#/common/constants/patterns.js'
+import {
+  governanceGapKinds,
+  newGovernanceGaps
+} from '#/domain/governance-coverage.js'
 import { currentOn } from '#/domain/periods.js'
 import { governanceRoles } from '#/reference-data/internal-codes.js'
 
@@ -172,30 +176,31 @@ function currentHolders(dataAsset, roleCode, date) {
   )
 }
 
+const GOVERNANCE_MEMBER = 'governanceAssignments'
+
+function dataOwnerCheck() {
+  return check(
+    codes.dataOwnerRequired,
+    'Exactly one current Data Owner is required',
+    GOVERNANCE_MEMBER
+  )
+}
+
+function dataStewardCheck() {
+  return check(
+    codes.dataStewardRequired,
+    'At least one current Data Steward is required',
+    GOVERNANCE_MEMBER
+  )
+}
+
 function governanceChecks(dataAsset, today) {
-  const member = 'governanceAssignments'
   const owners = currentHolders(dataAsset, governanceRoles.dataOwner, today)
   const stewards = currentHolders(dataAsset, governanceRoles.dataSteward, today)
 
   return [
-    ...(owners.length === ONE_DATA_OWNER
-      ? []
-      : [
-          check(
-            codes.dataOwnerRequired,
-            'Exactly one current Data Owner is required',
-            member
-          )
-        ]),
-    ...(stewards.length > 0
-      ? []
-      : [
-          check(
-            codes.dataStewardRequired,
-            'At least one current Data Steward is required',
-            member
-          )
-        ])
+    ...(owners.length === ONE_DATA_OWNER ? [] : [dataOwnerCheck()]),
+    ...(stewards.length > 0 ? [] : [dataStewardCheck()])
   ]
 }
 
@@ -390,22 +395,51 @@ function keyOf({ code, member }) {
   return `${code} ${member}`
 }
 
+// The governance checks, which the deprecated rule makes for every day
+// from today on, not only today (BQ26)
+const GOVERNANCE_CODES = Object.freeze([
+  codes.dataOwnerRequired,
+  codes.dataStewardRequired
+])
+
+function checksBesidesGovernance(dataAsset, today) {
+  return publicationChecks(dataAsset, { today }).filter(
+    ({ code }) => !GOVERNANCE_CODES.includes(code)
+  )
+}
+
+// The governance check each way of breaking it fails
+function governanceCheckOf({ kind }) {
+  return kind === governanceGapKinds.noDataSteward
+    ? dataStewardCheck()
+    : dataOwnerCheck()
+}
+
 /**
  * The publication checks a change would newly fail: those the data asset
  * fails after the change that it didn't fail before (rules, section 4.2),
  * so a deprecated data asset, which catalogue users can still see, stays
- * complete. Governance is checked for today only, which is all a change to
- * a data asset's details or relationships can affect: BQ26's check of
- * every day from today on comes with B12, which changes governance.
+ * complete. Governance is checked for every day from today on: each day
+ * needs exactly 1 Data Owner and at least 1 Data Steward (BQ26,
+ * `newGovernanceGaps`), so every change to a deprecated data asset uses
+ * the same rule.
  * @param {Record<string, unknown>} before
  * @param {Record<string, unknown>} after
  * @param {{ today: Date }} options
  * @returns {{ code: string, message: string, member: string }[]}
  */
 export function newPublicationProblems(before, after, { today }) {
-  const known = new Set(publicationChecks(before, { today }).map(keyOf))
-
-  return publicationChecks(after, { today }).filter(
-    (problem) => !known.has(keyOf(problem))
+  const known = new Set(checksBesidesGovernance(before, today).map(keyOf))
+  const governance = new Map(
+    newGovernanceGaps(before, after, { today })
+      .map(governanceCheckOf)
+      .map((problem) => [problem.code, problem])
   )
+
+  return [
+    ...checksBesidesGovernance(after, today).filter(
+      (problem) => !known.has(keyOf(problem))
+    ),
+    ...governance.values()
+  ]
 }
