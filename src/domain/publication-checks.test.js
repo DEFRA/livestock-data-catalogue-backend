@@ -481,6 +481,54 @@ describe('#newPublicationProblems (rules, section 4.2)', () => {
       newPublicationProblems(before, complete(), { today: TODAY })
     ).toEqual([])
   })
+
+  describe('BQ26: governance on every day from today on', () => {
+    test('a change that leaves no Data Steward from next month fails the Data Steward check, though today has one', () => {
+      const before = complete()
+      const after = {
+        ...before,
+        governanceAssignments: [
+          assignment(OWNER_ID, 'DATA_OWNER'),
+          assignment(STEWARD_ID, 'DATA_STEWARD', { to: '2027-01-15' })
+        ]
+      }
+
+      expect(
+        codesAndMembers(newPublicationProblems(before, after, { today: TODAY }))
+      ).toEqual([['DATA_STEWARD_REQUIRED', 'governanceAssignments']])
+    })
+
+    test('a change that leaves a gap between Data Owners fails the Data Owner check once', () => {
+      const before = complete()
+      const after = {
+        ...before,
+        governanceAssignments: [
+          assignment(OWNER_ID, 'DATA_OWNER', { to: '2027-03-31' }),
+          assignment(STEWARD_ID, 'DATA_OWNER', { from: '2027-04-05' }),
+          assignment(STEWARD_ID, 'DATA_STEWARD')
+        ]
+      }
+
+      expect(
+        codesAndMembers(newPublicationProblems(before, after, { today: TODAY }))
+      ).toEqual([['DATA_OWNER_REQUIRED', 'governanceAssignments']])
+    })
+
+    test('a change to its details keeps a governance problem it already had, and reports nothing', () => {
+      const before = {
+        ...complete(),
+        governanceAssignments: [
+          assignment(OWNER_ID, 'DATA_OWNER'),
+          assignment(STEWARD_ID, 'DATA_STEWARD', { to: '2027-01-15' })
+        ]
+      }
+      const after = { ...before, titleName: 'Example renamed' }
+
+      expect(newPublicationProblems(before, after, { today: TODAY })).toEqual(
+        []
+      )
+    })
+  })
 })
 
 describe('#datesOutOfOrder', () => {

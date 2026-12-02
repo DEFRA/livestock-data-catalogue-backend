@@ -109,6 +109,31 @@ describe('#logRecordSaved', () => {
     })
   })
 
+  test('names every item one change saved, such as the Data Owner assignments a change of Data Owner ends and adds', () => {
+    const request = requestFor(USER_ID)
+    const ENDED_ID = '00000000-0000-4000-8000-000000000002'
+
+    logRecordSaved(
+      request,
+      { ...ITEM_REMOVED, action: 'data-owner-changed' },
+      'DA11111',
+      {
+        item: [
+          { record: 'governanceAssignment', id: RECORD_ID },
+          { record: 'endedGovernanceAssignment', id: ENDED_ID }
+        ]
+      }
+    )
+
+    const subject = {
+      dataAsset: { id: 'DA11111' },
+      governanceAssignment: { id: RECORD_ID },
+      endedGovernanceAssignment: { id: ENDED_ID }
+    }
+    expect(request.logger.info.mock.calls[0][0]).toMatchObject(subject)
+    expect(audit.mock.calls[0][0]).toMatchObject(subject)
+  })
+
   test.each([['dataAsset'], ['event'], ['user'], ['change'], ['keyword']])(
     'refuses an item recorded as %j, so it can never replace a field of the line or the event, and logs nothing',
     (record) => {

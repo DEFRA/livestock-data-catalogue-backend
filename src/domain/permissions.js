@@ -120,6 +120,25 @@ export function canSee(user, dataAsset, today) {
 }
 
 /**
+ * Why the user may not add, end or withdraw a data asset's Data Owners,
+ * Data Stewards and Data Custodians, or change its Data Owner, if they
+ * may not: only a catalogue administrator may (S17, Q24, BQ13). A data
+ * steward, even a current Data Steward of it, is told to ask one
+ * (ASK_CATALOGUE_ADMINISTRATOR); anyone else is refused (FORBIDDEN).
+ * @param {CatalogueUser} user
+ * @returns {'ASK_CATALOGUE_ADMINISTRATOR' | 'FORBIDDEN' | null} `null`
+ *   when they may
+ */
+export function roleAssignmentRefusal(user) {
+  if (isAdministrator(user)) {
+    return null
+  }
+  return holdsDataStewardRole(user)
+    ? 'ASK_CATALOGUE_ADMINISTRATOR'
+    : 'FORBIDDEN'
+}
+
+/**
  * Whether the user may list the data assets they manage ("Your data
  * assets", journey 3): a data steward or a catalogue administrator. Anyone
  * else gets 403.
