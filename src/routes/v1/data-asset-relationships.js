@@ -1,0 +1,291 @@
+import Joi from 'joi'
+
+import { httpStatus } from '#/common/constants/http-status.js'
+import {
+  MAX_ADDRESS_LENGTH,
+  MAX_DATA_ASSET_LIST_ITEMS
+} from '#/common/constants/limits.js'
+import { LOWER_CASE_UUID_PATTERN } from '#/common/constants/patterns.js'
+import { roles } from '#/common/constants/roles.js'
+import { logRecordSaved } from '#/common/helpers/logging/record-saved.js'
+import {
+  RELATIONSHIP_CHANGE_RETURNS_TO_DRAFT,
+  relationshipProblem,
+  relationshipProblems,
+  relationshipTargetKind,
+  relationshipTargetKinds
+} from '#/domain/data-asset-relationships.js'
+import { canSee, roleActedIn } from '#/domain/permissions.js'
+import { unknownCodeDetail } from '#/domain/reference-values.js'
+import { relationshipResource } from '#/json-api/data-asset-items.js'
+import { revisionMismatchError } from '#/json-api/entity-tags.js'
+import {
+  newResourceContent,
+  newResourceDocument
+} from '#/json-api/new-resource.js'
+import { linkedId, toOneRelationship } from '#/json-api/relationships.js'
+import { requestFields } from '#/json-api/request-fields.js'
+import { rateLimitKinds, rateLimitedAs } from '#/plugins/rate-limit.js'
+import { relationshipTypes } from '#/reference-data/code-lists.js'
+import { codesOf } from '#/reference-data/frozen-list.js'
+import {
+  addDataAssetRelationship,
+  dataAssetOutcomes,
+  findDataAsset,
+  removeDataAssetRelationship
+} from '#/repositories/data-assets.js'
+import {
+  assertMayChangeDataAsset,
+  dataAssetResponse,
+  notFoundError,
+  refusedError,
+  withDataAssetLock
+} from '#/routes/v1/data-asset-access.js'
+import { ADDRESS_PARAMETERS } from '#/routes/v1/data-asset-requests.js'
+
+const RELATIONSHIPS = 'dataAssetRelationships'
+const LIST_ADDRESS =
+  '/v1/data-assets/{dataAssetIdentifier}/data-asset-relationships'
+const RELATIONSHIP_ADDRESS = `${LIST_ADDRESS}/{relationshipId}`
+const RELATIONSHIP_TYPE = 'relationshipType'
+const TARGET_POINTER = '/data/attributes/targetResourceIdentifier'
+const TYPE_POINTER = `/data/relationships/${RELATIONSHIP_TYPE}`
+const RELATIONSHIP_TYPE_CODES = Object.freeze(codesOf(relationshipTypes))
+const MANAGER_ROLES = Object.freeze([roles.dataSteward, roles.administrator])
+
+// The target is any text up to an address's length: one that's neither a
+// data asset's identifier nor an `https` address gets 422
+// INVALID_RELATIONSHIP_TARGET, as the contract says, not a 400
+const NEW_RELATIONSHIP = newResourceDocument(
+  {
+    targetResourceIdentifier: Joi.string()
+      .trim()
+      .max(MAX_ADDRESS_LENGTH)
+      .empty('')
+      .required(),
+    description: requestFields.text
+  },
+  {
+    [RELATIONSHIP_TYPE]: toOneRelationship(
+      'relationshipTypes',
+      requestFields.code
+    ).required()
+  }
+)
+
+// A relationship is looked up only inside the data asset in the address:
+// anything that isn't a lower-case UUID gets 404
+const RELATIONSHIP_ADDRESS_PARAMETERS = ADDRESS_PARAMETERS.keys({
+  relationshipId: Joi.string().pattern(LOWER_CASE_UUID_PATTERN).required()
+})
+
+// One line, and one audit event, for each relationship added or removed,
+// with only the data asset's identifier. Relationships aren't material, so
+// no member names (`logRecordSaved`)
+const ADDED = Object.freeze({
+  record: 'dataAsset',
+  action: 'data-asset-relationship-added',
+  message: 'Data asset relationship added'
+})
+const REMOVED = Object.freeze({
+  record: 'dataAsset',
+  action: 'data-asset-relationship-removed',
+  message: 'Data asset relationship removed'
+})
+
+const RETURNED_TO_DRAFT = Object.freeze({
+  returnedToDraft: RELATIONSHIP_CHANGE_RETURNS_TO_DRAFT
+})
+
+// The rules, section 5, step 7: the relationship type is in its code list
+function assertKnownRelationshipType(code) {
+  if (!RELATIONSHIP_TYPE_CODES.includes(code)) {
+    throw refusedError('UNKNOWN_CODE', {
+      detail: unknownCodeDetail(code, 'Relationship Type'),
+      source: { pointer: TYPE_POINTER }
+    })
+  }
+}
+
+// The rules, section 5, step 7: a data asset target exists and the user
+// can see it. One that doesn't and one they can't see get the same 404,
+// so a hidden identifier is never revealed (A3)
+async function assertVisibleTarget(request, identifier) {
+  const { user, today } = request.app.dataAssetChange
+  const target = await findDataAsset(request.db, identifier, {
+    forChange: true
+  })
+
+  if (!target || !canSee(user, target, today)) {
+    throw refusedError('UNKNOWN_DATA_ASSET', {
+      source: { pointer: TARGET_POINTER }
+    })
+  }
+}
+
+// The rules, section 5, steps 8 and 10: the same target and type aren't
+// recorded already (S16), the target is a data asset or an `https`
+// address (BQ20) other than the data asset itself, and the list has room
+// (A8)
+function assertMayBeAdded(dataAsset, relationship, kind) {
+  const problem = relationshipProblem(dataAsset, relationship)
+
+  if (problem === relationshipProblems.alreadyRecorded) {
+    throw refusedError('RELATIONSHIP_ALREADY_RECORDED')
+  }
+  if (kind === relationshipTargetKinds.invalid) {
+    throw refusedError('INVALID_RELATIONSHIP_TARGET', {
+      source: { pointer: TARGET_POINTER }
+    })
+  }
+  if (kind === relationshipTargetKinds.itself) {
+    throw refusedError('RELATED_TO_ITSELF', {
+      source: { pointer: TARGET_POINTER }
+    })
+  }
+  if (problem === relationshipProblems.listFull) {
+    throw refusedError('LIST_FULL', {
+      detail: `A data asset can have up to ${MAX_DATA_ASSET_LIST_ITEMS.relationships} related resources`
+    })
+  }
+}
+
+function savedChange(request, { outcome, ...saved }) {
+  const errorFor = {
+    [dataAssetOutcomes.notFound]: notFoundError,
+    [dataAssetOutcomes.revisionMismatch]: () => revisionMismatchError(request)
+  }[outcome]
+
+  if (errorFor) {
+    throw errorFor()
+  }
+  return saved
+}
+
+function changeBy(request) {
+  const { dataAsset, revision, today } = request.app.dataAssetChange
+  return {
+    id: dataAsset.id,
+    revision,
+    today,
+    userId: request.auth.credentials.user.id,
+    now: new Date()
+  }
+}
+
+async function checkedAndAdded(request, { relationship, kind }) {
+  const { dataAsset } = request.app.dataAssetChange
+
+  if (kind === relationshipTargetKinds.dataAsset) {
+    await assertVisibleTarget(request, relationship.targetResourceIdentifier)
+  }
+  assertMayBeAdded(dataAsset, relationship, kind)
+
+  return savedChange(
+    request,
+    await addDataAssetRelationship(request.db, {
+      ...changeBy(request),
+      relationship
+    })
+  )
+}
+
+// Adding a relationship to a data asset takes the lock on its identifier,
+// so the target can't be deleted at the same moment (A6, D42)
+function addRelationship(request, relationship) {
+  const { dataAsset } = request.app.dataAssetChange
+  const kind = relationshipTargetKind(
+    relationship.targetResourceIdentifier,
+    dataAsset.identifier
+  )
+  const add = () => checkedAndAdded(request, { relationship, kind })
+
+  return kind === relationshipTargetKinds.dataAsset
+    ? withDataAssetLock(request, relationship.targetResourceIdentifier, add)
+    : add()
+}
+
+function logSaved(request, saved) {
+  const { user, dataAsset } = request.app.dataAssetChange
+  logRecordSaved(
+    request,
+    { ...saved, roleCode: roleActedIn(user) },
+    dataAsset.identifier
+  )
+}
+
+const addRoute = {
+  method: 'POST',
+  path: LIST_ADDRESS,
+  options: {
+    auth: { access: { scope: MANAGER_ROLES } },
+    plugins: rateLimitedAs(rateLimitKinds.changes),
+    // Who and what, the state and the revision, before the body is checked
+    ext: { onPostAuth: { method: assertMayChangeDataAsset } },
+    validate: { params: ADDRESS_PARAMETERS, payload: NEW_RELATIONSHIP }
+  },
+  handler: async (request, h) => {
+    const { attributes, relationships } = newResourceContent(
+      request.payload,
+      RELATIONSHIPS
+    )
+    const relationshipTypeCode = linkedId(relationships, RELATIONSHIP_TYPE)
+    assertKnownRelationshipType(relationshipTypeCode)
+
+    const { dataAsset, relationship } = await addRelationship(request, {
+      targetResourceIdentifier: attributes.targetResourceIdentifier,
+      relationshipTypeCode,
+      ...(attributes.description && { description: attributes.description })
+    })
+    logSaved(request, ADDED)
+
+    // A relationship has no address of its own, so no Location header (A7)
+    return dataAssetResponse(h, dataAsset, {
+      data: relationshipResource(relationship),
+      meta: RETURNED_TO_DRAFT
+    }).code(httpStatus.created)
+  }
+}
+
+const removeRoute = {
+  method: 'DELETE',
+  path: RELATIONSHIP_ADDRESS,
+  options: {
+    auth: { access: { scope: MANAGER_ROLES } },
+    plugins: rateLimitedAs(rateLimitKinds.changes),
+    ext: { onPostAuth: { method: assertMayChangeDataAsset } },
+    validate: { params: RELATIONSHIP_ADDRESS_PARAMETERS }
+  },
+  handler: async (request, h) => {
+    const { relationshipId } = request.params
+    const { dataAsset: stored } = request.app.dataAssetChange
+
+    // Its managers see every relationship, including one whose target
+    // they can't see, so they can remove it (A3)
+    if (!(stored.relationships ?? []).some(({ id }) => id === relationshipId)) {
+      throw notFoundError()
+    }
+
+    const { dataAsset } = savedChange(
+      request,
+      await removeDataAssetRelationship(request.db, {
+        ...changeBy(request),
+        relationshipId
+      })
+    )
+    logSaved(request, REMOVED)
+
+    // A change inside a data asset, so 200 with `meta`, not 204 (A5)
+    return dataAssetResponse(h, dataAsset, { meta: RETURNED_TO_DRAFT })
+  }
+}
+
+/**
+ * A data asset's relationships to other data assets and to resources
+ * outside the catalogue (API, section 6.2; S16, Q9, Q20). Its managers add
+ * a relationship to a data asset they can see, by its identifier, or to an
+ * `https` address, and remove any relationship, with the data asset's
+ * `If-Match`. Relationships aren't material, so `meta.returnedToDraft` is
+ * always false (A5).
+ */
+export const dataAssetRelationshipRoutes = [addRoute, removeRoute]

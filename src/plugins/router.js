@@ -1,4 +1,5 @@
 import { health } from '#/routes/health.js'
+import { dataAssetRelationshipRoutes } from '#/routes/v1/data-asset-relationships.js'
 import { dataAssetSearchRoutes } from '#/routes/v1/data-asset-search.js'
 import { dataAssetUpdateRoutes } from '#/routes/v1/data-asset-updates.js'
 import { dataAssetRoutes } from '#/routes/v1/data-assets.js'
@@ -22,6 +23,7 @@ export const router = {
         ...dataAssetSearchRoutes,
         ...dataAssetRoutes,
         ...dataAssetUpdateRoutes,
+        ...dataAssetRelationshipRoutes,
         ...organisationRoutes,
         ...deliveryGroupRoutes,
         ...peopleRoutes,

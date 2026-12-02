@@ -164,6 +164,11 @@ const ERRORS = Object.freeze({
     title: 'Unknown keyword',
     detail: 'The Keyword does not exist'
   },
+  UNKNOWN_DATA_ASSET: {
+    status: 404,
+    title: 'Unknown data asset',
+    detail: 'The Data Asset does not exist'
+  },
   CHOOSE_REGISTERED_PERSON: {
     status: 404,
     title: 'Choose a registered person',
@@ -206,6 +211,11 @@ const ERRORS = Object.freeze({
     title: 'Invalid state change',
     detail: 'The data asset’s publication state does not allow this'
   },
+  LIST_FULL: {
+    status: 409,
+    title: 'List full',
+    detail: 'The list is full'
+  },
   NAME_IN_USE: {
     status: 409,
     title: 'Name already in use',
@@ -221,6 +231,12 @@ const ERRORS = Object.freeze({
     title: 'Published cannot be deleted',
     detail:
       'This data asset has been published, so it can only be deprecated or retired'
+  },
+  RELATIONSHIP_ALREADY_RECORDED: {
+    status: 409,
+    title: 'Relationship already recorded',
+    detail:
+      'This Data Asset Relationship is already recorded, so no duplicate is created'
   },
   RETIRED_IS_READ_ONLY: {
     status: 409,
@@ -262,6 +278,17 @@ const ERRORS = Object.freeze({
     status: 422,
     title: 'Dates out of order',
     detail: 'The later date cannot be before the earlier date'
+  },
+  INVALID_RELATIONSHIP_TARGET: {
+    status: 422,
+    title: 'Invalid relationship target',
+    detail:
+      'The target must be a Data Asset Identifier or an https address outside the catalogue'
+  },
+  RELATED_TO_ITSELF: {
+    status: 422,
+    title: 'Related to itself',
+    detail: 'A Data Asset cannot be related to itself'
   },
   PERSON_NOT_IN_DIRECTORY: {
     status: 422,

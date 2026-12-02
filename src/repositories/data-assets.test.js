@@ -12,12 +12,15 @@ import {
 import { toDataAsset } from '#/repositories/data-asset-documents.js'
 import {
   addDataAsset,
+  addDataAssetRelationship,
+  changeDataAsset,
   dataAssetLockName,
   dataAssetOutcomes,
   deleteDraftDataAsset,
   findDataAsset,
   findDataAssetsByIdentifiers,
-  isTitleNameInUse
+  isTitleNameInUse,
+  removeDataAssetRelationship
 } from '#/repositories/data-assets.js'
 import { issueNextIdentifierPosition } from '#/repositories/identifier-sequences.js'
 import { newId } from '#/repositories/ids.js'
@@ -102,6 +105,88 @@ describe('#data assets repository', () => {
     )
     await expect(
       addDataAsset(database, draft({ description: { $gt: '' } }), change)
+    ).rejects.toThrow(TypeError)
+  })
+
+  test('a change only sets or removes a data asset’s details, never its owner, identifier or the dates the service sets, and never removes its title', async () => {
+    const id = newId().toHexString()
+    const changing = (set, unset = []) =>
+      changeDataAsset(database, {
+        id,
+        revision: 1,
+        set,
+        unset,
+        today: TODAY,
+        entries: [],
+        userId: USER_ID,
+        now: NOW
+      })
+
+    for (const field of [
+      'organisationId',
+      'identifier',
+      'acceptanceDate',
+      'governanceAssignments',
+      '$where'
+    ]) {
+      await expect(changing({ [field]: 'X' })).rejects.toThrow(TypeError)
+    }
+    await expect(changing({}, ['titleName'])).rejects.toThrow(TypeError)
+    await expect(changing({}, ['publicationStateCode'])).rejects.toThrow(
+      TypeError
+    )
+  })
+
+  test('says a data asset that doesn’t exist was not found when its details change', async () => {
+    const result = await changeDataAsset(database, {
+      id: newId().toHexString(),
+      revision: 1,
+      set: { versionNumber: '2' },
+      unset: [],
+      today: TODAY,
+      entries: [],
+      userId: USER_ID,
+      now: NOW
+    })
+
+    expect(result).toEqual({ outcome: dataAssetOutcomes.notFound })
+  })
+
+  test('only adds a relationship with text for its target, type and description, and removes one by its internal ID', async () => {
+    const change = {
+      id: newId().toHexString(),
+      revision: 1,
+      today: TODAY,
+      userId: USER_ID,
+      now: NOW
+    }
+
+    for (const relationship of [
+      { targetResourceIdentifier: { $ne: null }, relationshipTypeCode: 'X' },
+      { targetResourceIdentifier: 'DA11112', relationshipTypeCode: 7 },
+      {
+        targetResourceIdentifier: 'DA11112',
+        relationshipTypeCode: 'RELATED_TO',
+        description: { $gt: '' }
+      }
+    ]) {
+      await expect(
+        addDataAssetRelationship(database.db, { ...change, relationship })
+      ).rejects.toThrow(TypeError)
+    }
+    await expect(
+      removeDataAssetRelationship(database.db, {
+        ...change,
+        relationshipId: { $ne: null }
+      })
+    ).rejects.toThrow(TypeError)
+  })
+
+  test('only leaves out a data asset identifier when checking a title', async () => {
+    await expect(
+      isTitleNameInUse(database.db, 'Example', {
+        exceptIdentifier: { $ne: null }
+      })
     ).rejects.toThrow(TypeError)
   })
 

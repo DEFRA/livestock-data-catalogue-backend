@@ -618,3 +618,99 @@ export async function changeDataAsset(
     throw error
   }
 }
+
+// Saves a change to a data asset's relationships, with its Metadata Date,
+// only if it's still at the revision the user last read
+async function changeRelationships(
+  db,
+  { id, revision, update, today, now, userId }
+) {
+  // `updateAtRevision` checks the ID and revision
+  const { outcome, document } = await updateAtRevision(dataAssets(db), {
+    id: idFromText(id),
+    revision,
+    update: { ...update, $set: { metadataDate: today } },
+    userId,
+    now
+  })
+
+  return document
+    ? {
+        outcome,
+        dataAsset: toDataAsset(onlyShownFields(document, SHOWN_FIELDS))
+      }
+    : { outcome }
+}
+
+/**
+ * Adds a relationship to a data asset (S16), only if it's still at the
+ * revision the user last read, and sets its Metadata Date. Relationships
+ * aren't material, so there's no change history entry (rules, section 4).
+ * The caller checks the rules first, including that a data asset target
+ * exists and the user can see it, under the lock on the target's
+ * identifier (A3, A6).
+ * @param {import('mongodb').Db} db
+ * @param {object} change
+ * @param {string} change.id the data asset's internal ID, as text
+ * @param {number} change.revision the revision the user last read
+ * @param {{ targetResourceIdentifier: string, relationshipTypeCode: string, description?: string }} change.relationship
+ * @param {Date} change.today its new Metadata Date
+ * @param {string} change.userId the user's Entra Object ID
+ * @param {Date} change.now
+ * @returns {Promise<{ outcome: string, dataAsset?: object, relationship: object }>}
+ */
+export async function addDataAssetRelationship(
+  db,
+  { relationship, ...change }
+) {
+  const { targetResourceIdentifier, relationshipTypeCode, description } =
+    relationship
+  if (
+    typeof targetResourceIdentifier !== 'string' ||
+    typeof relationshipTypeCode !== 'string' ||
+    !['string', 'undefined'].includes(typeof description)
+  ) {
+    throw new TypeError(
+      "A relationship's target, type and description are text"
+    )
+  }
+
+  const item = {
+    _id: newId(),
+    targetResourceIdentifier,
+    relationshipTypeCode,
+    ...(description !== undefined && { description })
+  }
+  const result = await changeRelationships(db, {
+    ...change,
+    update: { $push: { relationships: item } }
+  })
+
+  const { _id, ...fields } = item
+  return { ...result, relationship: { id: idToText(_id), ...fields } }
+}
+
+/**
+ * Removes a relationship from a data asset (S16), including one whose
+ * target the user can't see (A3), only if it's still at the revision the
+ * user last read, and sets its Metadata Date. The caller checks the data
+ * asset has it.
+ * @param {import('mongodb').Db} db
+ * @param {object} change
+ * @param {string} change.id the data asset's internal ID, as text
+ * @param {number} change.revision the revision the user last read
+ * @param {string} change.relationshipId its internal ID, as text
+ * @param {Date} change.today its new Metadata Date
+ * @param {string} change.userId the user's Entra Object ID
+ * @param {Date} change.now
+ * @returns {Promise<{ outcome: string, dataAsset?: object }>}
+ */
+export async function removeDataAssetRelationship(
+  db,
+  { relationshipId, ...change }
+) {
+  return changeRelationships(db, {
+    ...change,
+    update: { $pull: { relationships: { _id: idFromText(relationshipId) } } }
+  })
+}
