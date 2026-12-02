@@ -1,7 +1,7 @@
 import { UUID } from 'mongodb'
 
 import { collectionNames } from '#/database/collection-names.js'
-import { newId } from '#/repositories/ids.js'
+import { idFromText, idToText, newId } from '#/repositories/ids.js'
 import { queryOptions } from '#/repositories/query-options.js'
 
 // The change history (data model, section 3.11): one entry for each
@@ -41,12 +41,28 @@ export async function addDataAssetChange(
 }
 
 /**
+ * A new change history entry's internal ID, as text, made before it's
+ * saved, so an action's response can give the entry it saved (API,
+ * section 6.1).
+ * @returns {string}
+ */
+export function newDataAssetChangeId() {
+  return idToText(newId())
+}
+
+// An entry's internal ID: the one made for it, or a new one
+function entryIdOf(id) {
+  return id === undefined ? newId() : idFromText(id)
+}
+
+/**
  * Adds entries to a data asset's change history, in order, such as a
  * change and the return to Draft it caused (rules, section 4.1).
  * @param {import('mongodb').Db} db
  * @param {import('mongodb').UUID} dataAssetId
  * @param {object[]} entries each from `historyEntry` in
- *   src/domain/material-changes.js
+ *   src/domain/material-changes.js, with its `id` as text when it was made
+ *   with `newDataAssetChangeId`
  * @param {{ session?: import('mongodb').ClientSession }} [options]
  */
 export async function addDataAssetChanges(
@@ -58,7 +74,11 @@ export async function addDataAssetChanges(
   assertInternalId(dataAssetId)
 
   await dataAssetChanges(db).insertMany(
-    entries.map((entry) => ({ _id: newId(), dataAssetId, ...entry })),
+    entries.map(({ id, ...entry }) => ({
+      _id: entryIdOf(id),
+      dataAssetId,
+      ...entry
+    })),
     { session }
   )
 }

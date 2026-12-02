@@ -197,3 +197,40 @@ export function publicationCatalogue(seeded) {
 export function addressOf(identifier, name) {
   return `${LIST_ADDRESS}/${identifier}/${name}`
 }
+
+/**
+ * An action's document, as a request sends it.
+ * @param {'publications' | 'deprecations' | 'retirements'} type
+ * @param {object} [members] such as `attributes` or `relationships`
+ * @returns {object}
+ */
+export function actionDocument(type, members = {}) {
+  return { data: { type, ...members } }
+}
+
+/**
+ * Takes an action on a data asset as one of the made-up users, with its
+ * `If-Match` unless `ifMatch` is `null`.
+ * @param {(request: object) => Promise<object>} send from `sender`
+ * @param {{ method: string, path: string }} operation
+ * @param {string} identifier
+ * @param {object} payload
+ * @param {{ as?: object, ifMatch?: string | null, query?: string }} [options]
+ */
+export function takeAction(
+  send,
+  operation,
+  identifier,
+  payload,
+  { as, ifMatch = '"1"', query = '' } = {}
+) {
+  const name = operation.path.split('/').at(-1)
+
+  return send({
+    method: operation.method,
+    url: `${addressOf(identifier, name)}${query}`,
+    as,
+    payload,
+    headers: ifMatch === null ? {} : { 'if-match': ifMatch }
+  })
+}

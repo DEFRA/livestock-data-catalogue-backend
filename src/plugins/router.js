@@ -15,6 +15,7 @@ import { signedInUser } from '#/routes/v1/me.js'
 import { organisationRoutes } from '#/routes/v1/organisations.js'
 import { peopleRoutes } from '#/routes/v1/people.js'
 import { publicationCheckRoutes } from '#/routes/v1/publication-checks.js'
+import { publicationRoutes } from '#/routes/v1/publications.js'
 import { referenceDataRoutes } from '#/routes/v1/reference-data.js'
 
 export const router = {
@@ -33,6 +34,7 @@ export const router = {
         ...governanceAssignmentRoutes,
         ...custodianRoutes,
         ...publicationCheckRoutes,
+        ...publicationRoutes,
         ...organisationRoutes,
         ...deliveryGroupRoutes,
         ...peopleRoutes,
