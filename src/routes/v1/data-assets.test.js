@@ -930,7 +930,8 @@ describe('#data assets: create and delete', () => {
         )
       ).toEqual([
         expect.objectContaining({
-          event: { reason: 'ERR_COMMIT_OUTCOME_UNKNOWN', outcome: 'success' }
+          event: { reason: 'ERR_COMMIT_OUTCOME_UNKNOWN', outcome: 'success' },
+          record: { id: expect.stringMatching(/^[\da-f-]{36}$/) }
         })
       ])
     })

@@ -219,6 +219,7 @@ describe('#data assets: read and visibility', () => {
       organisationId: idFromText(organisationId)
     }
     await server.db.collection(collectionNames.people).insertOne(creator)
+    stub.addUser(creator.entraObjectId, 'Example Uncached Creator')
     await server.db
       .collection(collectionNames.dataAssets)
       .updateOne(
@@ -345,6 +346,37 @@ describe('#data assets: read and visibility', () => {
       })
 
       expect(response.statusCode).toBe(304)
+      expect(response.payload).toBe('')
+      expect(stub.graphCalls).toEqual([])
+      expect(auditEventsIn(lines)).toEqual([])
+    })
+
+    test('sends the data asset, with people, to an If-None-Match that doesn’t hold its revision', async () => {
+      await uncachedCreator()
+
+      const response = await readOk(users.catalogueUser, PUBLISHED, {
+        include: 'creator',
+        headers: { 'if-none-match': '"0"' }
+      })
+
+      expect(bodyOf(response).data.id).toBe(PUBLISHED)
+      expect(stub.graphCalls).toHaveLength(1)
+      expect(auditEventsIn(lines).map(({ event }) => event.action)).toEqual([
+        'data-asset-read'
+      ])
+    })
+
+    test('answers HEAD with its ETag, without reading anyone’s name or recording anyone as provided', async () => {
+      await uncachedCreator()
+
+      const response = await send({
+        method: 'HEAD',
+        url: addressOf(PUBLISHED, 'creator'),
+        as: users.catalogueUser
+      })
+
+      expect(response.statusCode).toBe(200)
+      expect(response.headers.etag).toBe('"1"')
       expect(response.payload).toBe('')
       expect(stub.graphCalls).toEqual([])
       expect(auditEventsIn(lines)).toEqual([])

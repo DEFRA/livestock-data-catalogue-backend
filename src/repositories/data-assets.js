@@ -16,7 +16,7 @@ import {
 } from '#/repositories/data-asset-changes.js'
 import { toDataAsset } from '#/repositories/data-asset-documents.js'
 import { isDuplicateKeyOn } from '#/repositories/duplicate-keys.js'
-import { idFromText, newId } from '#/repositories/ids.js'
+import { idFromText, idToText, newId } from '#/repositories/ids.js'
 import {
   caseInsensitiveQueryOptions,
   primaryQueryOptions,
@@ -332,7 +332,8 @@ async function writeAndConfirm(database, { id, writes, ifUnknown }) {
         event: {
           reason: 'ERR_COMMIT_OUTCOME_UNKNOWN',
           outcome: saved ? 'success' : 'failure'
-        }
+        },
+        record: { id: idToText(id) }
       },
       "A data asset write's commit outcome was unknown, so the service looked whether it was saved"
     )

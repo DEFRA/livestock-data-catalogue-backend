@@ -241,7 +241,9 @@ async function readDataAsset(request, h) {
   }
   const data = dataAssetResource(dataAsset, view)
 
-  if (includes.length === 0) {
+  // Hapi answers HEAD with this route and sends no body, so no one's
+  // details are read or recorded as provided for it
+  if (includes.length === 0 || request.method === 'head') {
     return dataAssetResponse(h, dataAsset, { data })
   }
 

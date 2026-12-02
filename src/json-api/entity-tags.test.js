@@ -1,4 +1,5 @@
 import {
+  isNotModified,
   matchingRevision,
   revisionMismatchError,
   withEntityTag
@@ -102,5 +103,27 @@ describe('#entity tags', () => {
     expect(error.output.statusCode).toBe(412)
     expect(error.data.jsonApiErrors[0].code).toBe('REVISION_MISMATCH')
     expect(request.logger.warn).toHaveBeenCalledTimes(1)
+  })
+
+  describe('isNotModified', () => {
+    test.each([
+      ['the current revision', '"1"', true],
+      ['a list holding the current revision', '"0", "1"', true],
+      ['an old revision', '"2"', false],
+      ['a weak tag, which Hapi never matches here', 'W/"1"', false],
+      ['a wildcard', '*', false],
+      ['a revision without quotes', '1', false]
+    ])(
+      'with If-None-Match holding %s: %s',
+      (_scenario, ifNoneMatch, notModified) => {
+        const request = { headers: { 'if-none-match': ifNoneMatch } }
+
+        expect(isNotModified(request, 1)).toBe(notModified)
+      }
+    )
+
+    test('without If-None-Match: false', () => {
+      expect(isNotModified({ headers: {} }, 1)).toBe(false)
+    })
   })
 })

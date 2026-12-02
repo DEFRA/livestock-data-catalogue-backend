@@ -467,6 +467,21 @@ describe('#auth Microsoft Entra ID access tokens', () => {
 
           expect(audit).toHaveBeenCalledTimes(100)
           expect(freshLogs).toHaveLength(101)
+
+          // Another reason is still sent, and so is the first in the next
+          // minute
+          await callWithAuthorization(
+            fresh,
+            '/test-only/credentials',
+            'Bearer not a-token'
+          )
+          clock.mockReturnValue(Date.UTC(2026, 11, 1, 9, 1, 30))
+          await callWithAuthorization(fresh, '/test-only/credentials')
+
+          expect(audit).toHaveBeenCalledTimes(102)
+          expect(
+            audit.mock.calls.slice(100).map(([event]) => event.event.reason)
+          ).toEqual(['ERR_BEARER_TOKEN_MALFORMED', 'ERR_BEARER_TOKEN_MISSING'])
         } finally {
           clock.mockRestore()
           await fresh.stop({ timeout: 0 })
