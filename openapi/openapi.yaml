@@ -775,6 +775,11 @@ paths:
         `keywords` and `jurisdictions` are replaced in full, and a repeated value is
         saved once.
 
+        Text is trimmed and normalised to Unicode NFC. Optional text that's blank once
+        trimmed removes the value, as `null` does, so a cleared form field never
+        leaves the old value in place; a blank `titleName` or `description` gets 400
+        `REQUIRED`, as `null` does.
+
         The service sets the Metadata Date to today on every saved change. A
         **material change** (each member marked `x-material: true`) to a published
         data asset sends it back to Draft, and `meta.returnedToDraft` says so. A
@@ -965,7 +970,8 @@ paths:
             - `ID_MISMATCH`: the body's `type` isn't `dataAssets`
             - `RETIRED_IS_READ_ONLY`: a retired data asset can't change
             - `DEPRECATED_MUST_STAY_COMPLETE`: the change would make a deprecated data
-              asset newly fail a publication check, one error for each
+              asset newly fail a publication check, one error for each, with the
+              check's words in `detail` and the member that fixes it in `meta.member`
           x-error-codes:
             - TITLE_NAME_IN_USE
             - IDENTIFIER_IS_GENERATED
@@ -7853,7 +7859,8 @@ components:
             "This field is used to assign a subject category to a data asset, helping
             users understand what the dataset is about at a glance." (Defra Group
             Metadata Standard, Category.) At least 1 to publish (S13). Replaced in full
-            on a change; a repeated code is saved once.
+            on a change; a repeated code is saved once. At most 1,000 in a change,
+            the most a reference list sends.
           type: object
           required:
             - data
@@ -7861,6 +7868,7 @@ components:
           properties:
             data:
               type: array
+              maxItems: 1000
               items:
                 $ref: '#/components/schemas/CategoryLinkage'
           x-material: true
@@ -7886,7 +7894,8 @@ components:
             "Jurisdiction refers to the legal, regulatory, or geographic domain under
             which a dataset or data asset is governed, published, or applicable."
             (Defra Group Metadata Standard, Jurisdiction.) At least 1 to publish (S15).
-            Replaced in full on a change; a repeated code is saved once.
+            Replaced in full on a change; a repeated code is saved once. At most 1,000
+            in a change, the most a reference list sends.
           type: object
           required:
             - data
@@ -7894,6 +7903,7 @@ components:
           properties:
             data:
               type: array
+              maxItems: 1000
               items:
                 $ref: '#/components/schemas/JurisdictionLinkage'
           x-material: true
@@ -8084,9 +8094,10 @@ components:
                   $ref: '#/components/schemas/ReadOnlyMember'
     DataAssetUpdateRequest:
       description: >-
-        A change to a data asset's details. Send only the members to change. `null`
-        removes an optional attribute. A to-one link with `data: null` is removed, and
-        a to-many link is replaced in full.
+        A change to a data asset's details. Send only the members to change. `null`,
+        or optional text that's blank once trimmed, removes an optional attribute. A
+        to-one link with `data: null` is removed, and a to-many link is replaced in
+        full.
       type: object
       required:
         - data
