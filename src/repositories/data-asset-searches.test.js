@@ -146,6 +146,22 @@ describe('#data asset searches repository', () => {
       expect(first.organisationId).toBe(ids.organisations.scottish)
     })
 
+    test('counts with the same collation and time limit as the page, so the total counts what the pages hold', async () => {
+      const count = vi.spyOn(
+        db.collection(collectionNames.dataAssets).constructor.prototype,
+        'countDocuments'
+      )
+
+      await searchDataAssets(db, search(), FIRST_PAGE)
+
+      expect(count.mock.calls[0][1]).toEqual(
+        expect.objectContaining({
+          maxTimeMS: expect.any(Number),
+          collation: { locale: 'en', strength: 2 }
+        })
+      )
+    })
+
     test('reads a page past the last as empty, without asking MongoDB for it', async () => {
       const { searchCall } = spyOnAggregate()
 
