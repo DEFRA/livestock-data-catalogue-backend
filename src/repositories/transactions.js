@@ -4,6 +4,9 @@ import { errorLogFields } from '#/common/helpers/logging/unexpected-error.js'
 import { config } from '#/config.js'
 import { idToText } from '#/repositories/ids.js'
 
+const FOLLOW_UP_FAILED =
+  'A follow-up write failed after its main write was saved without a transaction, so a change history entry may be missing'
+
 // The label MongoDB puts on an error when a commit's outcome is unknown
 const UNKNOWN_COMMIT_RESULT = 'UnknownTransactionCommitResult'
 
@@ -84,12 +87,15 @@ export async function supportsTransactions(db) {
  * @param {(session?: import('mongodb').ClientSession) => Promise<T>} writes.write
  * @param {(session?: import('mongodb').ClientSession, result?: T) => Promise<void>} writes.followUp
  * @param {import('mongodb').UUID} [writes.recordId] the record's internal ID
+ * @param {string} [writes.followUpFailureMessage] what the error log says
+ *   when the follow-up fails without a transaction, if not that a change
+ *   history entry may be missing
  * @returns {Promise<{ result: T, followUpWritten: boolean }>}
  * @throws {TypeError} if `recordId` is given and isn't a BSON UUID
  */
 export async function writeWithFollowUp(
   { client, transactionsSupported, logger },
-  { write, followUp, recordId }
+  { write, followUp, recordId, followUpFailureMessage = FOLLOW_UP_FAILED }
 ) {
   // Checked before anything is written, so a wrong ID is a mistake found
   // at once, never a failure to log a missing follow-up later
@@ -114,7 +120,7 @@ export async function writeWithFollowUp(
   } catch (error) {
     logger.error(
       { ...record, error: errorLogFields(error) },
-      'A follow-up write failed after its main write was saved without a transaction, so a change history entry may be missing'
+      followUpFailureMessage
     )
     return { result, followUpWritten: false }
   }

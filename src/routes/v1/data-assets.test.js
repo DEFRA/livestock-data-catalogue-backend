@@ -1,4 +1,4 @@
-import { Collection, MongoServerError } from 'mongodb'
+import { ClientSession, Collection, MongoServerError } from 'mongodb'
 
 import { collectionNames } from '#/database/collection-names.js'
 import { DATA_ASSET_IDENTIFIER_SEQUENCE } from '#/database/identifier-sequence.js'
@@ -66,9 +66,15 @@ function newDataAsset(organisationId, attributes = {}, data = {}) {
 }
 
 // An error MongoDB gives when it can't say whether a commit was saved
+// MongoDB's code for an operation that ran out of time, after which the
+// driver stops retrying a commit
+const MAX_TIME_MS_EXPIRED = 50
+
 function unknownCommitOutcome() {
   return new MongoServerError({
     message: 'Example: the commit outcome is unknown',
+    code: MAX_TIME_MS_EXPIRED,
+    codeName: 'MaxTimeMSExpired',
     errorLabels: [UNKNOWN_COMMIT_RESULT]
   })
 }
@@ -897,31 +903,26 @@ describe('#data assets: create and delete', () => {
   })
 
   describe('when MongoDB can’t say whether a commit was saved', () => {
-    function failCommitOn(method, collectionName, { save }) {
-      const original = Collection.prototype[method]
-      vi.spyOn(Collection.prototype, method).mockImplementation(async function (
-        filterOrDocument,
-        ...rest
-      ) {
-        if (this.collectionName !== collectionName) {
-          return original.call(this, filterOrDocument, ...rest)
+    // A commit attempt that runs out of time, so MongoDB can't say whether
+    // it was saved: `save` says whether it was
+    function commitOutcomeUnknown({ save }) {
+      const original = ClientSession.prototype.commitTransaction
+      vi.spyOn(ClientSession.prototype, 'commitTransaction').mockImplementation(
+        async function () {
+          await (save ? original.call(this) : this.abortTransaction())
+          throw unknownCommitOutcome()
         }
-        if (save) {
-          // Saved outside the transaction, as a commit that was
-          // applied would be
-          await original.call(this, filterOrDocument)
-        }
-        throw unknownCommitOutcome()
-      })
+      )
     }
 
     test('answers 201 for a create it finds was saved, and logs that it looked', async () => {
-      failCommitOn('insertOne', collectionNames.dataAssets, { save: true })
+      commitOutcomeUnknown({ save: true })
 
       const response = await create(users.steward)
 
       expect(response.statusCode).toBe(201)
       expect(bodyOf(response).data.id).toBe('DA11111')
+      expect(await count(collectionNames.dataAssetChanges)).toBe(1)
       expect(
         logLinesIn(
           lines,
@@ -935,7 +936,7 @@ describe('#data assets: create and delete', () => {
     })
 
     test('answers 500 for a create it finds wasn’t saved, so the user can try again', async () => {
-      failCommitOn('insertOne', collectionNames.dataAssets, { save: false })
+      commitOutcomeUnknown({ save: false })
 
       const response = await create(users.steward)
 
@@ -946,23 +947,70 @@ describe('#data assets: create and delete', () => {
 
     test('answers 204 for a delete it finds was saved', async () => {
       const { id } = await created(users.steward)
-      failCommitOn('deleteOne', collectionNames.dataAssets, { save: true })
+      commitOutcomeUnknown({ save: true })
 
       const response = await remove(users.steward, id)
 
       expect(response.statusCode).toBe(204)
       expect(await count(collectionNames.dataAssets)).toBe(0)
+      expect(await count(collectionNames.dataAssetChanges)).toBe(0)
     })
 
     test('answers 500 for a delete it finds wasn’t saved', async () => {
       const { id } = await created(users.steward)
-      failCommitOn('deleteOne', collectionNames.dataAssets, { save: false })
+      commitOutcomeUnknown({ save: false })
 
       const response = await remove(users.steward, id)
 
       expect(response.statusCode).toBe(500)
       await expectResponseToMatchOpenApi(response, DELETE)
       expect(await count(collectionNames.dataAssets)).toBe(1)
+    })
+
+    test('still refuses a linked draft, which changed nothing, without crediting anyone with a deletion', async () => {
+      const { id } = await created(users.steward)
+      await insertDataAssets(
+        server.db,
+        storedDataAsset({
+          identifier: 'DA2BCDE',
+          organisationId,
+          relationships: [
+            {
+              _id: idFromText('00000000-0000-4000-8000-000000000902'),
+              targetResourceIdentifier: id,
+              relationshipTypeCode: 'RELATED_TO'
+            }
+          ]
+        })
+      )
+      commitOutcomeUnknown({ save: true })
+
+      const response = await remove(users.steward, id)
+
+      expect(response.statusCode).toBe(409)
+      expect(codesOf(response)).toEqual(['DRAFT_IS_LINKED'])
+      expect(
+        auditEventsIn(lines).filter(
+          ({ event }) => event.action === 'data-asset-deleted'
+        )
+      ).toEqual([])
+    })
+
+    test('answers 500 when the write itself fails with that label, as nothing was saved', async () => {
+      const original = Collection.prototype.insertOne
+      vi.spyOn(Collection.prototype, 'insertOne').mockImplementation(function (
+        ...args
+      ) {
+        if (this.collectionName === collectionNames.dataAssets) {
+          throw unknownCommitOutcome()
+        }
+        return original.apply(this, args)
+      })
+
+      const response = await create(users.steward)
+
+      expect(response.statusCode).toBe(500)
+      expect(await count(collectionNames.dataAssets)).toBe(0)
     })
 
     test('saves neither the data asset nor its change history when the history write fails', async () => {

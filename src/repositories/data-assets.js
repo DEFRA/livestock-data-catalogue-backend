@@ -286,29 +286,44 @@ function newDocumentAndEntry(draft, { userId, now, roleCode }) {
   }
 }
 
+// After a commit whose outcome is unknown: from the primary, and only what
+// a majority has, so a write that could still roll back isn't counted
 async function exists(db, id) {
   const found = await dataAssets(db).countDocuments(
     { _id: id },
-    primaryQueryOptions({ limit: 1 })
+    primaryQueryOptions({ limit: 1, readConcern: { level: 'majority' } })
   )
   return found > 0
 }
 
 // A commit whose outcome is unknown may still have saved the writes, so
-// the service looks before it answers. Only the main write's record is
-// looked for: its follow-up was in the same transaction. If the look shows
-// the write was saved, the answer is `ifUnknown.result`; otherwise the
-// error is thrown, so the user is told it failed and can try again
+// the service looks before it answers. If the write decided to change
+// nothing (`ifUnknown.changes`), such as a delete refused because a data
+// asset links to the draft, nothing was at stake, so that's the answer.
+// Otherwise only the main write's record is looked for (its follow-up was
+// in the same transaction), and if the look shows the change was saved,
+// the answer is what the write decided. If not, or if the write itself
+// failed, the error is thrown, so the user is told it failed and can try
+// again
 async function writeAndConfirm(database, { id, writes, ifUnknown }) {
+  let decided
+
   try {
     const { result } = await writeWithFollowUp(database, {
       ...writes,
+      write: async (session) => {
+        decided = await writes.write(session)
+        return decided
+      },
       recordId: id
     })
     return result
   } catch (error) {
-    if (!isUnknownCommitOutcome(error)) {
+    if (!isUnknownCommitOutcome(error) || decided === undefined) {
       throw error
+    }
+    if (!ifUnknown.changes(decided)) {
+      return decided
     }
 
     const saved = (await exists(database.db, id)) === ifUnknown.savedWhenFound
@@ -325,7 +340,7 @@ async function writeAndConfirm(database, { id, writes, ifUnknown }) {
     if (!saved) {
       throw error
     }
-    return ifUnknown.result
+    return decided
   }
 }
 
@@ -353,7 +368,7 @@ export async function addDataAsset(database, draft, change) {
   try {
     await writeAndConfirm(database, {
       id: document._id,
-      ifUnknown: { savedWhenFound: true },
+      ifUnknown: { savedWhenFound: true, changes: () => true },
       writes: {
         write: (session) => dataAssets(db).insertOne(document, { session }),
         followUp: (session) =>
@@ -372,6 +387,10 @@ export async function addDataAsset(database, draft, change) {
     dataAsset: toDataAsset(onlyShownFields(document, SHOWN_FIELDS)),
     entry
   }
+}
+
+function isDeleted(result) {
+  return result?.outcome === dataAssetOutcomes.deleted
 }
 
 async function deleteIfNotLinked(db, { id, identifier, revision }, session) {
@@ -436,17 +455,16 @@ export async function deleteDraftDataAsset(database, draft) {
 
   return writeAndConfirm(database, {
     id,
-    ifUnknown: {
-      savedWhenFound: false,
-      result: { outcome: dataAssetOutcomes.deleted }
-    },
+    ifUnknown: { savedWhenFound: false, changes: isDeleted },
     writes: {
       write: (session) => deleteIfNotLinked(db, { ...draft, id }, session),
       followUp: async (session, written) => {
-        if (written.outcome === dataAssetOutcomes.deleted) {
+        if (isDeleted(written)) {
           await deleteDataAssetChanges(db, id, { session })
         }
-      }
+      },
+      followUpFailureMessage:
+        'A draft was deleted without a transaction, but its change history could not be: remove the dataAssetChanges entries for record.id'
     }
   })
 }
