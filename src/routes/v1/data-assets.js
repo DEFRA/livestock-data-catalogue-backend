@@ -4,8 +4,7 @@ import { httpStatus } from '#/common/constants/http-status.js'
 import { roles, everyone } from '#/common/constants/roles.js'
 import { auditPersonalDataProvided } from '#/common/helpers/logging/personal-data-provided.js'
 import { logRecordSaved } from '#/common/helpers/logging/record-saved.js'
-import { freeLock, waitForLock } from '#/common/helpers/mongo-lock.js'
-import { identifierAt, isDataAssetIdentifier } from '#/domain/identifiers.js'
+import { identifierAt } from '#/domain/identifiers.js'
 import { changedMemberNames } from '#/domain/material-changes.js'
 import {
   canManage,
@@ -21,23 +20,27 @@ import {
 import {
   isNotModified,
   matchingRevision,
-  revisionMismatchError,
-  withEntityTag
+  revisionMismatchError
 } from '#/json-api/entity-tags.js'
-import { errorObject, jsonApiError } from '#/json-api/errors.js'
 import { rateLimitKinds, rateLimitedAs } from '#/plugins/rate-limit.js'
 import { publicationStates } from '#/reference-data/internal-codes.js'
 import { todayInLondon } from '#/repositories/business-dates.js'
 import {
   addDataAsset,
-  dataAssetLockName,
   dataAssetOutcomes,
   deleteDraftDataAsset,
-  findDataAsset,
-  findDataAssetsByIdentifiers,
   isTitleNameInUse
 } from '#/repositories/data-assets.js'
 import { issueNextIdentifierPosition } from '#/repositories/identifier-sequences.js'
+import {
+  dataAssetResponse,
+  databaseOf,
+  notFoundError,
+  refusedError,
+  visibleDataAsset,
+  visibleRelatedDataAssets,
+  withDataAssetLock
+} from '#/routes/v1/data-asset-access.js'
 import {
   INCLUDE_PARAMETER,
   assertIncludesAllowed,
@@ -56,20 +59,6 @@ import { assertOrganisationExists } from '#/routes/v1/organisations.js'
 const LIST_ADDRESS = '/v1/data-assets'
 const DATA_ASSET_ADDRESS = `${LIST_ADDRESS}/{dataAssetIdentifier}`
 
-// Deleting a draft takes the lock on its identifier, so a relationship to
-// it can't be added at the same moment (A6). Each holds it for
-// milliseconds, so waiting up to 5 seconds is plenty. A lock left by an
-// instance that stopped expires within 2 minutes; until then, the delete
-// fails
-const IDENTIFIER_LOCK_WAIT = Object.freeze({
-  attempts: 50,
-  intervalMilliseconds: 100,
-  failureMessage:
-    "Could not take a data asset identifier's lock: another change kept it too long"
-})
-const IDENTIFIER_LOCK_NOT_FREED =
-  "Could not free a data asset identifier's lock: it expires within 2 minutes"
-
 // One line, and one audit event, for each data asset created or deleted,
 // with only its identifier (`logRecordSaved`)
 const CREATED = Object.freeze({
@@ -86,53 +75,6 @@ const DELETED = Object.freeze({
 // What reading a data asset records in the audit stream when it gives
 // people's names or email addresses (API, section 9)
 const READ_WITH_PEOPLE = 'data-asset-read'
-
-function notFoundError() {
-  return jsonApiError([errorObject('NOT_FOUND')])
-}
-
-function refusedError(code, options) {
-  return jsonApiError([errorObject(code, options)])
-}
-
-function databaseOf(request) {
-  return {
-    db: request.db,
-    client: request.server.mongoClient,
-    transactionsSupported: request.server.transactionsSupported,
-    logger: request.logger
-  }
-}
-
-// The data asset in the address, if the user can see it: anyone else gets
-// 404, the same as an unknown identifier (rules, section 9)
-async function visibleDataAsset(request, user, today, options) {
-  const dataAsset = await findDataAsset(
-    request.db,
-    request.params.dataAssetIdentifier,
-    options
-  )
-
-  if (!dataAsset || !canSee(user, dataAsset, today)) {
-    throw notFoundError()
-  }
-
-  return dataAsset
-}
-
-// The data assets this one relates to that the user can see (A3)
-async function visibleRelatedDataAssets(request, user, dataAsset, today) {
-  const identifiers = (dataAsset.relationships ?? [])
-    .map(({ targetResourceIdentifier }) => targetResourceIdentifier)
-    .filter(isDataAssetIdentifier)
-  const related = await findDataAssetsByIdentifiers(request.db, identifiers)
-
-  return related.filter((target) => canSee(user, target, today))
-}
-
-function dataAssetResponse(h, dataAsset, document) {
-  return withEntityTag(h.response(document), dataAsset.systemRevisionNumber)
-}
 
 // S05 and A10: only a data steward, also when they're an administrator,
 // who is a registered person (BQ11). Checked before the body is, so
@@ -308,18 +250,12 @@ function draftIsLinkedError({ total, linking }, user, today) {
   })
 }
 
-async function deleteUnderLock(request, draft) {
-  const lock = await waitForLock(
-    request.locker,
-    dataAssetLockName(draft.identifier),
-    IDENTIFIER_LOCK_WAIT
+// Under the lock on its identifier, so a relationship to it can't be
+// added at the same moment (A6)
+function deleteUnderLock(request, draft) {
+  return withDataAssetLock(request, draft.identifier, () =>
+    deleteDraftDataAsset(databaseOf(request), draft)
   )
-
-  try {
-    return await deleteDraftDataAsset(databaseOf(request), draft)
-  } finally {
-    await freeLock(lock, request.logger, IDENTIFIER_LOCK_NOT_FREED)
-  }
 }
 
 function assertDeleted(request, result, { user, today }) {
