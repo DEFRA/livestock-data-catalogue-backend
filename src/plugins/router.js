@@ -18,6 +18,7 @@ import { peopleRoutes } from '#/routes/v1/people.js'
 import { publicationCheckRoutes } from '#/routes/v1/publication-checks.js'
 import { publicationRoutes } from '#/routes/v1/publications.js'
 import { referenceDataRoutes } from '#/routes/v1/reference-data.js'
+import { retirementRoutes } from '#/routes/v1/retirements.js'
 
 export const router = {
   plugin: {
@@ -37,6 +38,7 @@ export const router = {
         ...publicationCheckRoutes,
         ...publicationRoutes,
         ...deprecationRoutes,
+        ...retirementRoutes,
         ...organisationRoutes,
         ...deliveryGroupRoutes,
         ...peopleRoutes,

@@ -1,7 +1,8 @@
 import {
   actionHistoryEntry,
   deprecationOf,
-  publicationOf
+  publicationOf,
+  retirementOf
 } from '#/domain/publication-actions.js'
 
 const day = (text) => new Date(`${text}T00:00:00.000Z`)
@@ -144,6 +145,43 @@ describe('#publication actions', () => {
           { replacement: { id: 'new', targetResourceIdentifier: 'DA11112' } }
         ).listFull
       ).toBe(true)
+    })
+  })
+
+  describe('retiring (S06, S11, Q22)', () => {
+    test('a published data asset is retired with its Deletion Date', () => {
+      expect(
+        retirementOf(
+          { publicationStateCode: 'PUBLISHED' },
+          { deletionDate: day('2027-03-31') }
+        )
+      ).toEqual({
+        set: {
+          publicationStateCode: 'RETIRED',
+          deletionDate: day('2027-03-31')
+        },
+        recorded: {
+          attributeChanges: [
+            {
+              attributeName: 'publicationState',
+              previousValue: 'PUBLISHED',
+              newValue: 'RETIRED'
+            },
+            {
+              attributeName: 'deletionDate',
+              previousValue: null,
+              newValue: day('2027-03-31')
+            }
+          ],
+          itemChanges: []
+        }
+      })
+    })
+
+    test('a draft is retired with no Deletion Date', () => {
+      expect(retirementOf({ publicationStateCode: 'DRAFT' }, {}).set).toEqual({
+        publicationStateCode: 'RETIRED'
+      })
     })
   })
 

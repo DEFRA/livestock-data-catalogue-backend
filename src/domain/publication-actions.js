@@ -140,6 +140,40 @@ export function deprecationOf(dataAsset, { replacement }) {
 }
 
 /**
+ * What retiring a data asset does (S06, S11, Q22): it becomes RETIRED and
+ * catalogue users no longer see it. A published or deprecated one can
+ * record the date its data was deleted; the route refuses one for a draft.
+ * @param {{ publicationStateCode: string, deletionDate?: Date }} dataAsset
+ * @param {{ deletionDate?: Date }} options
+ * @returns {{ set: { publicationStateCode: string, deletionDate?: Date }, recorded: { attributeChanges: object[], itemChanges: object[] } }}
+ */
+export function retirementOf(dataAsset, { deletionDate }) {
+  const action = publicationActions.retire
+
+  return {
+    set: {
+      publicationStateCode: stateAfter(action),
+      ...(deletionDate && { deletionDate })
+    },
+    recorded: {
+      attributeChanges: [
+        stateChange(dataAsset, action),
+        ...(deletionDate
+          ? [
+              attributeChange(
+                'deletionDate',
+                dataAsset.deletionDate,
+                deletionDate
+              )
+            ]
+          : [])
+      ],
+      itemChanges: []
+    }
+  }
+}
+
+/**
  * An action's change history entry (BD6, A9): PUBLISHED, DEPRECATED or
  * RETIRED, with who took it, the role they acted in, when, and what it
  * recorded.

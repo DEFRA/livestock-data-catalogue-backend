@@ -13,7 +13,6 @@ import {
 // registered, so it can't go stale.
 const NOT_BUILT_YET = new Set([
   // B13: publication checks, actions and the change history
-  'retireDataAsset',
   'listDataAssetChanges'
 ])
 

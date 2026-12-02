@@ -4,6 +4,7 @@ import { DATA_ASSET_IDENTIFIER_PATTERN } from '#/common/constants/patterns.js'
 import { collectionNames } from '#/database/collection-names.js'
 import { newResourceContent } from '#/json-api/new-resource.js'
 import { toOneRelationship } from '#/json-api/relationships.js'
+import { requestFields } from '#/json-api/request-fields.js'
 
 // What a request to Publish, Deprecate or Retire a data asset may send
 // (API, section 6.1). Each is a JSON:API document whose `type` names the
@@ -60,6 +61,17 @@ export const DEPRECATION = actionDocument({
       { removable: true }
     ).required()
   }).required()
+})
+
+/** Where a retirement records the Deletion Date. */
+export const DELETION_DATE = 'deletionDate'
+
+/**
+ * The Joi schema for Retire: optionally the attribute `deletionDate`, a
+ * date as YYYY-MM-DD (400 NOT_A_DATE or NOT_A_REAL_DATE otherwise).
+ */
+export const RETIREMENT = actionDocument({
+  attributes: Joi.object({ [DELETION_DATE]: requestFields.businessDate })
 })
 
 /**
