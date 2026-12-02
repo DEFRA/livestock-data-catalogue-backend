@@ -1090,6 +1090,8 @@ paths:
         - DataSteward
         - Administrator
       x-requires-manager: true
+      parameters:
+        - $ref: '#/components/parameters/IfNoneMatch'
       responses:
         '200':
           description: The outstanding checks and the recommendations. Both can be empty.
@@ -1119,6 +1121,16 @@ paths:
                           - code: DATA_CUSTODIAN_RECOMMENDED
                             detail: A Data Custodian is recommended
                             member: custodians
+        '304':
+          description: >-
+            The data asset is still at the revision sent in `If-None-Match`, so the
+            checks aren't sent again (RFC 9110, conditional requests). Who may read
+            them is checked first, so a hidden data asset still gets 404. Whether an
+            assignment is current, and a first publication's date check, depend on
+            today too, so only send `If-None-Match` on the same day.
+          headers:
+            ETag:
+              $ref: '#/components/headers/DataAssetETag'
         '400':
           $ref: '#/components/responses/InvalidQueryParameter'
         '401':
@@ -1292,8 +1304,8 @@ paths:
         Deprecates a published data asset (S11), naming the data asset that replaces
         it in the relationship `replacement`, or `null` for none. A replacement must
         be a published or deprecated data asset other than itself. It adds a
-        REPLACED_BY relationship, replacing any earlier one (S16). The lifecycle state
-        doesn't change.
+        REPLACED_BY relationship, replacing any earlier one (S16); `null` leaves the
+        data asset's relationships as they are. The lifecycle state doesn't change.
 
         The action is saved as a DEPRECATED entry in the change history, which the
         201 response returns (with `include=dataAsset`, the changed data asset too).
@@ -1386,9 +1398,12 @@ paths:
         '409':
           description: |-
             - `INVALID_STATE_CHANGE`: only a published data asset can be deprecated
+            - `LIST_FULL`: the replacement's REPLACED_BY relationship would be one more
+              than a data asset can hold (A8)
             - `ID_MISMATCH`: the body's `type` isn't `deprecations`
           x-error-codes:
             - INVALID_STATE_CHANGE
+            - LIST_FULL
             - ID_MISMATCH
           content:
             application/vnd.api+json:
@@ -1597,6 +1612,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/PageNumber'
         - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/IfNoneMatch'
       responses:
         '200':
           description: A page of change history entries, newest first.
@@ -1646,6 +1662,17 @@ paths:
                         number: 1
                         size: 10
                         totalPages: 1
+        '304':
+          description: >-
+            The data asset is still at the revision sent in `If-None-Match`, so the
+            history hasn't changed and isn't sent again (RFC 9110, conditional
+            requests), and no one's name is read or recorded as provided. Who may
+            read it is checked first, so a hidden data asset still gets 404. Names
+            come from Microsoft Entra ID when the history is sent, so a 304 keeps the
+            names last shown.
+          headers:
+            ETag:
+              $ref: '#/components/headers/DataAssetETag'
         '400':
           $ref: '#/components/responses/InvalidQueryParameter'
         '401':

@@ -144,15 +144,26 @@ export async function withDataAssetLock(request, identifier, work) {
   }
 }
 
+// A retired data asset can't change at all (rules, section 3)
+function retiredRefusal(dataAsset) {
+  return dataAsset.publicationStateCode === publicationStates.retired
+    ? refusedError('RETIRED_IS_READ_ONLY')
+    : null
+}
+
 // The rules, section 5, steps 1 to 3, before the body is checked, so
 // someone who can't change the data asset is never told what's wrong with
 // their request: the data asset exists and the user can see it, else 404;
-// `refusalOf` gives no reason they may not make this change, else 403; it
-// isn't retired, else 409 RETIRED_IS_READ_ONLY; and `If-Match` holds its
-// revision, else 428 or 412 (A6). The user, today's date in London, the
-// data asset and its revision are left in `request.app.dataAssetChange`
-// for the handler
-async function assertMayChange(request, h, refusalOf) {
+// `refusalOf` gives no reason they may not make this change, else 403;
+// `stateRefusalOf` gives no reason its publication state stops it, else
+// 409; and `If-Match` holds its revision, else 428 or 412 (A6). The user,
+// today's date in London, the data asset and its revision are left in
+// `request.app.dataAssetChange` for the handler
+async function assertMayChange(
+  request,
+  h,
+  { refusalOf, stateRefusalOf = retiredRefusal }
+) {
   const user = await catalogueUserOf(request)
   const today = todayInLondon(new Date())
   const dataAsset = await visibleDataAsset(request, user, today, {
@@ -163,8 +174,9 @@ async function assertMayChange(request, h, refusalOf) {
   if (refusal) {
     throw refusedError(refusal)
   }
-  if (dataAsset.publicationStateCode === publicationStates.retired) {
-    throw refusedError('RETIRED_IS_READ_ONLY')
+  const stateRefusal = stateRefusalOf(dataAsset)
+  if (stateRefusal) {
+    throw stateRefusal
   }
   const revision = matchingRevision(request, dataAsset.systemRevisionNumber)
 
@@ -188,7 +200,7 @@ function managerRefusal(user, dataAsset, today) {
  * @param {import('@hapi/hapi').ResponseToolkit} h
  */
 export function assertMayChangeDataAsset(request, h) {
-  return assertMayChange(request, h, managerRefusal)
+  return assertMayChange(request, h, { refusalOf: managerRefusal })
 }
 
 /**
@@ -203,5 +215,49 @@ export function assertMayChangeDataAsset(request, h) {
  * @param {import('@hapi/hapi').ResponseToolkit} h
  */
 export function assertMayAssignRoles(request, h) {
-  return assertMayChange(request, h, roleAssignmentRefusal)
+  return assertMayChange(request, h, { refusalOf: roleAssignmentRefusal })
+}
+
+/**
+ * A route extension (`onPostAuth`) for an action that changes a data
+ * asset's publication state (rules, section 3): checked as
+ * `assertMayChangeDataAsset` checks a change, except that a state the
+ * action can't start from, including retired, gets 409
+ * INVALID_STATE_CHANGE, in the story's words (S11, Q26).
+ * @param {(publicationStateCode: string) => string | null} refusalOf why
+ *   the action can't change a data asset in this state, or `null`
+ * @returns {(request: import('@hapi/hapi').Request, h: import('@hapi/hapi').ResponseToolkit) => Promise<symbol>}
+ */
+export function assertMayTakeAction(refusalOf) {
+  return (request, h) =>
+    assertMayChange(request, h, {
+      refusalOf: managerRefusal,
+      stateRefusalOf: ({ publicationStateCode }) =>
+        invalidStateChange(refusalOf(publicationStateCode))
+    })
+}
+
+function invalidStateChange(detail) {
+  return detail === null
+    ? null
+    : refusedError('INVALID_STATE_CHANGE', { detail })
+}
+
+/**
+ * The data asset in the address, for a read only its managers may make,
+ * such as its publication checks or change history (API, section 6.1): a
+ * data asset the user can't see gets 404, the same as an unknown one, and
+ * one they can see but don't manage 403 FORBIDDEN (rules, section 2).
+ * @param {import('@hapi/hapi').Request} request
+ * @returns {Promise<{ user: import('#/domain/permissions.js').CatalogueUser, today: Date, dataAsset: object }>}
+ */
+export async function managedDataAsset(request) {
+  const user = await catalogueUserOf(request)
+  const today = todayInLondon(new Date())
+  const dataAsset = await visibleDataAsset(request, user, today)
+
+  if (!canManage(user, dataAsset, today)) {
+    throw refusedError('FORBIDDEN')
+  }
+  return { user, today, dataAsset }
 }

@@ -1,3 +1,4 @@
+import { countReturnToDraft } from '#/common/helpers/catalogue-metrics.js'
 import { logRecordSaved } from '#/common/helpers/logging/record-saved.js'
 import { collectionNames } from '#/database/collection-names.js'
 import { changesAnything } from '#/domain/changes.js'
@@ -252,6 +253,7 @@ async function saveChange(request, { stored, changes, effect, setKeywords }) {
     stored.identifier,
     auditedChange(recorded, effect)
   )
+  countReturnToDraft(request, effect)
   return dataAsset
 }
 

@@ -248,8 +248,14 @@ export async function insertGovernanceRecords(db) {
   }
 }
 
-// Everything the publication checks need (S26)
-function completeFields({ personIds, records }) {
+/**
+ * Everything the publication checks need (S26), as stored, with the
+ * `creator` user as the Creator and an Acceptance Date from an earlier
+ * publication.
+ * @param {{ personIds: Record<string, string>, records: Record<string, string> }} seeded
+ * @returns {object}
+ */
+export function completeFields({ personIds, records }) {
   return {
     dataAssetTypeCode: 'TRANSACTIONAL_DATA',
     domainCode: 'ANIMAL',

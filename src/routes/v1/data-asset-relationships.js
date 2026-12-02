@@ -100,6 +100,16 @@ const REMOVED = Object.freeze({
   message: 'Data asset relationship removed'
 })
 
+/**
+ * 409 LIST_FULL for a relationship one more than a data asset can hold,
+ * with the live limit (A8).
+ */
+export function relationshipsListFullError() {
+  return refusedError('LIST_FULL', {
+    detail: `A data asset can have up to ${MAX_DATA_ASSET_LIST_ITEMS.relationships} related resources`
+  })
+}
+
 // The rules, section 5, step 7: the relationship type is in its code list
 function assertKnownRelationshipType(code) {
   if (!RELATIONSHIP_TYPE_CODES.includes(code)) {
@@ -147,9 +157,7 @@ function assertMayBeAdded(dataAsset, relationship, kind) {
     })
   }
   if (problem === relationshipProblems.listFull) {
-    throw refusedError('LIST_FULL', {
-      detail: `A data asset can have up to ${MAX_DATA_ASSET_LIST_ITEMS.relationships} related resources`
-    })
+    throw relationshipsListFullError()
   }
 }
 

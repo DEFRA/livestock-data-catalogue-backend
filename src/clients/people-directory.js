@@ -2,6 +2,7 @@ import { DirectoryUnavailableError } from '#/clients/directory-failures.js'
 import { MAX_IDS_PER_LOOKUP } from '#/clients/microsoft-graph.js'
 import { MILLISECONDS_IN_A_SECOND } from '#/common/constants/time.js'
 import { createExpiringCache } from '#/common/helpers/expiring-cache.js'
+import { inGroups } from '#/common/helpers/in-groups.js'
 
 /**
  * Whether a person's name and email address could be read from Microsoft
@@ -40,14 +41,6 @@ const UNAVAILABLE = Object.freeze({
 
 function found({ name, emailAddress }) {
   return Object.freeze({ status: directoryStatuses.found, name, emailAddress })
-}
-
-function inGroups(items, size) {
-  const groups = []
-  for (let start = 0; start < items.length; start += size) {
-    groups.push(items.slice(start, start + size))
-  }
-  return groups
 }
 
 function isDirectoryFailure(error) {

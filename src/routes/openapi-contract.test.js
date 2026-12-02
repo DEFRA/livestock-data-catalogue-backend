@@ -7,19 +7,6 @@ import {
   schemaValidator
 } from '#test/helpers/openapi.js'
 
-// Documented operations whose routes later pull requests build. Each pull
-// request removes its operations from this list when it builds them, and
-// the list must be empty once B13 is done. A test fails if a route on it is
-// registered, so it can't go stale.
-const NOT_BUILT_YET = new Set([
-  // B13: publication checks, actions and the change history
-  'getPublicationChecks',
-  'publishDataAsset',
-  'deprecateDataAsset',
-  'retireDataAsset',
-  'listDataAssetChanges'
-])
-
 function nameOf({ method, path }) {
   return `${method.toUpperCase()} ${path}`
 }
@@ -51,32 +38,14 @@ describe('#OpenAPI contract', () => {
     expect(undocumented).toEqual([])
   })
 
-  test('every documented operation is registered, except those not built yet', () => {
+  test('every documented operation is registered', () => {
     const registered = new Set(routes.map(nameOf))
 
     const missing = operations
-      .filter(({ operationId }) => !NOT_BUILT_YET.has(operationId))
       .filter((operation) => !registered.has(nameOf(operation)))
       .map(({ operationId }) => operationId)
 
     expect(missing).toEqual([])
-  })
-
-  test('no operation on the "not built yet" list is registered, so the list stays current', () => {
-    const registered = new Set(routes.map(nameOf))
-
-    const built = operations
-      .filter(({ operationId }) => NOT_BUILT_YET.has(operationId))
-      .filter((operation) => registered.has(nameOf(operation)))
-      .map(({ operationId }) => operationId)
-
-    expect(built).toEqual([])
-  })
-
-  test('every operation on the "not built yet" list is in the document', () => {
-    const documented = new Set(operations.map(({ operationId }) => operationId))
-
-    expect([...NOT_BUILT_YET].filter((id) => !documented.has(id))).toEqual([])
   })
 
   test('every route admits exactly the catalogue roles its operation lists', () => {
