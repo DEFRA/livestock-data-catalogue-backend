@@ -64,7 +64,13 @@ const GAP_PROBLEMS = Object.freeze({
 const EFFECTIVE_TO_DATE = 'effectiveToDate'
 const WITHDRAWN_FLAG = 'withdrawnFlag'
 
-function listOf(dataAsset, member) {
+/**
+ * A data asset's assignments or custodianships: none when it has no list.
+ * @param {Record<string, unknown>} dataAsset
+ * @param {string} member `ASSIGNMENTS` or `CUSTODIANS`
+ * @returns {object[]}
+ */
+export function governanceItems(dataAsset, member) {
   return dataAsset[member] ?? []
 }
 
@@ -120,12 +126,14 @@ function hasSameKey(first, second) {
  * @returns {string | null} one of `governanceProblems`, or `null`
  */
 export function assignmentPeriodProblem(assignments, assignment) {
+  if (isWithdrawn(assignment)) {
+    return null
+  }
+
   const others = assignments.filter(({ id }) => id !== assignment.id)
-  const overlapping = isWithdrawn(assignment)
-    ? []
-    : others.filter(
-        (other) => !isWithdrawn(other) && periodsOverlap(other, assignment)
-      )
+  const overlapping = others.filter(
+    (other) => !isWithdrawn(other) && periodsOverlap(other, assignment)
+  )
 
   if (
     assignment.governanceRoleCode === governanceRoles.dataOwner &&
@@ -148,7 +156,10 @@ export function assignmentPeriodProblem(assignments, assignment) {
 }
 
 function isListFull(dataAsset, member) {
-  return listOf(dataAsset, member).length >= MAX_DATA_ASSET_LIST_ITEMS[member]
+  return (
+    governanceItems(dataAsset, member).length >=
+    MAX_DATA_ASSET_LIST_ITEMS[member]
+  )
 }
 
 /**
@@ -161,7 +172,7 @@ function isListFull(dataAsset, member) {
  */
 export function addAssignmentProblem(dataAsset, assignment) {
   const problem = assignmentPeriodProblem(
-    listOf(dataAsset, ASSIGNMENTS),
+    governanceItems(dataAsset, ASSIGNMENTS),
     assignment
   )
   if (problem) {
@@ -181,7 +192,7 @@ export function addAssignmentProblem(dataAsset, assignment) {
  * @returns {string | null} one of `governanceProblems`, or `null`
  */
 export function addCustodianProblem(dataAsset, custodian) {
-  const fromSameDate = listOf(dataAsset, CUSTODIANS).some(
+  const fromSameDate = governanceItems(dataAsset, CUSTODIANS).some(
     (other) =>
       other.organisationId === custodian.organisationId &&
       sameTime(other.effectiveFromDate, custodian.effectiveFromDate)
@@ -252,7 +263,7 @@ export function withChangedItem(dataAsset, member, changed) {
   return withGovernanceItems(
     dataAsset,
     member,
-    listOf(dataAsset, member).map((item) =>
+    governanceItems(dataAsset, member).map((item) =>
       item.id === changed.id ? changed : item
     )
   )
@@ -267,7 +278,7 @@ export function withChangedItem(dataAsset, member, changed) {
  * @returns {object | undefined}
  */
 export function dataOwnerToChange(dataAsset, { today }) {
-  return listOf(dataAsset, ASSIGNMENTS).find(
+  return governanceItems(dataAsset, ASSIGNMENTS).find(
     (assignment) =>
       assignment.governanceRoleCode === governanceRoles.dataOwner &&
       hasNoEnd(assignment) &&

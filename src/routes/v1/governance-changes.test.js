@@ -1,4 +1,12 @@
-import { governanceEffectOn } from '#/routes/v1/governance-changes.js'
+import {
+  ASSIGNMENTS,
+  CUSTODIANS,
+  governanceProblems
+} from '#/domain/governance.js'
+import {
+  governanceEffectOn,
+  governanceProblemError
+} from '#/routes/v1/governance-changes.js'
 
 const day = (text) => new Date(`${text}T00:00:00.000Z`)
 const TODAY = day('2026-12-02')
@@ -66,5 +74,34 @@ describe('#governanceEffectOn (rules, sections 4.1 and 4.2)', () => {
     expect(
       governanceEffectOn(requestFor(deprecated), { ...deprecated })
     ).toEqual({ material: true, returnedToDraft: false })
+  })
+})
+
+describe('#governanceProblemError (rules, section 11)', () => {
+  test.each(Object.values(governanceProblems))(
+    '%s is answered with a code the service knows, for either list',
+    (problem) => {
+      for (const member of [ASSIGNMENTS, CUSTODIANS]) {
+        const [error] = governanceProblemError(problem, member).data
+          .jsonApiErrors
+
+        expect(error.code).toMatch(/^[A-Z_]+$/)
+        expect(Number(error.status)).toBeGreaterThanOrEqual(400)
+      }
+    }
+  )
+
+  test('the same key as a withdrawn assignment is ASSIGNMENT_OVERLAP, in its own words', () => {
+    const [error] = governanceProblemError(
+      governanceProblems.sameKeyAsWithdrawn,
+      ASSIGNMENTS
+    ).data.jsonApiErrors
+
+    expect(error).toMatchObject({
+      status: '409',
+      code: 'ASSIGNMENT_OVERLAP',
+      detail:
+        'This person already had this role from this date, in an assignment that was withdrawn. Choose another date'
+    })
   })
 })

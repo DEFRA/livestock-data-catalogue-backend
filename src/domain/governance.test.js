@@ -157,6 +157,18 @@ describe('#governance (S17)', () => {
       ).toBe('SAME_KEY_AS_WITHDRAWN')
     })
 
+    test('withdrawing one of 2 stored with the same key is allowed, so a mistake can be corrected', () => {
+      const first = steward({ id: 'f-8' })
+      const second = steward({ id: 'f-9' })
+
+      expect(
+        assignmentPeriodProblem([first, second], {
+          ...second,
+          withdrawnFlag: true
+        })
+      ).toBeNull()
+    })
+
     test('an assignment is never compared with itself, and a withdrawn one has no problem', () => {
       const stored = owner({ id: 'f-1' })
 

@@ -6,6 +6,7 @@ import {
   changedPeriod,
   changesToPeriod,
   custodianHistoryChanges,
+  governanceItems,
   periodChangeKind,
   withChangedItem,
   withGovernanceItems
@@ -25,10 +26,10 @@ import {
 } from '#/routes/v1/data-asset-item-changes.js'
 import { ADDRESS_PARAMETERS } from '#/routes/v1/data-asset-requests.js'
 import {
+  assertNoGovernanceProblem,
   assertPeriodInOrder,
   governanceChangeOptions,
   governanceEffectOn,
-  governanceProblemError,
   storedGovernanceItem
 } from '#/routes/v1/governance-changes.js'
 import {
@@ -74,15 +75,12 @@ async function addNewCustodian(request, h) {
   assertPeriodInOrder(fields)
 
   const added = { id: newGovernanceItemId(), ...fields }
-  const problem = addCustodianProblem(dataAsset, added)
-  if (problem) {
-    throw governanceProblemError(problem, CUSTODIANS)
-  }
+  assertNoGovernanceProblem(addCustodianProblem(dataAsset, added), CUSTODIANS)
 
   const effect = governanceEffectOn(
     request,
     withGovernanceItems(dataAsset, CUSTODIANS, [
-      ...(dataAsset[CUSTODIANS] ?? []),
+      ...governanceItems(dataAsset, CUSTODIANS),
       added
     ])
   )

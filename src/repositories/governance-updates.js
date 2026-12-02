@@ -21,7 +21,8 @@ function isDate(value) {
 }
 
 // A period's dates and withdrawal, checked here too, so only an item's own
-// values can reach the database
+// values can reach the database. A period with no end date has none: the
+// database's validator never lets an end date be null
 function storedPeriod({ effectiveFromDate, effectiveToDate, withdrawnFlag }) {
   if (
     !isDate(effectiveFromDate) ||

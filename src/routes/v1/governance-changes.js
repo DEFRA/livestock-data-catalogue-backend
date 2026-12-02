@@ -5,6 +5,7 @@ import {
   CUSTODIANS,
   endsBeforeItStarts,
   governanceChangeEffect,
+  governanceItems,
   governanceProblems
 } from '#/domain/governance.js'
 import { errorObject, jsonApiError } from '#/json-api/errors.js'
@@ -70,6 +71,17 @@ export function governanceProblemError(problem, member) {
 }
 
 /**
+ * Refuses a governance change the rules found a problem with, if they did.
+ * @param {string | null} problem one of `governanceProblems`, or `null`
+ * @param {string} member `ASSIGNMENTS` or `CUSTODIANS`: the list it's in
+ */
+export function assertNoGovernanceProblem(problem, member) {
+  if (problem) {
+    throw governanceProblemError(problem, member)
+  }
+}
+
+/**
  * Checks a period doesn't end before it starts (422 DATE_ORDER, S17).
  * @param {{ effectiveFromDate: Date, effectiveToDate?: Date }} period
  */
@@ -90,7 +102,9 @@ export function assertPeriodInOrder(period) {
  */
 export function storedGovernanceItem(request, member, id) {
   const { dataAsset } = request.app.dataAssetChange
-  const found = (dataAsset[member] ?? []).find((item) => item.id === id)
+  const found = governanceItems(dataAsset, member).find(
+    (item) => item.id === id
+  )
 
   if (!found) {
     throw notFoundError()

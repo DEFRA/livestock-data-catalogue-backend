@@ -10,6 +10,7 @@ import {
   dataOwnerChangeDateProblems,
   dataOwnerChangeProblem,
   dataOwnerToChange,
+  governanceItems,
   periodChangeKind,
   withChangedItem,
   withGovernanceItems
@@ -32,10 +33,10 @@ import {
 } from '#/routes/v1/data-asset-item-changes.js'
 import { ADDRESS_PARAMETERS } from '#/routes/v1/data-asset-requests.js'
 import {
+  assertNoGovernanceProblem,
   assertPeriodInOrder,
   governanceChangeOptions,
   governanceEffectOn,
-  governanceProblemError,
   storedGovernanceItem
 } from '#/routes/v1/governance-changes.js'
 import {
@@ -81,13 +82,11 @@ function itemOf({ id }) {
 }
 
 function assignmentsOf(dataAsset) {
-  return dataAsset[ASSIGNMENTS] ?? []
+  return governanceItems(dataAsset, ASSIGNMENTS)
 }
 
 function assertNoProblem(problem) {
-  if (problem) {
-    throw governanceProblemError(problem, ASSIGNMENTS)
-  }
+  assertNoGovernanceProblem(problem, ASSIGNMENTS)
 }
 
 function saveAssignments(request, assignments) {
