@@ -174,6 +174,12 @@ export const config = convict({
       format: convictValidatePositiveInteger.name,
       default: 30,
       env: 'RATE_LIMIT_CHANGES_PER_MINUTE'
+    },
+    keywordsPerMinute: {
+      doc: 'How many keywords each user can find or add in a minute on each instance. One keywords save can add up to 30, so this is higher than the changes limit',
+      format: convictValidatePositiveInteger.name,
+      default: 120,
+      env: 'RATE_LIMIT_KEYWORDS_PER_MINUTE'
     }
   },
   entra: {

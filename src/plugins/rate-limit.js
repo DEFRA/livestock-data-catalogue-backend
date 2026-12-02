@@ -17,11 +17,14 @@ const READ_METHODS = new Set(['get', 'head', 'options'])
  * The kinds of route with their own per-user limit (API, section 10). A
  * route says which applies with `rateLimitedAs`. Each kind is counted
  * separately. People searches have the same limit as other searches.
+ * Finding or adding a keyword has its own, higher limit, because one
+ * keywords save can add up to 30 keywords (A8).
  */
 export const rateLimitKinds = Object.freeze({
   searches: 'searches',
   peopleSearches: 'peopleSearches',
-  changes: 'changes'
+  changes: 'changes',
+  keywords: 'keywords'
 })
 
 /**
@@ -44,11 +47,15 @@ export function rateLimitedAs(kind) {
 export const rateLimiter = {
   plugin: {
     name: PLUGIN_NAME,
-    register: (server, { searchesPerMinute, changesPerMinute }) => {
+    register: (
+      server,
+      { searchesPerMinute, changesPerMinute, keywordsPerMinute }
+    ) => {
       const limits = new Map([
         [rateLimitKinds.searches, searchesPerMinute],
         [rateLimitKinds.peopleSearches, searchesPerMinute],
-        [rateLimitKinds.changes, changesPerMinute]
+        [rateLimitKinds.changes, changesPerMinute],
+        [rateLimitKinds.keywords, keywordsPerMinute]
       ])
       const counter = createFixedWindowCounter({
         windowMilliseconds: ONE_MINUTE_IN_MILLISECONDS,
