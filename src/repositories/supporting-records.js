@@ -9,8 +9,8 @@ import {
 // Keywords, information assets and data services, which data assets and
 // distributions link to by internal ID (data model, sections 3.5 to 3.7).
 // Read by ID when a data asset includes them or a change links to them.
-// Keywords and information assets are listed and added in their own
-// repositories; data services come with B11.
+// Keywords, information assets and data services are listed and added in
+// their own repositories.
 
 // What the API shows of each: never who created or changed it
 const SHOWN_FIELDS = Object.freeze({

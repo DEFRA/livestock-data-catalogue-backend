@@ -16,8 +16,6 @@ const NOT_BUILT_YET = new Set([
   'createDistribution',
   'updateDistribution',
   'deleteDistribution',
-  'listDataServices',
-  'createDataService',
   // B12: governance assignments and custodians
   'createGovernanceAssignment',
   'updateGovernanceAssignment',

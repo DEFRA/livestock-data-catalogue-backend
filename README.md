@@ -244,6 +244,8 @@ Tests hold the service to the document:
 | `POST: /v1/keywords`                                                                      | Find a keyword by name, ignoring case, or add it                                     | Entra ID access token and the `DataSteward` or `Administrator` role |
 | `GET: /v1/information-assets`                                                             | A page of information assets, by name                                                | Entra ID access token and the `DataSteward` or `Administrator` role |
 | `POST: /v1/information-assets`                                                            | Add an information asset                                                             | Entra ID access token and the `DataSteward` or `Administrator` role |
+| `GET: /v1/data-services`                                                                  | A page of data services, by title                                                    | Entra ID access token and the `DataSteward` or `Administrator` role |
+| `POST: /v1/data-services`                                                                 | Add a data service                                                                   | Entra ID access token and the `DataSteward` or `Administrator` role |
 
 `GET /v1/me` tells the frontend which catalogue roles the user has, so it can decide what to show: with two App Registrations, the frontend's own sign-in token has no roles. It also links to the user's registered person (`relationships.person`), found by their Entra Object ID, or gives `null` if they aren't registered, so the frontend can tell a data steward to ask a catalogue administrator to register them. It never returns the user's name or email address, and reads nothing from Entra ID. Every route still checks the roles itself.
 
@@ -349,6 +351,14 @@ Tests hold the service to the document:
 
 - An information asset has a `name` (at most 200 characters, unique ignoring case, else 409 `NAME_IN_USE`) and a `retentionPeriodDescription` (at most 2,000), and the relationship `securityClassification`, a code from `/v1/security-classifications` (else 404 `UNKNOWN_CODE`: `"SECRETIVE" is not a recognised Security Classification`). All 3 are needed. A 201 has no `Location` header.
 - Each information asset added logs one line (`Information asset added`) with its ID in `informationAsset.id`, never its name, and sends one [audit event](#audit-events).
+
+### Data services
+
+[src/routes/v1/data-services.js](./src/routes/v1/data-services.js) serves the data services that deliver distributions, such as an API (S24). Data stewards and catalogue administrators list them, by title A to Z ignoring case, 10 a page, and add one, rate-limited as a change. They're never changed or removed in Phase 1 (BQ5), and have no address of their own.
+
+- A data service has a `titleName` (at most 200 characters, unique ignoring case, else 409 `TITLE_NAME_IN_USE`; the unique index decides when 2 people add the same title at once), an `endpointReference` and an optional `description` (at most 2,000). The title and the endpoint are both needed to save (400 `REQUIRED`, Q33, A10). The endpoint must be an `https` or `http` address, at most 2,048 characters, else 400 `INVALID_URI` (BQ24). Service Type is dropped (Q33), so it gets 400 `UNKNOWN_MEMBER`. A 201 has no `Location` header.
+- A distribution links to its data service by internal ID, with the relationship `dataService`.
+- Each data service added logs one line (`Data service added`) with its ID in `dataService.id`, never its title or endpoint, and sends one [audit event](#audit-events).
 
 ## How every route behaves
 

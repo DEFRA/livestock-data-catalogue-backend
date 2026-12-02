@@ -3,6 +3,7 @@ import { dataAssetRelationshipRoutes } from '#/routes/v1/data-asset-relationship
 import { dataAssetSearchRoutes } from '#/routes/v1/data-asset-search.js'
 import { dataAssetUpdateRoutes } from '#/routes/v1/data-asset-updates.js'
 import { dataAssetRoutes } from '#/routes/v1/data-assets.js'
+import { dataServiceRoutes } from '#/routes/v1/data-services.js'
 import { deliveryGroupRoutes } from '#/routes/v1/delivery-groups.js'
 import { directoryUserRoutes } from '#/routes/v1/directory-users.js'
 import { informationAssetRoutes } from '#/routes/v1/information-assets.js'
@@ -29,7 +30,8 @@ export const router = {
         ...peopleRoutes,
         ...directoryUserRoutes,
         ...keywordRoutes,
-        ...informationAssetRoutes
+        ...informationAssetRoutes,
+        ...dataServiceRoutes
       ])
     }
   }
