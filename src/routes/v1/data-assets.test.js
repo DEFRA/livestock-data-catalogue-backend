@@ -923,6 +923,9 @@ describe('#data assets: create and delete', () => {
       expect(response.statusCode).toBe(201)
       expect(bodyOf(response).data.id).toBe('DA11111')
       expect(await count(collectionNames.dataAssetChanges)).toBe(1)
+      const { _id } = await server.db
+        .collection(collectionNames.dataAssets)
+        .findOne({ identifier: 'DA11111' })
       expect(
         logLinesIn(
           lines,
@@ -931,7 +934,7 @@ describe('#data assets: create and delete', () => {
       ).toEqual([
         expect.objectContaining({
           event: { reason: 'ERR_COMMIT_OUTCOME_UNKNOWN', outcome: 'success' },
-          record: { id: expect.stringMatching(/^[\da-f-]{36}$/) }
+          record: { id: _id.toHexString() }
         })
       ])
     })

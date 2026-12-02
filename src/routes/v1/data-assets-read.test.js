@@ -382,6 +382,28 @@ describe('#data assets: read and visibility', () => {
       expect(auditEventsIn(lines)).toEqual([])
     })
 
+    test.each([
+      ['a draft the user doesn’t manage', DRAFT, undefined, 404],
+      [
+        'include=approvedBy from someone who doesn’t manage it',
+        PUBLISHED,
+        'approvedBy',
+        400
+      ]
+    ])(
+      'answers HEAD for %s as it answers GET: %s',
+      async (_scenario, identifier, include, status) => {
+        const response = await send({
+          method: 'HEAD',
+          url: addressOf(identifier, include),
+          as: users.catalogueUser
+        })
+
+        expect(response.statusCode).toBe(status)
+        expect(response.headers.etag).toBeUndefined()
+      }
+    )
+
     test('answers 304 to If-None-Match with its current ETag', async () => {
       const response = await read(users.catalogueUser, PUBLISHED, {
         headers: { 'if-none-match': '"1"' }

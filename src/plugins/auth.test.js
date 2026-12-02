@@ -479,6 +479,7 @@ describe('#auth Microsoft Entra ID access tokens', () => {
           await callWithAuthorization(fresh, '/test-only/credentials')
 
           expect(audit).toHaveBeenCalledTimes(102)
+          expect(freshLogs).toHaveLength(103)
           expect(
             audit.mock.calls.slice(100).map(([event]) => event.event.reason)
           ).toEqual(['ERR_BEARER_TOKEN_MALFORMED', 'ERR_BEARER_TOKEN_MISSING'])
