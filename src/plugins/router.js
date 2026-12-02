@@ -3,6 +3,7 @@ import { dataAssetSearchRoutes } from '#/routes/v1/data-asset-search.js'
 import { dataAssetRoutes } from '#/routes/v1/data-assets.js'
 import { deliveryGroupRoutes } from '#/routes/v1/delivery-groups.js'
 import { directoryUserRoutes } from '#/routes/v1/directory-users.js'
+import { informationAssetRoutes } from '#/routes/v1/information-assets.js'
 import { keywordRoutes } from '#/routes/v1/keywords.js'
 import { signedInUser } from '#/routes/v1/me.js'
 import { organisationRoutes } from '#/routes/v1/organisations.js'
@@ -23,7 +24,8 @@ export const router = {
         ...deliveryGroupRoutes,
         ...peopleRoutes,
         ...directoryUserRoutes,
-        ...keywordRoutes
+        ...keywordRoutes,
+        ...informationAssetRoutes
       ])
     }
   }

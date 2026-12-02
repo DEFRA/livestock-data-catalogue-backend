@@ -239,6 +239,8 @@ Tests hold the service to the document:
 | `POST: /v1/directory-users/searches`            | Search Microsoft Entra ID by name, for someone to register                           | Entra ID access token and the `Administrator` role                  |
 | `GET: /v1/keywords`                             | A page of keywords, by name, optionally those whose name starts with some text       | Entra ID access token and the `DataSteward` or `Administrator` role |
 | `POST: /v1/keywords`                            | Find a keyword by name, ignoring case, or add it                                     | Entra ID access token and the `DataSteward` or `Administrator` role |
+| `GET: /v1/information-assets`                   | A page of information assets, by name                                                | Entra ID access token and the `DataSteward` or `Administrator` role |
+| `POST: /v1/information-assets`                  | Add an information asset                                                             | Entra ID access token and the `DataSteward` or `Administrator` role |
 
 `GET /v1/me` tells the frontend which catalogue roles the user has, so it can decide what to show: with two App Registrations, the frontend's own sign-in token has no roles. It also links to the user's registered person (`relationships.person`), found by their Entra Object ID, or gives `null` if they aren't registered, so the frontend can tell a data steward to ask a catalogue administrator to register them. It never returns the user's name or email address, and reads nothing from Entra ID. Every route still checks the roles itself.
 
@@ -330,6 +332,13 @@ Tests hold the service to the document:
 - **List** (`GET /v1/keywords`, rate-limited as a search): by name, A to Z ignoring case, 10 a page. `filter[search]` (at most 200 characters, trimmed and normalised to NFC) lists only those whose name starts with it, ignoring case, for suggestions. It's matched as literal text: every pattern character is escaped. Its page links keep it.
 - **Find or add** (`POST /v1/keywords`, with its own rate limit, `keywords`, because one keywords save can add up to 30): the attribute `name` (needed, at most 200 characters, trimmed and normalised to NFC) and `languageCode` (`en`, `cy`, `gd` or `ga`, else 400 `UNKNOWN_LANGUAGE`; `en` when it isn't sent). If a keyword has the name, ignoring case, the answer is 200 with it, keeping its own name and language, so "cattle" reuses "Cattle" (Q18, Q19). Otherwise it's added: 201, with no `Location` header. When 2 people add the same new keyword at once, the unique index refuses one, which then reads and returns the other's, with 200 (A6).
 - Each keyword added logs one line (`Keyword added`) with its ID in `keyword.id`, never its name, and sends one [audit event](#audit-events). Finding one that exists saves and records nothing.
+
+### Information assets
+
+[src/routes/v1/information-assets.js](./src/routes/v1/information-assets.js) serves the information assets that give data assets their security classification and retention period (S25). Data stewards and catalogue administrators list them, by name A to Z ignoring case, and add a basic one, rate-limited as a change, until Phase 1a adds owners, risks, controls and reviews. They're never changed or removed in Phase 1, and have no address of their own.
+
+- An information asset has a `name` (at most 200 characters, unique ignoring case, else 409 `NAME_IN_USE`) and a `retentionPeriodDescription` (at most 2,000), and the relationship `securityClassification`, a code from `/v1/security-classifications` (else 404 `UNKNOWN_CODE`: `"SECRETIVE" is not a recognised Security Classification`). All 3 are needed. A 201 has no `Location` header.
+- Each information asset added logs one line (`Information asset added`) with its ID in `informationAsset.id`, never its name, and sends one [audit event](#audit-events).
 
 ## How every route behaves
 
