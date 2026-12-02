@@ -208,7 +208,7 @@ It must report no errors and no warnings. The pre-commit hook and the pull reque
 
 Tests hold the service to the document:
 
-- [src/routes/openapi-contract.test.js](./src/routes/openapi-contract.test.js) fails if Hapi registers a route the document doesn't have, or the document has an operation that isn't registered. Operations later pull requests build are on its `NOT_BUILT_YET` list, grouped by pull request. When you build a route, remove its operation from the list: the test fails if a listed operation is registered. The list is empty once every Phase 1 route is built. It also checks each route admits exactly the roles its operation lists in `x-route-roles` or `x-roles`.
+- [src/routes/openapi-contract.test.js](./src/routes/openapi-contract.test.js) fails if Hapi registers a route the document doesn't have, or the document has an operation that isn't registered: every Phase 1 operation is built, so the two must match in full. To add an operation, add it to the document and build its route in the same pull request. It also checks each route admits exactly the roles its operation lists in `x-route-roles` or `x-roles`.
 - `expectResponseToMatchOpenApi(response, { method, path })` in [test/helpers/openapi.js](./test/helpers/openapi.js) checks a response's status, media type and body against the operation's documented response, and that each error code is in its `x-error-codes`. Use it in every route test. `expectErrorToMatchOpenApi(response, 'NotFound')` does the same for an error that belongs to no operation.
 - [src/routes/authorisation.test.js](./src/routes/authorisation.test.js) takes every route from Hapi's route table and checks it refuses a request with no token (401), and a user with no catalogue role or only `DataOwner` (403).
 
