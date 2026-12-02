@@ -19,6 +19,7 @@ import {
 } from '#/repositories/governance-updates.js'
 import { databaseOf } from '#/routes/v1/data-asset-access.js'
 import {
+  NO_EFFECT,
   itemChangeResponse,
   saveItemChange
 } from '#/routes/v1/data-asset-item-changes.js'
@@ -42,9 +43,6 @@ import {
 } from '#/routes/v1/governance-requests.js'
 
 const LIST_ADDRESS = '/v1/data-assets/{dataAssetIdentifier}/custodians'
-
-// A change that saves nothing (D40) leaves the publication state as it is
-const NO_EFFECT = Object.freeze({ material: false, returnedToDraft: false })
 
 // One line, and one audit event, for each change, with only the data
 // asset's identifier, the custodianship's ID and the names of the members

@@ -23,7 +23,8 @@ import {
 } from '#/routes/v1/data-asset-references.js'
 import {
   ADDRESS_PARAMETERS,
-  letThrough
+  letThrough,
+  refusal
 } from '#/routes/v1/data-asset-requests.js'
 
 // What a request to change a data asset's Data Owners, Data Stewards and
@@ -51,7 +52,7 @@ const NEW_DATA_OWNER = 'newDataOwner'
 
 // Any text is let through as a person's ID, so one that isn't a UUID gets
 // the same 404 as one that names no registered person (rules, section 5.1)
-const ANY_ID = Joi.string().allow('')
+const ANY_ID = Joi.string().max(MAX_NAME_LENGTH).allow('')
 
 // A linkage of any type, as the OpenAPI document's `AnyResourceLinkage`
 // allows, where the story has its own error for the wrong kind of record:
@@ -77,7 +78,7 @@ const NEW_PERIOD = Object.freeze({
 export const NEW_ASSIGNMENT = newResourceDocument(NEW_PERIOD, {
   [PERSON]: ANY_LINKAGE.required(),
   [GOVERNANCE_ROLE]: toOneRelationship(
-    'dataAssetGovernanceRoles',
+    collectionNames.dataAssetGovernanceRoles,
     requestFields.code
   ).required()
 })
@@ -109,8 +110,8 @@ export const DATA_OWNER_CHANGE = newResourceDocument(
 export function periodChangeDocument(fixedRelationships) {
   return Joi.object({
     data: Joi.object({
-      type: Joi.string().required(),
-      id: Joi.string().required(),
+      type: Joi.string().max(MAX_CODE_LENGTH).required(),
+      id: Joi.string().max(MAX_NAME_LENGTH).required(),
       attributes: Joi.object({
         [EFFECTIVE_TO_DATE]: requestFields.businessDate.allow(null),
         [WITHDRAWN_FLAG]: Joi.boolean().strict(),
@@ -139,10 +140,6 @@ export function itemAddressParameters(name) {
   return ADDRESS_PARAMETERS.keys({
     [name]: Joi.string().pattern(LOWER_CASE_UUID_PATTERN).required()
   })
-}
-
-function refusal(code, pointer) {
-  return errorObject(code, { source: { pointer } })
 }
 
 function attributePointer(name) {

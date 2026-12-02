@@ -1,3 +1,4 @@
+import { ASSIGNMENTS, CUSTODIANS } from '#/domain/governance.js'
 import {
   itemsUpdate,
   saveDataAssetUpdate
@@ -12,8 +13,8 @@ import { idFromText, idToText, newId } from '#/repositories/ids.js'
 // transactions. Nothing is ever removed: an item is ended, or withdrawn
 // (CAT-NFR-026, BQ13).
 
-const ASSIGNMENTS = 'governanceAssignments'
-const CUSTODIANS = 'custodians'
+const PUSH = '$push'
+const SET = '$set'
 
 function isDate(value) {
   return value instanceof Date && !Number.isNaN(value.getTime())
@@ -86,25 +87,14 @@ export function newGovernanceItemId() {
   return idToText(newId())
 }
 
-function pushItem(database, member, stored, change) {
+// Adds one item (`$push`), or writes the whole list (`$set`): the revision
+// guard means the list the caller changed is the one stored
+function writeItems(database, { operator, member, stored }, change) {
   const { today, returnedToDraft, ...saved } = change
   return saveDataAssetUpdate(database, {
     ...saved,
     update: itemsUpdate(
-      { $push: { [member]: stored } },
-      { today, returnedToDraft }
-    )
-  })
-}
-
-// The revision guard means the list the caller changed is the one stored,
-// so the whole list is written
-function setItems(database, member, stored, change) {
-  const { today, returnedToDraft, ...saved } = change
-  return saveDataAssetUpdate(database, {
-    ...saved,
-    update: itemsUpdate(
-      { $set: { [member]: stored } },
+      { [operator]: { [member]: stored } },
       { today, returnedToDraft }
     )
   })
@@ -130,7 +120,15 @@ function setItems(database, member, stored, change) {
  * @returns {Promise<{ outcome: string, dataAsset?: object }>}
  */
 export function addGovernanceAssignment(database, { assignment, ...change }) {
-  return pushItem(database, ASSIGNMENTS, toStoredAssignment(assignment), change)
+  return writeItems(
+    database,
+    {
+      operator: PUSH,
+      member: ASSIGNMENTS,
+      stored: toStoredAssignment(assignment)
+    },
+    change
+  )
 }
 
 /**
@@ -148,10 +146,13 @@ export function saveGovernanceAssignments(
   database,
   { assignments, ...change }
 ) {
-  return setItems(
+  return writeItems(
     database,
-    ASSIGNMENTS,
-    assignments.map(toStoredAssignment),
+    {
+      operator: SET,
+      member: ASSIGNMENTS,
+      stored: assignments.map(toStoredAssignment)
+    },
     change
   )
 }
@@ -165,7 +166,15 @@ export function saveGovernanceAssignments(
  * @returns {Promise<{ outcome: string, dataAsset?: object }>}
  */
 export function addCustodian(database, { custodian, ...change }) {
-  return pushItem(database, CUSTODIANS, toStoredCustodian(custodian), change)
+  return writeItems(
+    database,
+    {
+      operator: PUSH,
+      member: CUSTODIANS,
+      stored: toStoredCustodian(custodian)
+    },
+    change
+  )
 }
 
 /**
@@ -177,10 +186,13 @@ export function addCustodian(database, { custodian, ...change }) {
  * @returns {Promise<{ outcome: string, dataAsset?: object }>}
  */
 export function saveCustodians(database, { custodians, ...change }) {
-  return setItems(
+  return writeItems(
     database,
-    CUSTODIANS,
-    custodians.map(toStoredCustodian),
+    {
+      operator: SET,
+      member: CUSTODIANS,
+      stored: custodians.map(toStoredCustodian)
+    },
     change
   )
 }

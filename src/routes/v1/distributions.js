@@ -32,6 +32,7 @@ import {
 } from '#/routes/v1/data-asset-access.js'
 import {
   MANAGER_ROLES,
+  NO_EFFECT,
   deprecatedMustStayCompleteError,
   itemChangeResponse,
   saveItemChange
@@ -49,9 +50,6 @@ import {
 const LIST_ADDRESS = '/v1/data-assets/{dataAssetIdentifier}/distributions'
 const DISTRIBUTION_ADDRESS = `${LIST_ADDRESS}/{distributionId}`
 const NAME_POINTER = '/data/attributes/name'
-
-// A change that saves nothing (D40) leaves the publication state as it is
-const NO_EFFECT = Object.freeze({ material: false, returnedToDraft: false })
 
 // Every change at these addresses: its managers only, rate-limited as a
 // change, and who and what, the state and the revision checked before the

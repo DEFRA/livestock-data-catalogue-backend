@@ -9,7 +9,12 @@ function timeOf(date) {
   return date.getTime()
 }
 
-function hasNoEnd(period) {
+/**
+ * Whether a period has no effective to date: it runs on for ever.
+ * @param {{ effectiveToDate?: Date | null }} period
+ * @returns {boolean}
+ */
+export function hasNoEnd(period) {
   return period.effectiveToDate === undefined || period.effectiveToDate === null
 }
 

@@ -85,7 +85,14 @@ export const NEW_DATA_ASSET = Joi.object({
   }).required()
 }).required()
 
-function refusal(code, pointer) {
+/**
+ * A JSON:API error object with one of the service's codes, pointing at the
+ * member of the request at fault.
+ * @param {string} code
+ * @param {string} pointer such as `/data/attributes/titleName`
+ * @returns {object}
+ */
+export function refusal(code, pointer) {
   return errorObject(code, { source: { pointer } })
 }
 

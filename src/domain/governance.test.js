@@ -321,6 +321,17 @@ describe('#governance (S17)', () => {
       ).toBe(current)
     })
 
+    test('a Data Owner stored with a null end date has no end date', () => {
+      const current = { ...owner(), effectiveToDate: null }
+
+      expect(
+        dataOwnerToChange(
+          { governanceAssignments: [current] },
+          { today: TODAY }
+        )
+      ).toBe(current)
+    })
+
     test.each([
       ['no Data Owner at all', []],
       ['a Data Owner with an end date', [owner({ to: '2027-03-31' })]],

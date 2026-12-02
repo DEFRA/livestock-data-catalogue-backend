@@ -8,7 +8,12 @@ import {
   assignmentItemChange,
   attributeChange
 } from '#/domain/material-changes.js'
-import { dayAfter, isCurrentOn, periodsOverlap } from '#/domain/periods.js'
+import {
+  dayAfter,
+  hasNoEnd,
+  isCurrentOn,
+  periodsOverlap
+} from '#/domain/periods.js'
 import {
   governanceRoles,
   itemChangeKinds,
@@ -265,7 +270,7 @@ export function dataOwnerToChange(dataAsset, { today }) {
   return listOf(dataAsset, ASSIGNMENTS).find(
     (assignment) =>
       assignment.governanceRoleCode === governanceRoles.dataOwner &&
-      assignment.effectiveToDate === undefined &&
+      hasNoEnd(assignment) &&
       isCurrentOn(assignment, today)
   )
 }

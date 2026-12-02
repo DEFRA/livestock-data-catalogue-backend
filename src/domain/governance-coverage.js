@@ -24,7 +24,8 @@ export const governanceGapKinds = Object.freeze({
   noDataSteward: 'NO_DATA_STEWARD'
 })
 
-const ONE_DATA_OWNER = 1
+/** How many Data Owners a data asset has on a day: exactly 1 (S17). */
+export const ONE_DATA_OWNER = 1
 
 function assignmentsOf(dataAsset) {
   return dataAsset.governanceAssignments ?? []

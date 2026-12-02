@@ -5,6 +5,7 @@ import {
   WEB_ADDRESS_SCHEMES
 } from '#/common/constants/patterns.js'
 import {
+  ONE_DATA_OWNER,
   governanceGapKinds,
   newGovernanceGaps
 } from '#/domain/governance-coverage.js'
@@ -45,7 +46,6 @@ const CREATION_DATE = 'creationDate'
 const CREATION_DATE_NAME = 'Creation Date'
 const MODIFICATION_DATE = 'modificationDate'
 const VALID_FROM_DATE = 'validFromDate'
-const ONE_DATA_OWNER = 1
 
 // Check 1: each "publish" attribute, by the field it's saved in, its API
 // member and its name in S26's words

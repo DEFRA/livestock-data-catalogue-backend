@@ -26,6 +26,12 @@ export const MANAGER_ROLES = Object.freeze([
   roles.administrator
 ])
 
+/** What a change that saves nothing (D40) does to the publication state. */
+export const NO_EFFECT = Object.freeze({
+  material: false,
+  returnedToDraft: false
+})
+
 const STILL_VISIBLE =
   'Catalogue users can still see this data asset, so it must keep everything it needs to be published'
 
