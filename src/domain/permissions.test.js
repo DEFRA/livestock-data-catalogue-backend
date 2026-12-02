@@ -10,6 +10,7 @@ import {
   mayListManagedDataAssets,
   permissionsFor,
   roleActedIn,
+  roleAssignmentRefusal,
   shownAssignments,
   shownCustodians,
   shownRelationships
@@ -160,6 +161,30 @@ describe('#permissions', () => {
       ]
     ])('%s: %s', (_scenario, user, allowed) => {
       expect(mayCreateDataAssets(user)).toBe(allowed)
+    })
+  })
+
+  describe('S17: Only a catalogue administrator assigns governance roles', () => {
+    test.each([
+      ['a catalogue administrator', administrator, null],
+      [
+        'a catalogue administrator who also holds DataSteward (A10)',
+        administratorAndSteward,
+        null
+      ],
+      [
+        'a data steward, even its current Data Steward',
+        steward,
+        'ASK_CATALOGUE_ADMINISTRATOR'
+      ],
+      ['a catalogue user', catalogueUser, 'FORBIDDEN'],
+      [
+        'a user with only DataOwner, even its Data Owner (Q40, BQ9)',
+        { roles: [roles.dataOwner], personId: OWNER_ID },
+        'FORBIDDEN'
+      ]
+    ])('%s: %s', (_scenario, user, refusal) => {
+      expect(roleAssignmentRefusal(user)).toBe(refusal)
     })
   })
 

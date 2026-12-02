@@ -113,9 +113,23 @@ function toStoredAttributeChange(change) {
     : change
 }
 
+// The records a list item links to by internal ID: an assignment's person
+// and a custodianship's organisation
+const ITEM_LINKS = Object.freeze(['personId', 'organisationId'])
+
+function itemLinkIds(change) {
+  return Object.fromEntries(
+    ITEM_LINKS.filter((name) => change[name] !== undefined).map((name) => [
+      name,
+      storedId(change[name])
+    ])
+  )
+}
+
 /**
  * A change history entry as it's stored: linked records' internal IDs,
- * and each list item's, as BSON UUIDs, also in a changed item's members.
+ * and each list item's and the person or organisation it links to, as
+ * BSON UUIDs, also in a changed item's members.
  * @param {{ attributeChanges: object[], itemChanges: object[] }} entry
  * @returns {object}
  */
@@ -126,6 +140,7 @@ export function toStoredEntry({ attributeChanges, itemChanges, ...entry }) {
     itemChanges: itemChanges.map(({ itemId, ...change }) => ({
       ...change,
       ...(itemId !== undefined && { itemId: storedId(itemId) }),
+      ...itemLinkIds(change),
       ...(change.attributeChanges && {
         attributeChanges: change.attributeChanges.map(toStoredAttributeChange)
       })

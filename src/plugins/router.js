@@ -7,6 +7,7 @@ import { dataServiceRoutes } from '#/routes/v1/data-services.js'
 import { deliveryGroupRoutes } from '#/routes/v1/delivery-groups.js'
 import { directoryUserRoutes } from '#/routes/v1/directory-users.js'
 import { distributionRoutes } from '#/routes/v1/distributions.js'
+import { governanceAssignmentRoutes } from '#/routes/v1/governance-assignments.js'
 import { informationAssetRoutes } from '#/routes/v1/information-assets.js'
 import { keywordRoutes } from '#/routes/v1/keywords.js'
 import { signedInUser } from '#/routes/v1/me.js'
@@ -27,6 +28,7 @@ export const router = {
         ...dataAssetUpdateRoutes,
         ...dataAssetRelationshipRoutes,
         ...distributionRoutes,
+        ...governanceAssignmentRoutes,
         ...organisationRoutes,
         ...deliveryGroupRoutes,
         ...peopleRoutes,

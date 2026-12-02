@@ -4,7 +4,12 @@ import { auditChangeSaved } from '#/common/helpers/logging/audit-events.js'
 // field of the log line and audit event. A fixed list, so an item can
 // never take the place of the record, the event, who saved it or the
 // change (threat model T46)
-const ITEM_RECORDS = Object.freeze(['distribution', 'dataAssetRelationship'])
+const ITEM_RECORDS = Object.freeze([
+  'distribution',
+  'dataAssetRelationship',
+  'governanceAssignment',
+  'dataCustodian'
+])
 
 function itemSubject(item) {
   if (item === undefined) {
@@ -40,7 +45,7 @@ function itemSubject(item) {
  *   acted in, such as `CATALOGUE_ADMINISTRATOR`
  * @param {string} id the record's internal ID, as text, or a data asset's
  *   identifier
- * @param {{ memberNames?: string[], item?: { record: 'distribution' | 'dataAssetRelationship', id: string } }} [change]
+ * @param {{ memberNames?: string[], item?: { record: 'distribution' | 'dataAssetRelationship' | 'governanceAssignment' | 'dataCustodian', id: string } }} [change]
  *   for a material change to a data asset, the API names of the members it
  *   changed; and for a change to an item a data asset holds, the item by
  *   its internal ID, such as `{ record: 'distribution', id }`

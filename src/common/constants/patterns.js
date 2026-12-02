@@ -38,3 +38,7 @@ export const BROKER_ADDRESS_SCHEMES = Object.freeze([
 
 // A `%` that isn't followed by 2 hexadecimal digits, which a URI never holds
 export const BROKEN_PERCENT_ENCODING_PATTERN = /%(?![\dA-Fa-f]{2})/
+
+// A JSON:API resource type, such as `people` or `organisations`: a
+// lower-case letter, then letters only (OpenAPI `AnyResourceLinkage`)
+export const RESOURCE_TYPE_PATTERN = /^[a-z][A-Za-z]*$/

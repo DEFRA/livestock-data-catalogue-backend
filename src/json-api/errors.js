@@ -103,6 +103,12 @@ const ERRORS = Object.freeze({
     title: 'Data steward only',
     detail: 'Only a data steward can create a Data Asset'
   },
+  ASK_CATALOGUE_ADMINISTRATOR: {
+    status: 403,
+    title: 'Ask a catalogue administrator',
+    detail:
+      'Ask a catalogue administrator to change who is responsible for this data asset'
+  },
   PERSON_NOT_REGISTERED: {
     status: 403,
     title: 'Person not registered',
@@ -200,6 +206,39 @@ const ERRORS = Object.freeze({
     title: 'Code already in use',
     detail: 'The code is already in use'
   },
+  ASSIGNMENT_OVERLAP: {
+    status: 409,
+    title: 'Assignment overlap',
+    detail: 'This person already holds this role on these dates'
+  },
+  CUSTODIAN_ALREADY_FROM_DATE: {
+    status: 409,
+    title: 'Custodian already from date',
+    detail: 'This organisation is already a data custodian from that date'
+  },
+  DATA_OWNER_OVERLAP: {
+    status: 409,
+    title: 'Data owner overlap',
+    detail: 'End the current Data Owner assignment first'
+  },
+  DEPRECATED_DATA_OWNER_GAP: {
+    status: 409,
+    title: 'Deprecated data owner gap',
+    detail:
+      'The new data owner must start the day after the current data owner stops, because catalogue users can still see this data asset'
+  },
+  DEPRECATED_NEEDS_DATA_OWNER: {
+    status: 409,
+    title: 'Deprecated needs a data owner',
+    detail:
+      'Catalogue users can still see this data asset, so it must have a data owner. To change who it is, use “Change the data owner”'
+  },
+  DEPRECATED_NEEDS_DATA_STEWARD: {
+    status: 409,
+    title: 'Deprecated needs a data steward',
+    detail:
+      'Catalogue users can still see this data asset, so it must have a data steward. Add another data steward before you end this one'
+  },
   DEPRECATED_MUST_STAY_COMPLETE: {
     status: 409,
     title: 'Deprecated must stay complete',
@@ -245,6 +284,12 @@ const ERRORS = Object.freeze({
     status: 409,
     title: 'Name already in use',
     detail: 'The name is already in use'
+  },
+  NO_CURRENT_DATA_OWNER: {
+    status: 409,
+    title: 'No current data owner',
+    detail:
+      'There is no current Data Owner with no end date to change. Add a data owner instead'
   },
   PERSON_ALREADY_REGISTERED: {
     status: 409,
@@ -294,6 +339,11 @@ const ERRORS = Object.freeze({
     title: 'Circular hierarchy',
     detail: 'An Organisation cannot be its own ancestor'
   },
+  CUSTODIAN_MUST_BE_ORGANISATION: {
+    status: 422,
+    title: 'Custodian must be an organisation',
+    detail: 'A Data Custodian must be an Organisation'
+  },
   DELIVERY_MECHANISM_NOT_A_TYPE: {
     status: 422,
     title: 'Not a data asset type',
@@ -319,6 +369,11 @@ const ERRORS = Object.freeze({
     status: 422,
     title: 'Person not in Entra ID',
     detail: 'The person was not found in Entra ID'
+  },
+  ROLE_MUST_BE_PERSON: {
+    status: 422,
+    title: 'Role must be a person',
+    detail: 'A Data Owner or Data Steward must be a Person'
   },
   REVISION_REQUIRED: {
     status: 428,

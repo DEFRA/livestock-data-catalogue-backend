@@ -1,6 +1,10 @@
 import { freeLock, waitForLock } from '#/common/helpers/mongo-lock.js'
 import { isDataAssetIdentifier } from '#/domain/identifiers.js'
-import { canManage, canSee } from '#/domain/permissions.js'
+import {
+  canManage,
+  canSee,
+  roleAssignmentRefusal
+} from '#/domain/permissions.js'
 import { matchingRevision, withEntityTag } from '#/json-api/entity-tags.js'
 import { errorObject, jsonApiError } from '#/json-api/errors.js'
 import { publicationStates } from '#/reference-data/internal-codes.js'
@@ -140,27 +144,24 @@ export async function withDataAssetLock(request, identifier, work) {
   }
 }
 
-/**
- * A route extension (`onPostAuth`) for every change at a data asset's
- * address: the rules, section 5, steps 1 to 3, before the body is checked,
- * so someone who can't change the data asset is never told what's wrong
- * with their request. The data asset exists and the user can see it, else
- * 404; they manage it, else 403 FORBIDDEN; it isn't retired, else 409
- * RETIRED_IS_READ_ONLY; and `If-Match` holds its revision, else 428 or 412
- * (A6). The user, today's date in London, the data asset and its revision
- * are left in `request.app.dataAssetChange` for the handler.
- * @param {import('@hapi/hapi').Request} request
- * @param {import('@hapi/hapi').ResponseToolkit} h
- */
-export async function assertMayChangeDataAsset(request, h) {
+// The rules, section 5, steps 1 to 3, before the body is checked, so
+// someone who can't change the data asset is never told what's wrong with
+// their request: the data asset exists and the user can see it, else 404;
+// `refusalOf` gives no reason they may not make this change, else 403; it
+// isn't retired, else 409 RETIRED_IS_READ_ONLY; and `If-Match` holds its
+// revision, else 428 or 412 (A6). The user, today's date in London, the
+// data asset and its revision are left in `request.app.dataAssetChange`
+// for the handler
+async function assertMayChange(request, h, refusalOf) {
   const user = await catalogueUserOf(request)
   const today = todayInLondon(new Date())
   const dataAsset = await visibleDataAsset(request, user, today, {
     forChange: true
   })
 
-  if (!canManage(user, dataAsset, today)) {
-    throw refusedError('FORBIDDEN')
+  const refusal = refusalOf(user, dataAsset, today)
+  if (refusal) {
+    throw refusedError(refusal)
   }
   if (dataAsset.publicationStateCode === publicationStates.retired) {
     throw refusedError('RETIRED_IS_READ_ONLY')
@@ -169,4 +170,38 @@ export async function assertMayChangeDataAsset(request, h) {
 
   request.app.dataAssetChange = { user, today, dataAsset, revision }
   return h.continue
+}
+
+function managerRefusal(user, dataAsset, today) {
+  return canManage(user, dataAsset, today) ? null : 'FORBIDDEN'
+}
+
+/**
+ * A route extension (`onPostAuth`) for every change at a data asset's
+ * address that its managers make: the rules, section 5, steps 1 to 3,
+ * before the body is checked. The data asset exists and the user can see
+ * it, else 404; they manage it, else 403 FORBIDDEN; it isn't retired, else
+ * 409 RETIRED_IS_READ_ONLY; and `If-Match` holds its revision, else 428 or
+ * 412 (A6). The user, today's date in London, the data asset and its
+ * revision are left in `request.app.dataAssetChange` for the handler.
+ * @param {import('@hapi/hapi').Request} request
+ * @param {import('@hapi/hapi').ResponseToolkit} h
+ */
+export function assertMayChangeDataAsset(request, h) {
+  return assertMayChange(request, h, managerRefusal)
+}
+
+/**
+ * A route extension (`onPostAuth`) for every change to a data asset's
+ * Data Owners, Data Stewards and Data Custodians, as
+ * `assertMayChangeDataAsset` checks, except that only a catalogue
+ * administrator may make it (S17, Q24): a data steward who can see the
+ * data asset, even its current Data Steward, gets 403
+ * ASK_CATALOGUE_ADMINISTRATOR, and anyone else who can see it 403
+ * FORBIDDEN. Someone who can't see it gets 404, so it's never revealed.
+ * @param {import('@hapi/hapi').Request} request
+ * @param {import('@hapi/hapi').ResponseToolkit} h
+ */
+export function assertMayAssignRoles(request, h) {
+  return assertMayChange(request, h, roleAssignmentRefusal)
 }
