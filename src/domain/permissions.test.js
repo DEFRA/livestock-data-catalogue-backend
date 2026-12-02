@@ -5,7 +5,9 @@ import {
   canSee,
   isCurrentDataSteward,
   isVisibleToEveryone,
+  managedDataAssetsOf,
   mayCreateDataAssets,
+  mayListManagedDataAssets,
   permissionsFor,
   roleActedIn,
   shownAssignments,
@@ -158,6 +160,48 @@ describe('#permissions', () => {
       ]
     ])('%s: %s', (_scenario, user, allowed) => {
       expect(mayCreateDataAssets(user)).toBe(allowed)
+    })
+  })
+
+  describe('journey 3: who lists "Your data assets", and which', () => {
+    test.each([
+      ['a data steward', steward, true],
+      ['a catalogue administrator', administrator, true],
+      ['a catalogue user', catalogueUser, false],
+      [
+        'a user with only DataOwner (BQ9)',
+        { roles: [roles.dataOwner], personId: OWNER_ID },
+        false
+      ]
+    ])('%s may list them: %s', (_scenario, user, allowed) => {
+      expect(mayListManagedDataAssets(user)).toBe(allowed)
+    })
+
+    test('a data steward manages the data assets they are a current Data Steward of', () => {
+      expect(managedDataAssetsOf(steward)).toEqual({
+        dataStewardPersonId: STEWARD_ID
+      })
+    })
+
+    test('a catalogue administrator manages every data asset, also when they hold DataSteward', () => {
+      expect(managedDataAssetsOf(administrator)).toEqual({ every: true })
+      expect(managedDataAssetsOf(administratorAndSteward)).toEqual({
+        every: true
+      })
+    })
+
+    test.each([
+      [
+        'a data steward who is not a registered person',
+        { roles: [roles.dataSteward], personId: null }
+      ],
+      ['a catalogue user', catalogueUser],
+      [
+        'a registered person with only DataOwner (Q40)',
+        { roles: [roles.dataOwner], personId: OWNER_ID }
+      ]
+    ])('%s manages none', (_scenario, user) => {
+      expect(managedDataAssetsOf(user)).toEqual({ none: true })
     })
   })
 

@@ -12,6 +12,7 @@ import {
   WEB_ADDRESS_PATTERN
 } from '#/common/constants/patterns.js'
 import { searchTextProblems, tidySearchText } from '#/domain/people-searches.js'
+import { tidySearchTerms } from '#/domain/search-words.js'
 
 // The Joi error type for an address that isn't an allowed web address. The
 // service answers it with 400 INVALID_URI (rules, section 5.1)
@@ -33,6 +34,12 @@ const SEARCH_TEXT_ERROR_TYPES = Object.freeze({
 function toSearchText(value, helpers) {
   const { text, problem } = tidySearchText(value)
   return problem ? helpers.error(SEARCH_TEXT_ERROR_TYPES[problem]) : text
+}
+
+// Search terms that are too long are the only problem they can have
+function toSearchTerms(value, helpers) {
+  const tidied = tidySearchTerms(value)
+  return tidied.problem ? helpers.error(SEARCH_TEXT_TOO_LONG) : tidied.text
 }
 
 // Joi refuses empty text before the search text rules run: it's too short,
@@ -121,7 +128,13 @@ export const requestFields = Object.freeze({
       [SEARCH_TEXT_TOO_LONG]: '{{#label}} is too long',
       [SEARCH_TEXT_NOT_ALLOWED]: '{{#label}} has characters a name never has'
     })
-    .error(reportEmptyAsTooShort)
+    .error(reportEmptyAsTooShort),
+  // Words to find data assets by, tidied (`tidySearchTerms`). Empty or
+  // blank terms find every data asset
+  searchTerms: Joi.string()
+    .allow('')
+    .custom(toSearchTerms)
+    .messages({ [SEARCH_TEXT_TOO_LONG]: '{{#label}} is too long' })
 })
 
 // Joi's error type for a member that's missing. The service answers it with

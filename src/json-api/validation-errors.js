@@ -30,6 +30,12 @@ const CODE_FOR_BODY_PROBLEM = new Map([
   [SEARCH_TEXT_TOO_LONG, 'SEARCH_TERMS_TOO_LONG']
 ])
 
+// A query parameter's problems that have their own code. Any other is 400
+// INVALID_QUERY_PARAMETER
+const CODE_FOR_QUERY_PROBLEM = new Map([
+  [SEARCH_TEXT_TOO_LONG, 'SEARCH_TERMS_TOO_LONG']
+])
+
 const INVALID_QUERY_VALUE_DETAIL = "The query parameter's value is not valid"
 
 /**
@@ -100,12 +106,21 @@ function queryErrors(details) {
     }
   }
 
-  return [...parameters].map(([parameter, type]) =>
-    errorObject('INVALID_QUERY_PARAMETER', {
-      detail: type === UNKNOWN_KEY ? undefined : INVALID_QUERY_VALUE_DETAIL,
-      source: isEchoable(parameter) ? { parameter } : undefined
-    })
-  )
+  return [...parameters].map(([parameter, type]) => queryError(parameter, type))
+}
+
+function queryError(parameter, type) {
+  const source = isEchoable(parameter) ? { parameter } : undefined
+  const code = CODE_FOR_QUERY_PROBLEM.get(type)
+
+  if (code) {
+    return errorObject(code, { source })
+  }
+
+  return errorObject('INVALID_QUERY_PARAMETER', {
+    detail: type === UNKNOWN_KEY ? undefined : INVALID_QUERY_VALUE_DETAIL,
+    source
+  })
 }
 
 // Joi can find more than one problem with a value (a number where text in a

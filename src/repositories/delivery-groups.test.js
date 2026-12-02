@@ -7,6 +7,7 @@ import {
   addDeliveryGroup,
   changeDeliveryGroup,
   findDeliveryGroup,
+  findDeliveryGroups,
   listDeliveryGroups
 } from '#/repositories/delivery-groups.js'
 import { isDuplicateKeyOn } from '#/repositories/duplicate-keys.js'
@@ -203,6 +204,33 @@ describe('#delivery groups repository', () => {
 
       await expect(findDeliveryGroup(db, added.id)).resolves.toEqual(added)
       await expect(findDeliveryGroup(db, UNKNOWN_ID)).resolves.toBeNull()
+    })
+
+    test('finds several by their internal IDs, each once, leaving out an ID that names none', async () => {
+      const first = await add('Example Delivery Group')
+      const second = await add('Example Other Delivery Group')
+
+      const found = await findDeliveryGroups(db, [
+        second.id,
+        UNKNOWN_ID,
+        first.id,
+        second.id
+      ])
+
+      expect(found.sort((a, b) => a.name.localeCompare(b.name))).toEqual([
+        first,
+        second
+      ])
+      await expect(findDeliveryGroups(db, [])).resolves.toEqual([])
+    })
+
+    test('refuses to read more than a page of them at once', async () => {
+      const ids = Array.from({ length: 101 }, () => UNKNOWN_ID)
+
+      await expect(findDeliveryGroups(db, ids)).rejects.toThrow(TypeError)
+      await expect(findDeliveryGroups(db, UNKNOWN_ID)).rejects.toThrow(
+        TypeError
+      )
     })
 
     test('reads one a change is checked against from the primary, so a secondary that is behind cannot give an old revision', async () => {

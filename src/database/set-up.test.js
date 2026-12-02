@@ -7,13 +7,16 @@ import { SET_UP_LOCK_RESOURCE, setUpDatabase } from '#/database/set-up.js'
 
 const QUICK_LOCK_WAIT = { attempts: 3, intervalMilliseconds: 10 }
 
-// Every index name in the data model, section 4, as it's written there
+// Every index name in the data model, section 4, as it's written there, and
+// the one B9 added for "recently updated" sorted by title with the
+// case-insensitive collation
 const expectedIndexNames = {
   dataAssets: [
     'idx_dataAssets_identifier',
     'idx_dataAssets_titleName',
     'idx_dataAssets_publicationStateCode_titleName',
     'idx_dataAssets_publicationStateCode_modificationDate',
+    'idx_dataAssets_publicationStateCode_modificationDate_titleName',
     'idx_dataAssets_systemSearchWords',
     'idx_dataAssets_governanceAssignments_personId',
     'idx_dataAssets_relationships_targetResourceIdentifier'
@@ -194,6 +197,21 @@ describe('#setUpDatabase', () => {
             name === 'idx_dataAssets_publicationStateCode_modificationDate'
         ).key
       ).toEqual({ publicationStateCode: 1, modificationDate: -1 })
+    })
+
+    test('orders "recently updated" newest first, then by title ignoring case', async () => {
+      const indexes = await testDatabase.db.collection('dataAssets').indexes()
+
+      expect(
+        indexes.find(
+          ({ name }) =>
+            name ===
+            'idx_dataAssets_publicationStateCode_modificationDate_titleName'
+        )
+      ).toMatchObject({
+        key: { publicationStateCode: 1, modificationDate: -1, titleName: 1 },
+        collation: { locale: 'en', strength: 2 }
+      })
     })
 
     test('reads which collections exist from the primary, so a secondary that is behind cannot hide one', async () => {

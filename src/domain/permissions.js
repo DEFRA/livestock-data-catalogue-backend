@@ -120,6 +120,38 @@ export function canSee(user, dataAsset, today) {
 }
 
 /**
+ * Whether the user may list the data assets they manage ("Your data
+ * assets", journey 3): a data steward or a catalogue administrator. Anyone
+ * else gets 403.
+ * @param {CatalogueUser} user
+ * @returns {boolean}
+ */
+export function mayListManagedDataAssets(user) {
+  return isAdministrator(user) || holdsDataStewardRole(user)
+}
+
+/**
+ * Which data assets the user manages, in any state, for "Your data assets"
+ * (rules, section 1; service plan, criterion 13), as `canManage` decides:
+ * a catalogue administrator manages every one, and a data steward the ones
+ * they're a current Data Steward of on the day. Anyone else manages none,
+ * including a data steward who isn't a registered person.
+ * @param {CatalogueUser} user
+ * @returns {{ every: true } | { dataStewardPersonId: string } | { none: true }}
+ */
+export function managedDataAssetsOf(user) {
+  if (isAdministrator(user)) {
+    return { every: true }
+  }
+
+  if (holdsDataStewardRole(user) && user.personId !== null) {
+    return { dataStewardPersonId: user.personId }
+  }
+
+  return { none: true }
+}
+
+/**
  * What the user may do with the data asset now, for its `meta.permissions`
  * (A5), as the OpenAPI document defines each flag. The API checks every
  * change again, whatever these say.
