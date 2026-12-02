@@ -234,6 +234,21 @@ describe('#data assets: governance assignments (S17, BQ13, BQ26)', () => {
       )
     })
 
+    test('a Data Owner, on a data asset with no assignments at all', async () => {
+      const document = storedDataAsset({
+        identifier: 'DA88887',
+        organisationId: seeded.organisationId,
+        publicationStateCode: 'DRAFT'
+      })
+      delete document.governanceAssignments
+      await insertDataAssets(server.db, document)
+
+      const response = await checked(add('DA88887', owner('owner')), ADD)
+
+      expect(response.statusCode).toBe(201)
+      expect(await storedAssignments('DA88887')).toHaveLength(1)
+    })
+
     test('Several Data Stewards may be current together, and the new one manages the data asset', async () => {
       await checked(add(identifiers.draft, steward('otherSteward')), ADD)
 

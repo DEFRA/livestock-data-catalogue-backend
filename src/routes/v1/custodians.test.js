@@ -466,6 +466,15 @@ describe('#data assets: Data Custodians (S17, BQ13)', () => {
 
       expect(response.statusCode).toBe(404)
     })
+
+    test('on a data asset with no custodians, any custodian gets 404', async () => {
+      const response = await change(identifiers.deprecated, itemIds.custodian, {
+        attributes: { effectiveToDate: daysFromToday(1) }
+      })
+
+      expect(response.statusCode).toBe(404)
+      expect(codesOf(response)).toEqual(['NOT_FOUND'])
+    })
   })
 
   describe('Only a catalogue administrator assigns Data Custodians (Q24)', () => {
