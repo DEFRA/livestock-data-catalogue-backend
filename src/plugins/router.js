@@ -1,4 +1,5 @@
 import { health } from '#/routes/health.js'
+import { dataAssetRoutes } from '#/routes/v1/data-assets.js'
 import { deliveryGroupRoutes } from '#/routes/v1/delivery-groups.js'
 import { directoryUserRoutes } from '#/routes/v1/directory-users.js'
 import { signedInUser } from '#/routes/v1/me.js'
@@ -14,6 +15,7 @@ export const router = {
         health,
         signedInUser,
         ...referenceDataRoutes,
+        ...dataAssetRoutes,
         ...organisationRoutes,
         ...deliveryGroupRoutes,
         ...peopleRoutes,

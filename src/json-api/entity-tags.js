@@ -19,6 +19,28 @@ export function withEntityTag(response, revision) {
 }
 
 /**
+ * Whether a read's `If-None-Match` holds the record's current revision, so
+ * it can be answered 304 with no body. Hapi would answer 304 itself, but
+ * only after the handler has built the whole response, so a route that
+ * reads people's names or records who received them asks first. Tags are
+ * compared as Hapi compares them: strongly, in a list separated by commas.
+ * @param {import('@hapi/hapi').Request} request
+ * @param {number} currentRevision the record's `systemRevisionNumber` now
+ * @returns {boolean}
+ */
+export function isNotModified(request, currentRevision) {
+  const ifNoneMatch = request.headers['if-none-match']
+
+  return (
+    ifNoneMatch !== undefined &&
+    ifNoneMatch
+      .split(',')
+      .map((entityTag) => entityTag.trim())
+      .includes(`"${currentRevision}"`)
+  )
+}
+
+/**
  * The error for a change made against a revision that isn't the record's
  * latest: 412 REVISION_MISMATCH. It's logged as a security event, because
  * a request with a stale or forged revision is a conflict someone may need

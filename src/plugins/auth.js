@@ -6,6 +6,8 @@ import {
   AccessTokenRejected,
   createEntraAccessTokenVerifier
 } from '#/common/helpers/auth/entra-access-token.js'
+import { createFixedWindowCounter } from '#/common/helpers/fixed-window-counter.js'
+import { auditSecurityEvent } from '#/common/helpers/logging/audit-events.js'
 
 // RFC 6750 bearer token characters. The two quantified parts cannot overlap,
 // so the pattern cannot backtrack catastrophically.
@@ -13,6 +15,17 @@ import {
 const BEARER_SCHEME_PATTERN = /^Bearer\s+\S/i
 const BEARER_TOKEN_PATTERN = /^Bearer ([\w\-.~+/]+=*)$/i
 const INVALID_TOKEN = 'invalid_token'
+const TOKEN_REJECTED = 'Access token rejected'
+
+// Refused tokens are sent to the audit stream at most this many times a
+// minute for each reason, on each instance, because they come before
+// sign-in, where no per-user rate limit applies, and CDP keeps audit
+// events for ever: requests without a token can't flood it. Every one is
+// still logged
+const MAX_AUDITED_REFUSALS_PER_MINUTE = 100
+const ONE_MINUTE_IN_MILLISECONDS = 60_000
+// Far more reasons than there are
+const MAX_COUNTED_REASONS = 100
 
 // These mean Entra's signing keys could not be fetched, not that the token is bad
 const SIGNING_KEYS_UNAVAILABLE_CODES = new Set([
@@ -40,6 +53,14 @@ export const entraAuth = {
           )
         })
       }
+
+      const auditedRefusals = createFixedWindowCounter({
+        windowMilliseconds: ONE_MINUTE_IN_MILLISECONDS,
+        maxKeys: MAX_COUNTED_REASONS,
+        now: () => Date.now()
+      })
+      const logRejection = (request, error) =>
+        logRejectionOf(request, error, auditedRefusals)
 
       server.auth.scheme('entra-access-token', () => ({
         authenticate: async (request, h) => {
@@ -99,15 +120,21 @@ function readBearerToken(authorizationHeader) {
   return match[1]
 }
 
-function logRejection(request, error) {
-  const event = {
-    category: ['authentication'],
-    outcome: 'failure',
-    reason: describeReason(error)
-  }
+function logRejectionOf(request, error, auditedRefusals) {
+  const reason = describeReason(error)
+  const event = { category: ['authentication'], outcome: 'failure', reason }
 
+  // A refused token is a security event, so it also goes to the audit
+  // stream for the SOC, with its reason code only (threat model SQ19)
   if (isTokenProblem(error)) {
-    request.logger.warn({ event }, 'Access token rejected')
+    request.logger.warn({ event }, TOKEN_REJECTED)
+    if (auditedRefusals.hit(reason, MAX_AUDITED_REFUSALS_PER_MINUTE).allowed) {
+      auditSecurityEvent(request, {
+        category: ['authentication'],
+        reason,
+        message: TOKEN_REJECTED
+      })
+    }
     return
   }
 

@@ -1,8 +1,14 @@
-import { ReadPreference } from 'mongodb'
+import { MongoError, ReadPreference } from 'mongodb'
 
 import { errorLogFields } from '#/common/helpers/logging/unexpected-error.js'
 import { config } from '#/config.js'
 import { idToText } from '#/repositories/ids.js'
+
+const FOLLOW_UP_FAILED =
+  'A follow-up write failed after its main write was saved without a transaction, so a change history entry may be missing'
+
+// The label MongoDB puts on an error when a commit's outcome is unknown
+const UNKNOWN_COMMIT_RESULT = 'UnknownTransactionCommitResult'
 
 // MongoDB answers `hello` from a replica set member with the set's name, and
 // from a sharded cluster's router with this message. Both run multi-document
@@ -19,6 +25,21 @@ function transactionOptions() {
     readPreference: ReadPreference.PRIMARY,
     maxCommitTimeMS: config.get('mongo.queryTimeoutMilliseconds')
   }
+}
+
+/**
+ * Whether a transaction's commit failed without saying whether it was
+ * saved, such as when a commit attempt runs past
+ * `MONGO_QUERY_TIMEOUT_MILLISECONDS` or the connection drops. The writes
+ * may still have been saved, so the caller must look before it reports
+ * anything.
+ * @param {unknown} error
+ * @returns {boolean}
+ */
+export function isUnknownCommitOutcome(error) {
+  return (
+    error instanceof MongoError && error.hasErrorLabel(UNKNOWN_COMMIT_RESULT)
+  )
 }
 
 /**
@@ -66,12 +87,15 @@ export async function supportsTransactions(db) {
  * @param {(session?: import('mongodb').ClientSession) => Promise<T>} writes.write
  * @param {(session?: import('mongodb').ClientSession, result?: T) => Promise<void>} writes.followUp
  * @param {import('mongodb').UUID} [writes.recordId] the record's internal ID
+ * @param {string} [writes.followUpFailureMessage] what the error log says
+ *   when the follow-up fails without a transaction, if not that a change
+ *   history entry may be missing
  * @returns {Promise<{ result: T, followUpWritten: boolean }>}
  * @throws {TypeError} if `recordId` is given and isn't a BSON UUID
  */
 export async function writeWithFollowUp(
   { client, transactionsSupported, logger },
-  { write, followUp, recordId }
+  { write, followUp, recordId, followUpFailureMessage = FOLLOW_UP_FAILED }
 ) {
   // Checked before anything is written, so a wrong ID is a mistake found
   // at once, never a failure to log a missing follow-up later
@@ -96,7 +120,7 @@ export async function writeWithFollowUp(
   } catch (error) {
     logger.error(
       { ...record, error: errorLogFields(error) },
-      'A follow-up write failed after its main write was saved without a transaction, so a change history entry may be missing'
+      followUpFailureMessage
     )
     return { result, followUpWritten: false }
   }

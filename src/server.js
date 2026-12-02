@@ -4,6 +4,7 @@ import Joi from 'joi'
 import { secureContext } from '@defra/hapi-secure-context'
 
 import { config } from '#/config.js'
+import { auditing } from '#/plugins/audit.js'
 import { entraAuth } from '#/plugins/auth.js'
 import { jsonApi } from '#/plugins/json-api.js'
 import { rateLimiter } from '#/plugins/rate-limit.js'
@@ -67,6 +68,7 @@ export async function createServer() {
   })
 
   // Hapi Plugins:
+  // auditing       - audit events for the SOC, on the logs' destination
   // requestLogger  - automatically logs incoming requests
   // requestTracing - trace header logging and propagation
   // secureContext  - loads CA certificates from environment config
@@ -79,6 +81,10 @@ export async function createServer() {
   // jsonApi        - JSON:API content negotiation, error responses and Cache-Control
   // router         - routes used in the app
   await server.register([
+    {
+      plugin: auditing,
+      options: config.get('audit')
+    },
     requestLogger,
     requestTracing,
     metrics,

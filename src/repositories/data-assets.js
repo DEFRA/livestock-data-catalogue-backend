@@ -1,0 +1,471 @@
+import { ReadPreference } from 'mongodb'
+
+import { MAX_DATA_ASSET_LIST_ITEMS } from '#/common/constants/limits.js'
+import { collectionNames } from '#/database/collection-names.js'
+import { newDataAsset } from '#/domain/data-asset-creation.js'
+import { isDataAssetIdentifier } from '#/domain/identifiers.js'
+import { creationChanges, historyEntry } from '#/domain/material-changes.js'
+import { searchWordsOf } from '#/domain/search-words.js'
+import {
+  changeTypes,
+  publicationStates
+} from '#/reference-data/internal-codes.js'
+import {
+  addDataAssetChange,
+  deleteDataAssetChanges
+} from '#/repositories/data-asset-changes.js'
+import { toDataAsset } from '#/repositories/data-asset-documents.js'
+import { isDuplicateKeyOn } from '#/repositories/duplicate-keys.js'
+import { idFromText, idToText, newId } from '#/repositories/ids.js'
+import {
+  caseInsensitiveQueryOptions,
+  primaryQueryOptions,
+  queryOptions
+} from '#/repositories/query-options.js'
+import {
+  SHOWN_SYSTEM_FIELDS,
+  onlyShownFields,
+  shownFieldsProjection
+} from '#/repositories/shown-fields.js'
+import { createdAndUpdatedAttributes } from '#/repositories/system-attributes.js'
+import {
+  isUnknownCommitOutcome,
+  writeWithFollowUp
+} from '#/repositories/transactions.js'
+
+// Data assets, with their distributions, assignments, custodians and
+// relationships embedded (data model, section 3.1). A data asset is found
+// by its identifier, which never changes, and titles are unique ignoring
+// case, in any publication state, which the unique index enforces.
+
+const TITLE_NAME = 'titleName'
+
+// Every business field the API can show: never who created or changed it,
+// or its search words
+const SHOWN_FIELDS = shownFieldsProjection([
+  'identifier',
+  TITLE_NAME,
+  'description',
+  'organisationId',
+  'publicationStateCode',
+  'dataAssetTypeCode',
+  'domainCode',
+  'lifecycleStateCode',
+  'updateFrequencyCode',
+  'accessRightsDescription',
+  'provenanceDescription',
+  'creatorPersonId',
+  'creationDate',
+  'acceptanceDate',
+  'modificationDate',
+  'validFromDate',
+  'validToDate',
+  'metadataDate',
+  'coverageStartDate',
+  'coverageEndDate',
+  'spatialCoverageDescription',
+  'versionNumber',
+  'lastReviewedDate',
+  'nextReviewDate',
+  'reviewFrequencyMonthQuantity',
+  'lastReviewedByPersonId',
+  'approvedByPersonId',
+  'deletionDate',
+  'deliveryGroupId',
+  'informationAssetId',
+  'categoryCodes',
+  'keywordIds',
+  'jurisdictionCodes',
+  'relationships',
+  'governanceAssignments',
+  'custodians',
+  'distributions',
+  ...SHOWN_SYSTEM_FIELDS
+])
+
+// What decides whether a user can see a data asset that links to another
+const VISIBILITY_FIELDS = shownFieldsProjection([
+  'identifier',
+  'publicationStateCode',
+  'governanceAssignments'
+])
+
+// The most data assets that link to a draft that are read to say which
+// the user can see. Every one is counted, so any past this are counted as
+// ones the user can't see
+const MAX_LINKING_DATA_ASSETS_READ = 1000
+
+const LOCK_PREFIX = 'data-asset-identifier:'
+
+/**
+ * What a write did, for the route to answer.
+ */
+export const dataAssetOutcomes = Object.freeze({
+  deleted: 'DELETED',
+  linked: 'LINKED',
+  notFound: 'NOT_FOUND',
+  revisionMismatch: 'REVISION_MISMATCH'
+})
+
+function dataAssets(db) {
+  return db.collection(collectionNames.dataAssets)
+}
+
+function assertIdentifier(identifier) {
+  if (!isDataAssetIdentifier(identifier)) {
+    throw new TypeError('A data asset identifier is DA and 5 characters')
+  }
+}
+
+function assertText(value) {
+  if (typeof value !== 'string') {
+    throw new TypeError("A data asset's title and description are text")
+  }
+}
+
+/**
+ * The name of the lock on a data asset's identifier (A6): deleting a draft
+ * and adding a relationship to it take the same lock, so they can't happen
+ * at the same moment.
+ * @param {string} identifier
+ * @returns {string}
+ */
+export function dataAssetLockName(identifier) {
+  assertIdentifier(identifier)
+  return `${LOCK_PREFIX}${identifier}`
+}
+
+/**
+ * Whether a data asset, in any state, has this title, ignoring case (S05).
+ * Read from the primary, so a title taken a moment ago is found.
+ * @param {import('mongodb').Db} db
+ * @param {string} titleName
+ * @returns {Promise<boolean>}
+ */
+export async function isTitleNameInUse(db, titleName) {
+  assertText(titleName)
+
+  const found = await dataAssets(db).countDocuments(
+    { [TITLE_NAME]: titleName },
+    caseInsensitiveQueryOptions({
+      limit: 1,
+      readPreference: ReadPreference.PRIMARY
+    })
+  )
+
+  return found > 0
+}
+
+/**
+ * One data asset by its identifier, in any state, or `null` if there's
+ * none. The caller decides whether the user can see it.
+ * @param {import('mongodb').Db} db
+ * @param {string} identifier such as DA11111
+ * @param {{ forChange?: boolean }} [options] `forChange` reads it from the
+ *   primary, for a change to check its revision against
+ * @returns {Promise<object | null>}
+ */
+export async function findDataAsset(
+  db,
+  identifier,
+  { forChange = false } = {}
+) {
+  assertIdentifier(identifier)
+
+  const options = forChange ? primaryQueryOptions : queryOptions
+  const document = await dataAssets(db).findOne(
+    { identifier },
+    options({ projection: SHOWN_FIELDS })
+  )
+
+  return document && toDataAsset(document)
+}
+
+/**
+ * The data assets with these identifiers that exist, such as the targets of
+ * a data asset's relationships. The caller decides which the user can see.
+ * @param {import('mongodb').Db} db
+ * @param {string[]} identifiers at most a data asset's relationships
+ * @returns {Promise<object[]>}
+ */
+export async function findDataAssetsByIdentifiers(db, identifiers) {
+  const unique = [...new Set(identifiers)]
+
+  if (unique.length > MAX_DATA_ASSET_LIST_ITEMS.relationships) {
+    throw new TypeError('Too many data assets read at once')
+  }
+  unique.forEach(assertIdentifier)
+
+  if (unique.length === 0) {
+    return []
+  }
+
+  const documents = await dataAssets(db)
+    .find(
+      { identifier: { $in: unique } },
+      queryOptions({ projection: SHOWN_FIELDS, limit: unique.length })
+    )
+    .toArray()
+
+  return documents.map(toDataAsset)
+}
+
+/**
+ * The data assets that relate to this one, whatever their state, and how
+ * many there are: a draft they link to can't be deleted (D42).
+ * @param {import('mongodb').Db} db
+ * @param {string} identifier
+ * @param {{ session?: import('mongodb').ClientSession }} [options]
+ * @returns {Promise<{ total: number, linking: object[] }>}
+ */
+export async function findDataAssetsLinkingTo(
+  db,
+  identifier,
+  { session } = {}
+) {
+  assertIdentifier(identifier)
+
+  const filter = { 'relationships.targetResourceIdentifier': identifier }
+  const total = await dataAssets(db).countDocuments(
+    filter,
+    queryOptions({ session })
+  )
+
+  if (total === 0) {
+    return { total, linking: [] }
+  }
+
+  const documents = await dataAssets(db)
+    .find(
+      filter,
+      queryOptions({
+        projection: VISIBILITY_FIELDS,
+        limit: MAX_LINKING_DATA_ASSETS_READ,
+        session
+      })
+    )
+    .toArray()
+
+  return { total, linking: documents.map(toDataAsset) }
+}
+
+// The new data asset's document and its CREATED entry, with internal IDs
+function newDocumentAndEntry(draft, { userId, now, roleCode }) {
+  const { governanceAssignments, ...fields } = newDataAsset(draft)
+  const assignments = governanceAssignments.map((assignment) => ({
+    _id: newId(),
+    ...assignment,
+    personId: idFromText(assignment.personId)
+  }))
+  const document = {
+    _id: newId(),
+    identifier: draft.identifier,
+    ...fields,
+    // Throws a TypeError for anything but an internal ID, as text
+    organisationId: idFromText(fields.organisationId),
+    governanceAssignments: assignments,
+    ...createdAndUpdatedAttributes({ userId, now }),
+    ...searchWordsOf(fields)
+  }
+  const changes = creationChanges({
+    ...document,
+    governanceAssignments: assignments.map(({ _id, ...assignment }) => ({
+      id: _id,
+      ...assignment
+    }))
+  })
+
+  return {
+    document,
+    entry: historyEntry({
+      changeTypeCode: changeTypes.created,
+      madeBy: { userId, roleCode },
+      now,
+      changes
+    })
+  }
+}
+
+// After a commit whose outcome is unknown: from the primary, and only what
+// a majority has, so a write that could still roll back isn't counted
+async function exists(db, id) {
+  const found = await dataAssets(db).countDocuments(
+    { _id: id },
+    primaryQueryOptions({ limit: 1, readConcern: { level: 'majority' } })
+  )
+  return found > 0
+}
+
+// A commit whose outcome is unknown may still have saved the writes, so
+// the service looks before it answers. If the write decided to change
+// nothing (`ifUnknown.changes`), such as a delete refused because a data
+// asset links to the draft, nothing was at stake, so that's the answer.
+// Otherwise only the main write's record is looked for (its follow-up was
+// in the same transaction), and if the look shows the change was saved,
+// the answer is what the write decided. If not, or if the write itself
+// failed, the error is thrown, so the user is told it failed and can try
+// again
+async function writeAndConfirm(database, { id, writes, ifUnknown }) {
+  let decided
+
+  try {
+    const { result } = await writeWithFollowUp(database, {
+      ...writes,
+      write: async (session) => {
+        decided = await writes.write(session)
+        return decided
+      },
+      recordId: id
+    })
+    return result
+  } catch (error) {
+    if (!isUnknownCommitOutcome(error) || decided === undefined) {
+      throw error
+    }
+    if (!ifUnknown.changes(decided)) {
+      return decided
+    }
+
+    const saved = (await exists(database.db, id)) === ifUnknown.savedWhenFound
+    database.logger.warn(
+      {
+        event: {
+          reason: 'ERR_COMMIT_OUTCOME_UNKNOWN',
+          outcome: saved ? 'success' : 'failure'
+        },
+        record: { id: idToText(id) }
+      },
+      "A data asset write's commit outcome was unknown, so the service looked whether it was saved"
+    )
+
+    if (!saved) {
+      throw error
+    }
+    return decided
+  }
+}
+
+/**
+ * Creates a draft data asset with the next identifier and its CREATED
+ * change history entry, both or neither where MongoDB runs transactions
+ * (`writeWithFollowUp`). A title in use, ignoring case, isn't saved. If the
+ * commit's outcome is unknown, it looks whether the data asset was saved,
+ * and only answers that it was if it finds it.
+ * @param {{ db: import('mongodb').Db, client: import('mongodb').MongoClient, transactionsSupported: boolean, logger: object }} database
+ * @param {{ identifier: string, titleName: string, description: string, organisationId: string, stewardPersonId: string, today: Date }} draft
+ *   internal IDs as text
+ * @param {{ userId: string, now: Date, roleCode: string }} change who
+ *   creates it, when, and the role they act in
+ * @returns {Promise<{ added: true, dataAsset: object, entry: object } | { added: false }>}
+ */
+export async function addDataAsset(database, draft, change) {
+  assertIdentifier(draft.identifier)
+  assertText(draft.titleName)
+  assertText(draft.description)
+
+  const { db } = database
+  const { document, entry } = newDocumentAndEntry(draft, change)
+
+  try {
+    await writeAndConfirm(database, {
+      id: document._id,
+      ifUnknown: { savedWhenFound: true, changes: () => true },
+      writes: {
+        write: (session) => dataAssets(db).insertOne(document, { session }),
+        followUp: (session) =>
+          addDataAssetChange(db, document._id, entry, { session })
+      }
+    })
+  } catch (error) {
+    if (isDuplicateKeyOn(error, TITLE_NAME)) {
+      return { added: false }
+    }
+    throw error
+  }
+
+  return {
+    added: true,
+    dataAsset: toDataAsset(onlyShownFields(document, SHOWN_FIELDS)),
+    entry
+  }
+}
+
+function isDeleted(result) {
+  return result?.outcome === dataAssetOutcomes.deleted
+}
+
+async function deleteIfNotLinked(db, { id, identifier, revision }, session) {
+  const linked = await findDataAssetsLinkingTo(db, identifier, { session })
+
+  if (linked.total > 0) {
+    return { outcome: dataAssetOutcomes.linked, ...linked }
+  }
+
+  const { deletedCount } = await dataAssets(db).deleteOne(
+    {
+      _id: id,
+      systemRevisionNumber: revision,
+      publicationStateCode: publicationStates.draft,
+      acceptanceDate: { $exists: false }
+    },
+    queryOptions({ session })
+  )
+
+  if (deletedCount === 1) {
+    return { outcome: dataAssetOutcomes.deleted }
+  }
+
+  const found = await dataAssets(db).countDocuments(
+    { _id: id },
+    queryOptions({
+      limit: 1,
+      session,
+      readPreference: ReadPreference.PRIMARY
+    })
+  )
+
+  return {
+    outcome:
+      found > 0
+        ? dataAssetOutcomes.revisionMismatch
+        : dataAssetOutcomes.notFound
+  }
+}
+
+/**
+ * Deletes a draft that has never been published, with its change history,
+ * only if it's still at the revision the user last read and no data asset
+ * relates to it, in any state (S05, Q26, D42). The caller holds the lock on
+ * its identifier (`dataAssetLockName`), so a relationship to it can't be
+ * added meanwhile (A6). Its identifier is never issued again. If the
+ * commit's outcome is unknown, it looks whether the draft is gone, and only
+ * answers that it was deleted if it is.
+ * @param {{ db: import('mongodb').Db, client: import('mongodb').MongoClient, transactionsSupported: boolean, logger: object }} database
+ * @param {{ id: string, identifier: string, revision: number }} draft its
+ *   internal ID as text, its identifier and the revision the user last read
+ * @returns {Promise<{ outcome: string, total?: number, linking?: object[] }>}
+ */
+export async function deleteDraftDataAsset(database, draft) {
+  assertIdentifier(draft.identifier)
+  if (!Number.isInteger(draft.revision)) {
+    throw new TypeError('A revision is a whole number')
+  }
+
+  const { db } = database
+  const id = idFromText(draft.id)
+
+  return writeAndConfirm(database, {
+    id,
+    ifUnknown: { savedWhenFound: false, changes: isDeleted },
+    writes: {
+      write: (session) => deleteIfNotLinked(db, { ...draft, id }, session),
+      followUp: async (session, written) => {
+        if (isDeleted(written)) {
+          await deleteDataAssetChanges(db, id, { session })
+        }
+      },
+      followUpFailureMessage:
+        'A draft was deleted without a transaction, but its change history could not be: remove the dataAssetChanges entries for record.id'
+    }
+  })
+}

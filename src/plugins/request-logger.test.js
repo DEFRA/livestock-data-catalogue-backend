@@ -331,9 +331,19 @@ describe('#requestLogger', () => {
     })
 
     expect(messagesOf(lines)).toContain('Request completed')
+    // The only audit events are the service's own security events, built
+    // from its constants: nothing from the request reaches them
+    const auditEvents = parsed(lines).filter(
+      (line) => line['log.level'] === 'audit'
+    )
+    expect(auditEvents.map(({ msg }) => msg)).toEqual([
+      'Request validation failed'
+    ])
     for (const line of lines) {
-      expect(line).not.toContain('"log.level":"audit"')
-      expect(['info', 'warn', 'error']).toContain(JSON.parse(line)['log.level'])
+      expect(line).not.toContain('forged')
+      expect(['info', 'warn', 'error', 'audit']).toContain(
+        JSON.parse(line)['log.level']
+      )
       expect(JSON.parse(line).message).not.toBe('forged')
     }
   })

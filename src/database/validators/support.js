@@ -6,8 +6,11 @@ import {
   madeByRoleCodes
 } from '#/reference-data/internal-codes.js'
 import {
+  address,
+  code,
   createdAttributeNames,
   createdAttributes,
+  date,
   documentWith,
   id,
   listOf,
@@ -29,20 +32,31 @@ const attributeChange = documentWith({
   }
 })
 
-// One item added, removed, changed or withdrawn in a list. The fields that
-// identify the item depend on the list (a code, a keyword's ID and name, a
-// distribution's ID and name, and so on), and the data model doesn't name
-// them yet, so this is the one embedded document that accepts other fields.
-// The change history pull request (B8, LDATSPR-19) names them and closes
-// it: a validator change, so its rollback needs a forward fix (README).
-const itemChange = {
-  bsonType: 'object',
+// One item added, removed, changed or withdrawn in a list, held by what
+// identifies it in its list, as the prototype's history does (data model,
+// section 3.11): a category's or jurisdiction's code; a keyword's ID and
+// name; a distribution's ID and name, with its changed members; a
+// custodian's ID, organisation and dates; an assignment's ID, person, role
+// and dates; or a relationship's ID, target and type. A person is held only
+// by their internal ID, never by name
+const itemChange = documentWith({
   required: ['memberName', 'changeKindCode'],
   properties: {
     memberName: name,
-    changeKindCode: oneOf(itemChangeKindCodes)
+    changeKindCode: oneOf(itemChangeKindCodes),
+    itemId: id,
+    code,
+    itemName: name,
+    personId: id,
+    governanceRoleCode: code,
+    organisationId: id,
+    effectiveFromDate: date,
+    effectiveToDate: date,
+    targetResourceIdentifier: address,
+    relationshipTypeCode: code,
+    attributeChanges: listOf(attributeChange)
   }
-}
+})
 
 export const supportSchemas = Object.freeze({
   [collectionNames.dataAssetChanges]: documentWith({
@@ -51,6 +65,8 @@ export const supportSchemas = Object.freeze({
       'dataAssetId',
       'changeTypeCode',
       'madeByRoleCode',
+      'attributeChanges',
+      'itemChanges',
       ...createdAttributeNames
     ],
     properties: {

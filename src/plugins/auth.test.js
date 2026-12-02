@@ -1,3 +1,4 @@
+import { audit } from '@defra/cdp-auditing'
 import {
   SignJWT,
   UnsecuredJWT,
@@ -20,6 +21,12 @@ import {
   testSigningKeys,
   testUser
 } from '#test/helpers/access-tokens.js'
+
+vi.mock('@defra/cdp-auditing', () => ({
+  audit: vi.fn(),
+  enableAuditing: vi.fn(),
+  setAuditDestination: vi.fn()
+}))
 
 const OTHER_GUID = '99999999-8888-4777-8666-555555555555'
 const SECOND_UI_CLIENT_ID = 'dddddddd-eeee-4fff-8000-111111111111'
@@ -442,6 +449,61 @@ describe('#auth Microsoft Entra ID access tokens', () => {
 
         expectMissingTokenResponse(response)
         expect(logs).toEqual([rejectedTokenLog('ERR_BEARER_TOKEN_MISSING')])
+      })
+
+      test('sends at most 100 refusals a minute for each reason to the audit stream, and still logs every one', async () => {
+        const fresh = await createTestServer(configuredEnv)
+        const freshLogs = captureRequestLogs(fresh)
+        await initialiseWithTestRoutes(fresh)
+        // One minute throughout, whatever the clock does
+        const clock = vi
+          .spyOn(Date, 'now')
+          .mockReturnValue(Date.UTC(2026, 11, 1, 9, 0, 30))
+
+        try {
+          for (let request = 0; request < 101; request++) {
+            await callWithAuthorization(fresh, '/test-only/credentials')
+          }
+
+          expect(audit).toHaveBeenCalledTimes(100)
+          expect(freshLogs).toHaveLength(101)
+
+          // Another reason is still sent, and so is the first in the next
+          // minute
+          await callWithAuthorization(
+            fresh,
+            '/test-only/credentials',
+            'Bearer not a-token'
+          )
+          clock.mockReturnValue(Date.UTC(2026, 11, 1, 9, 1, 30))
+          await callWithAuthorization(fresh, '/test-only/credentials')
+
+          expect(audit).toHaveBeenCalledTimes(102)
+          expect(freshLogs).toHaveLength(103)
+          expect(
+            audit.mock.calls.slice(100).map(([event]) => event.event.reason)
+          ).toEqual(['ERR_BEARER_TOKEN_MALFORMED', 'ERR_BEARER_TOKEN_MISSING'])
+        } finally {
+          clock.mockRestore()
+          await fresh.stop({ timeout: 0 })
+        }
+      })
+
+      test('sends the refusal to the audit stream for the SOC, with its reason only', async () => {
+        await callWithAuthorization(server, '/test-only/credentials')
+
+        expect(audit).toHaveBeenCalledTimes(1)
+        expect(audit).toHaveBeenCalledWith(
+          {
+            event: {
+              category: ['authentication'],
+              type: ['denied'],
+              outcome: 'failure',
+              reason: 'ERR_BEARER_TOKEN_MISSING'
+            }
+          },
+          'Access token rejected'
+        )
       })
     })
 

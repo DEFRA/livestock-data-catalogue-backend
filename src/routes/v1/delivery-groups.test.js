@@ -1526,6 +1526,14 @@ describe('#delivery groups logs', () => {
       .filter((line) => line.message === message)
   }
 
+  function auditEventsFor(action) {
+    return lines
+      .map((line) => JSON.parse(line))
+      .filter(
+        (line) => line['log.level'] === 'audit' && line.event?.action === action
+      )
+  }
+
   async function administratorHeaders() {
     return {
       'content-type': JSON_API,
@@ -1616,9 +1624,25 @@ describe('#delivery groups logs', () => {
       })
     ])
     // BQ25 allows a user's Entra Object ID in security events only: who
-    // created it is in the record, and in the audit event from B8
+    // created it is in the record, and in the audit event
     expect(created[0]).not.toHaveProperty('user')
     expect(lines.join('\n')).not.toMatch(/Private Looking|Private looking/)
+  })
+
+  test('sends one audit event when a delivery group is created or renamed: its ID, who did it and the role they acted in, never its name', async () => {
+    const deliveryGroup = await createGroup('Private Looking Audited Group')
+    await rename(deliveryGroup.id, '"1"', 'Private Audited Name')
+
+    for (const action of ['delivery-group-created', 'delivery-group-changed']) {
+      expect(auditEventsFor(action)).toEqual([
+        expect.objectContaining({
+          event: expect.objectContaining({ action, outcome: 'success' }),
+          user: { id: testUser.oid, roles: ['CATALOGUE_ADMINISTRATOR'] },
+          deliveryGroup: { id: deliveryGroup.id }
+        })
+      ])
+    }
+    expect(lines.join('\n')).not.toMatch(/Private Looking|Private Audited/)
   })
 
   test('logs one line when a delivery group is renamed: its ID, never its new name', async () => {

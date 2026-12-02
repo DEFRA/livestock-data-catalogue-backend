@@ -2,6 +2,8 @@
 // what it means rather than as a number.
 export const httpStatus = Object.freeze({
   created: 201,
+  noContent: 204,
+  notModified: 304,
   badRequest: 400,
   unauthorised: 401,
   forbidden: 403,

@@ -7,6 +7,7 @@ import { roles } from '#/common/constants/roles.js'
 import { auditPersonalDataProvided } from '#/common/helpers/logging/personal-data-provided.js'
 import { logRecordSaved } from '#/common/helpers/logging/record-saved.js'
 import { collectionNames } from '#/database/collection-names.js'
+import { madeByRoles } from '#/reference-data/internal-codes.js'
 import { searchWords } from '#/domain/people-searches.js'
 import { errorObject, jsonApiError } from '#/json-api/errors.js'
 import {
@@ -85,12 +86,13 @@ const NEW_PERSON = newResourceDocument(
   }
 )
 
-// One line for each person registered, with only their internal ID
-// (`logRecordSaved`): never their Entra Object ID or name
+// One line, and one audit event, for each person registered, with only
+// their internal ID (`logRecordSaved`): never their Entra Object ID or name
 const REGISTERED = Object.freeze({
   record: 'person',
   action: 'person-registered',
-  message: 'Person registered'
+  message: 'Person registered',
+  roleCode: madeByRoles.catalogueAdministrator
 })
 
 // What each route records in the audit stream when it gives people's names
@@ -134,11 +136,18 @@ function notInDirectoryError() {
   ])
 }
 
-// A person as a JSON:API resource, with their name and email address from
-// Entra ID, or `null` with the reason in `meta.directoryStatus`. Only
-// catalogue administrators, who register people, see the Entra Object ID
-// (A4): data stewards' person pickers don't need it
-function personResource(person, details, { showEntraObjectId }) {
+/**
+ * A person as a JSON:API resource, with their name and email address from
+ * Entra ID, or `null` with the reason in `meta.directoryStatus`. Only
+ * catalogue administrators, who register people, see the Entra Object ID
+ * (A4): data stewards' person pickers don't need it. A data asset includes
+ * it for the people who manage the data asset.
+ * @param {object} person as the people repository gives them
+ * @param {{ status: string, name: string | null, emailAddress: string | null }} details
+ * @param {{ showEntraObjectId: boolean }} view
+ * @returns {object}
+ */
+export function personResource(person, details, { showEntraObjectId }) {
   const { id, entraObjectId, organisationId } = person
 
   return {

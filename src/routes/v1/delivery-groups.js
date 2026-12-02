@@ -5,6 +5,7 @@ import { LOWER_CASE_UUID_PATTERN } from '#/common/constants/patterns.js'
 import { everyone, roles } from '#/common/constants/roles.js'
 import { logRecordSaved } from '#/common/helpers/logging/record-saved.js'
 import { collectionNames } from '#/database/collection-names.js'
+import { madeByRoles } from '#/reference-data/internal-codes.js'
 import { changesAnything } from '#/domain/changes.js'
 import { changesToDeliveryGroup } from '#/domain/delivery-groups.js'
 import {
@@ -92,25 +93,32 @@ const DELIVERY_GROUP_CHANGE = changedResourceDocument({
   relationships: { [ORGANISATION]: Joi.any() }
 })
 
-// One line for each delivery group created or changed, with only its ID
-// (`logRecordSaved`)
+// One line, and one audit event, for each delivery group created or
+// changed, with only its ID (`logRecordSaved`)
 const CREATED = Object.freeze({
   record: 'deliveryGroup',
   action: 'delivery-group-created',
-  message: 'Delivery group created'
+  message: 'Delivery group created',
+  roleCode: madeByRoles.catalogueAdministrator
 })
 const CHANGED = Object.freeze({
   record: 'deliveryGroup',
   action: 'delivery-group-changed',
-  message: 'Delivery group changed'
+  message: 'Delivery group changed',
+  roleCode: madeByRoles.catalogueAdministrator
 })
 
 function addressOf(id) {
   return `${LIST_ADDRESS}/${id}`
 }
 
-// A delivery group as a JSON:API resource, always with its organisation
-function toResource(deliveryGroup) {
+/**
+ * A delivery group as a JSON:API resource, always with its organisation.
+ * Other resources include it, such as a data asset's delivery group.
+ * @param {object} deliveryGroup as the delivery groups repository gives it
+ * @returns {object}
+ */
+export function deliveryGroupResource(deliveryGroup) {
   const { id, organisationId } = deliveryGroup
 
   return {
@@ -127,7 +135,7 @@ function toResource(deliveryGroup) {
 
 function deliveryGroupResponse(h, deliveryGroup) {
   return withEntityTag(
-    h.response({ data: toResource(deliveryGroup) }),
+    h.response({ data: deliveryGroupResource(deliveryGroup) }),
     deliveryGroup.systemRevisionNumber
   )
 }
@@ -198,7 +206,7 @@ const listRoute = {
     })
 
     return {
-      data: deliveryGroups.map(toResource),
+      data: deliveryGroups.map(deliveryGroupResource),
       ...pageLinksAndMeta(LIST_ADDRESS, page, total)
     }
   }
