@@ -242,7 +242,11 @@ async function changeDataOwner(request, h) {
     effect,
     recorded: dataOwnerChangeRecorded(current, { ended, added }),
     logAs: DATA_OWNER_CHANGED,
-    item: itemOf(added),
+    // Both assignments, so the audit stream alone shows whose ended
+    item: [
+      itemOf(added),
+      { record: 'endedGovernanceAssignment', id: ended.id }
+    ],
     write: saveAssignments(request, after[ASSIGNMENTS])
   })
 

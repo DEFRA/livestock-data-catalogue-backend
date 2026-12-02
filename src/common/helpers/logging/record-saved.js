@@ -8,20 +8,31 @@ const ITEM_RECORDS = Object.freeze([
   'distribution',
   'dataAssetRelationship',
   'governanceAssignment',
+  'endedGovernanceAssignment',
   'dataCustodian'
 ])
 
-function itemSubject(item) {
-  if (item === undefined) {
-    return {}
-  }
-  if (!ITEM_RECORDS.includes(item.record)) {
+function itemEntry({ record, id }) {
+  if (!ITEM_RECORDS.includes(record)) {
     throw new TypeError(
       `An item is one of ${ITEM_RECORDS.join(', ')}, named by its ID`
     )
   }
-  return { [item.record]: { id: item.id } }
+  return [record, { id }]
 }
+
+// One item, or several when one change saved more than one, such as a
+// change of Data Owner, which ends one assignment and adds another
+function itemSubject(item) {
+  if (item === undefined) {
+    return {}
+  }
+  return Object.fromEntries([item].flat().map(itemEntry))
+}
+
+/**
+ * @typedef {{ record: 'distribution' | 'dataAssetRelationship' | 'governanceAssignment' | 'endedGovernanceAssignment' | 'dataCustodian', id: string }} ItemSaved
+ */
 
 /**
  * Reports a record created or changed through the API, with only its
@@ -45,9 +56,9 @@ function itemSubject(item) {
  *   acted in, such as `CATALOGUE_ADMINISTRATOR`
  * @param {string} id the record's internal ID, as text, or a data asset's
  *   identifier
- * @param {{ memberNames?: string[], item?: { record: 'distribution' | 'dataAssetRelationship' | 'governanceAssignment' | 'dataCustodian', id: string } }} [change]
+ * @param {{ memberNames?: string[], item?: ItemSaved | ItemSaved[] }} [change]
  *   for a material change to a data asset, the API names of the members it
- *   changed; and for a change to an item a data asset holds, the item by
+ *   changed; and for a change to the items a data asset holds, each item by
  *   its internal ID, such as `{ record: 'distribution', id }`
  */
 export function logRecordSaved(

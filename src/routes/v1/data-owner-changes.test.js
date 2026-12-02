@@ -212,10 +212,16 @@ describe('#data assets: change the Data Owner (S17, D39)', () => {
           event: expect.objectContaining({ action: 'data-owner-changed' }),
           dataAsset: { id: identifiers.draft },
           governanceAssignment: { id: data.id },
+          endedGovernanceAssignment: { id: itemIds.owner },
           change: { memberNames: ['governanceAssignments'] }
         })
       ])
-      expect(logLinesIn(lines, 'Data owner changed')).toHaveLength(1)
+      expect(logLinesIn(lines, 'Data owner changed')).toEqual([
+        expect.objectContaining({
+          governanceAssignment: { id: data.id },
+          endedGovernanceAssignment: { id: itemIds.owner }
+        })
+      ])
     })
 
     test('the new Data Owner can start any day after the current one stops on a draft', async () => {
