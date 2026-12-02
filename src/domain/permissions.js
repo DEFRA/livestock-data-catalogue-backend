@@ -2,6 +2,10 @@ import { roles } from '#/common/constants/roles.js'
 import { isDataAssetIdentifier } from '#/domain/identifiers.js'
 import { currentOn } from '#/domain/periods.js'
 import {
+  isAllowedStateChange,
+  publicationActions
+} from '#/domain/publication-states.js'
+import {
   governanceRoles,
   madeByRoles,
   publicationStates
@@ -25,13 +29,6 @@ import {
  * including one an administrator added, is hidden (fail closed).
  */
 export const VISIBLE_PUBLICATION_STATES = Object.freeze([
-  publicationStates.published,
-  publicationStates.deprecated
-])
-
-// The states a data asset can be retired from (S11)
-const RETIRABLE_STATES = Object.freeze([
-  publicationStates.draft,
   publicationStates.published,
   publicationStates.deprecated
 ])
@@ -188,9 +185,12 @@ export function permissionsFor(user, dataAsset, today) {
     canManage: manages,
     canAssignRoles:
       isAdministrator(user) && state !== publicationStates.retired,
-    canPublish: manages && isDraft,
-    canDeprecate: manages && state === publicationStates.published,
-    canRetire: manages && RETIRABLE_STATES.includes(state),
+    canPublish:
+      manages && isAllowedStateChange(publicationActions.publish, state),
+    canDeprecate:
+      manages && isAllowedStateChange(publicationActions.deprecate, state),
+    canRetire:
+      manages && isAllowedStateChange(publicationActions.retire, state),
     canDelete: manages && isDraft && dataAsset.acceptanceDate === undefined
   }
 }
