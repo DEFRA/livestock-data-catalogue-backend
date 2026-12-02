@@ -340,8 +340,12 @@ paths:
           `publicationState`.
         - `meta.facets` gives, for each filter, the values used by at least 1 data
           asset, by name A to Z, each with the number of data assets it would find
-          alongside the search words and the other filters. `meta.appliedFilters`
-          echoes the filters applied.
+          alongside the search words and the other filters. A value that would find
+          none is left out. `meta.appliedFilters` echoes the filters applied.
+        - With `filter[managed]=true`, the search words and the other filters narrow
+          the list as they do a search, and `sort` orders it. There's no
+          `meta.facets`, because facets always count what every catalogue user can
+          see (rules, section 9).
       tags:
         - Data assets
       x-roles:
@@ -8207,7 +8211,9 @@ components:
                 dataAssetRelationships:
                   $ref: '#/components/schemas/ReadOnlyMember'
     DataAssetListMeta:
-      description: The number found, the page, and for a search the facets and the filters applied.
+      description: >-
+        The number found, the page, the filters applied and, except with
+        `filter[managed]=true`, the facets.
       type: object
       required:
         - total
@@ -8225,10 +8231,12 @@ components:
           $ref: '#/components/schemas/AppliedFilters'
     Facets:
       description: >-
-        For each filter, the values used by at least 1 data asset, by name A to Z, with
-        the number of data assets each would find alongside the search words and the
-        other filters. With no search words or filters, `domain` and `organisation`
-        give the home page's "Browse by" counts.
+        For each filter, the values used by at least 1 published or deprecated data
+        asset, by name A to Z, with the number of data assets each would find
+        alongside the search words and the other filters. A value that would find
+        none is left out, so every count is at least 1. With no search words or
+        filters, `domain` and `organisation` give the home page's "Browse by" counts.
+        Not sent with `filter[managed]=true`.
       type: object
       required:
         - dataAssetType
