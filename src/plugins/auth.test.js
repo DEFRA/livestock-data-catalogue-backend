@@ -451,6 +451,28 @@ describe('#auth Microsoft Entra ID access tokens', () => {
         expect(logs).toEqual([rejectedTokenLog('ERR_BEARER_TOKEN_MISSING')])
       })
 
+      test('sends at most 100 refusals a minute for each reason to the audit stream, and still logs every one', async () => {
+        const fresh = await createTestServer(configuredEnv)
+        const freshLogs = captureRequestLogs(fresh)
+        await initialiseWithTestRoutes(fresh)
+        // One minute throughout, whatever the clock does
+        const clock = vi
+          .spyOn(Date, 'now')
+          .mockReturnValue(Date.UTC(2026, 11, 1, 9, 0, 30))
+
+        try {
+          for (let request = 0; request < 101; request++) {
+            await callWithAuthorization(fresh, '/test-only/credentials')
+          }
+
+          expect(audit).toHaveBeenCalledTimes(100)
+          expect(freshLogs).toHaveLength(101)
+        } finally {
+          clock.mockRestore()
+          await fresh.stop({ timeout: 0 })
+        }
+      })
+
       test('sends the refusal to the audit stream for the SOC, with its reason only', async () => {
         await callWithAuthorization(server, '/test-only/credentials')
 
