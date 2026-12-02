@@ -310,6 +310,19 @@ describe('#data assets: publication checks (S26)', () => {
       expect(await outstandingOf(identifiers.returnedDraft)).toEqual([])
     })
 
+    test('answers 304 to If-None-Match with its current ETag', async () => {
+      const response = await send({
+        ...READ,
+        url: addressOf(identifiers.readyDraft, CHECKS),
+        as: users.steward,
+        headers: { 'if-none-match': '"1"' }
+      })
+
+      expect(response.statusCode).toBe(304)
+      await expectResponseToMatchOpenApi(response, READ)
+      expect(response.headers.etag).toBe('"1"')
+    })
+
     test('a catalogue administrator reads the checks of any data asset', async () => {
       const response = await readChecks(
         identifiers.hiddenDraft,

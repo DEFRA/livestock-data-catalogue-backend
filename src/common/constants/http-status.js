@@ -1,6 +1,7 @@
 // HTTP status codes the service sends or checks, by name, so a rule reads as
 // what it means rather than as a number.
 export const httpStatus = Object.freeze({
+  ok: 200,
   created: 201,
   noContent: 204,
   notModified: 304,

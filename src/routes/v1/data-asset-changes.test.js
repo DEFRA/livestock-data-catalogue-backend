@@ -384,6 +384,58 @@ describe('#data assets: change history (CAT-NFR-025, Q28, Q43)', () => {
       expect(entry.meta.madeByDirectoryStatus).toBe('notFound')
     })
 
+    describe('when nothing has changed, nothing is read from Microsoft Entra ID or recorded as provided', () => {
+      beforeEach(async () => {
+        await insertEntry(identifiers.readyDraft, {
+          changeTypeCode: 'CHANGED',
+          madeByRoleCode: 'CATALOGUE_ADMINISTRATOR',
+          systemCreatedByUserId: users.administrator.oid
+        })
+        stub.graphCalls.length = 0
+        lines = captureStdout()
+      })
+
+      test('answers 304 to If-None-Match with its current ETag', async () => {
+        const response = await send({
+          ...READ,
+          url: addressOf(identifiers.readyDraft, CHANGES),
+          as: users.steward,
+          headers: { 'if-none-match': '"1"' }
+        })
+
+        expect(response.statusCode).toBe(304)
+        await expectResponseToMatchOpenApi(response, READ)
+        expect(response.headers.etag).toBe('"1"')
+        expect(stub.graphCalls).toEqual([])
+        expect(auditEventsIn(lines)).toEqual([])
+      })
+
+      test('answers HEAD with its ETag and no body', async () => {
+        const response = await send({
+          method: 'HEAD',
+          url: addressOf(identifiers.readyDraft, CHANGES),
+          as: users.steward
+        })
+
+        expect(response.statusCode).toBe(200)
+        expect(response.headers.etag).toBe('"1"')
+        expect(response.payload).toBe('')
+        expect(stub.graphCalls).toEqual([])
+        expect(auditEventsIn(lines)).toEqual([])
+      })
+
+      test('still answers 404 for a data asset the user cannot see', async () => {
+        const response = await send({
+          ...READ,
+          url: addressOf(identifiers.hiddenDraft, CHANGES),
+          as: users.steward,
+          headers: { 'if-none-match': '"1"' }
+        })
+
+        expect(response.statusCode).toBe(404)
+      })
+    })
+
     test('in pages: page[size] and page[number], with links to the others', async () => {
       await publishChangeAndPublishAgain()
 

@@ -1090,6 +1090,8 @@ paths:
         - DataSteward
         - Administrator
       x-requires-manager: true
+      parameters:
+        - $ref: '#/components/parameters/IfNoneMatch'
       responses:
         '200':
           description: The outstanding checks and the recommendations. Both can be empty.
@@ -1119,6 +1121,16 @@ paths:
                           - code: DATA_CUSTODIAN_RECOMMENDED
                             detail: A Data Custodian is recommended
                             member: custodians
+        '304':
+          description: >-
+            The data asset is still at the revision sent in `If-None-Match`, so the
+            checks aren't sent again (RFC 9110, conditional requests). Who may read
+            them is checked first, so a hidden data asset still gets 404. Whether an
+            assignment is current, and a first publication's date check, depend on
+            today too, so only send `If-None-Match` on the same day.
+          headers:
+            ETag:
+              $ref: '#/components/headers/DataAssetETag'
         '400':
           $ref: '#/components/responses/InvalidQueryParameter'
         '401':
@@ -1600,6 +1612,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/PageNumber'
         - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/IfNoneMatch'
       responses:
         '200':
           description: A page of change history entries, newest first.
@@ -1649,6 +1662,17 @@ paths:
                         number: 1
                         size: 10
                         totalPages: 1
+        '304':
+          description: >-
+            The data asset is still at the revision sent in `If-None-Match`, so the
+            history hasn't changed and isn't sent again (RFC 9110, conditional
+            requests), and no one's name is read or recorded as provided. Who may
+            read it is checked first, so a hidden data asset still gets 404. Names
+            come from Microsoft Entra ID when the history is sent, so a 304 keeps the
+            names last shown.
+          headers:
+            ETag:
+              $ref: '#/components/headers/DataAssetETag'
         '400':
           $ref: '#/components/responses/InvalidQueryParameter'
         '401':
@@ -4173,7 +4197,7 @@ paths:
     get:
       operationId: listOrganisationTypeValues
       summary: List the organisation types
-      description: "Every organisation type, with its code, name and the other attributes (S02). Reference lists are the same for everyone, so they can be cached for 5 minutes."
+      description: 'Every organisation type, with its code, name and the other attributes (S02). Reference lists are the same for everyone, so they can be cached for 5 minutes.'
       tags:
         - Reference data
       x-roles:
@@ -4196,17 +4220,17 @@ paths:
                   value:
                     data:
                       - type: organisationTypes
-                        id: "GOVERNMENT_DEPARTMENT"
+                        id: 'GOVERNMENT_DEPARTMENT'
                         attributes:
-                          code: "GOVERNMENT_DEPARTMENT"
-                          name: "Government Department"
+                          code: 'GOVERNMENT_DEPARTMENT'
+                          name: 'Government Department'
                         meta:
                           systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
                       - type: organisationTypes
-                        id: "EXECUTIVE_AGENCY"
+                        id: 'EXECUTIVE_AGENCY'
                         attributes:
-                          code: "EXECUTIVE_AGENCY"
-                          name: "Executive Agency"
+                          code: 'EXECUTIVE_AGENCY'
+                          name: 'Executive Agency'
                         meta:
                           systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
                     meta:
@@ -4226,7 +4250,7 @@ paths:
     post:
       operationId: createOrganisationType
       summary: Add an organisation type
-      description: "Adds an organisation type (S02). Its code is unique, exactly as typed, and never changes. Its name is unique in the list, ignoring case. A reference value has no address of its own, so a 201 has no `Location` header."
+      description: 'Adds an organisation type (S02). Its code is unique, exactly as typed, and never changes. Its name is unique in the list, ignoring case. A reference value has no address of its own, so a 201 has no `Location` header.'
       tags:
         - Reference data
       x-roles:
@@ -4244,9 +4268,9 @@ paths:
                   data:
                     type: organisationTypes
                     attributes:
-                      code: "NON_MINISTERIAL_DEPARTMENT"
-                      name: "Non-ministerial Department"
-                      description: "An example of a new organisation type"
+                      code: 'NON_MINISTERIAL_DEPARTMENT'
+                      name: 'Non-ministerial Department'
+                      description: 'An example of a new organisation type'
       responses:
         '201':
           description: The new organisation type.
@@ -4260,11 +4284,11 @@ paths:
                   value:
                     data:
                       type: organisationTypes
-                      id: "NON_MINISTERIAL_DEPARTMENT"
+                      id: 'NON_MINISTERIAL_DEPARTMENT'
                       attributes:
-                        code: "NON_MINISTERIAL_DEPARTMENT"
-                        name: "Non-ministerial Department"
-                        description: "An example of a new organisation type"
+                        code: 'NON_MINISTERIAL_DEPARTMENT'
+                        name: 'Non-ministerial Department'
+                        description: 'An example of a new organisation type'
                       meta:
                         systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
         '400':
@@ -4289,7 +4313,7 @@ paths:
     get:
       operationId: listDataAssetTypeValues
       summary: List the data asset types
-      description: "Every data asset type, with its code, name and the other attributes (S08). Reference lists are the same for everyone, so they can be cached for 5 minutes."
+      description: 'Every data asset type, with its code, name and the other attributes (S08). Reference lists are the same for everyone, so they can be cached for 5 minutes.'
       tags:
         - Reference data
       x-roles:
@@ -4312,19 +4336,19 @@ paths:
                   value:
                     data:
                       - type: dataAssetTypes
-                        id: "MASTER_DATA"
+                        id: 'MASTER_DATA'
                         attributes:
-                          code: "MASTER_DATA"
-                          name: "Master Data"
-                          description: "Core business entities such as animals, holdings and keepers"
+                          code: 'MASTER_DATA'
+                          name: 'Master Data'
+                          description: 'Core business entities such as animals, holdings and keepers'
                         meta:
                           systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
                       - type: dataAssetTypes
-                        id: "REFERENCE_DATA"
+                        id: 'REFERENCE_DATA'
                         attributes:
-                          code: "REFERENCE_DATA"
-                          name: "Reference Data"
-                          description: "Controlled lists such as breeds and species"
+                          code: 'REFERENCE_DATA'
+                          name: 'Reference Data'
+                          description: 'Controlled lists such as breeds and species'
                         meta:
                           systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
                     meta:
@@ -4344,7 +4368,7 @@ paths:
     post:
       operationId: createDataAssetType
       summary: Add a data asset type
-      description: "Adds a data asset type (S08). Its code is unique, exactly as typed, and never changes. Its name is unique in the list, ignoring case. A reference value has no address of its own, so a 201 has no `Location` header. Delivery mechanisms (API, EVENT_STREAM, FILE and DATABASE_VIEW) belong to distribution types, not here (S08)."
+      description: 'Adds a data asset type (S08). Its code is unique, exactly as typed, and never changes. Its name is unique in the list, ignoring case. A reference value has no address of its own, so a 201 has no `Location` header. Delivery mechanisms (API, EVENT_STREAM, FILE and DATABASE_VIEW) belong to distribution types, not here (S08).'
       tags:
         - Reference data
       x-roles:
@@ -4362,9 +4386,9 @@ paths:
                   data:
                     type: dataAssetTypes
                     attributes:
-                      code: "GEOSPATIAL_DATA"
-                      name: "Geospatial Data"
-                      description: "An example of a new data asset type"
+                      code: 'GEOSPATIAL_DATA'
+                      name: 'Geospatial Data'
+                      description: 'An example of a new data asset type'
       responses:
         '201':
           description: The new data asset type.
@@ -4378,11 +4402,11 @@ paths:
                   value:
                     data:
                       type: dataAssetTypes
-                      id: "GEOSPATIAL_DATA"
+                      id: 'GEOSPATIAL_DATA'
                       attributes:
-                        code: "GEOSPATIAL_DATA"
-                        name: "Geospatial Data"
-                        description: "An example of a new data asset type"
+                        code: 'GEOSPATIAL_DATA'
+                        name: 'Geospatial Data'
+                        description: 'An example of a new data asset type'
                       meta:
                         systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
         '400':
@@ -4417,7 +4441,7 @@ paths:
     get:
       operationId: listDomainValues
       summary: List the domains
-      description: "Every domain, with its code, name and the other attributes (S09). Reference lists are the same for everyone, so they can be cached for 5 minutes."
+      description: 'Every domain, with its code, name and the other attributes (S09). Reference lists are the same for everyone, so they can be cached for 5 minutes.'
       tags:
         - Reference data
       x-roles:
@@ -4440,17 +4464,17 @@ paths:
                   value:
                     data:
                       - type: domains
-                        id: "ANIMAL"
+                        id: 'ANIMAL'
                         attributes:
-                          code: "ANIMAL"
-                          name: "Animal"
+                          code: 'ANIMAL'
+                          name: 'Animal'
                         meta:
                           systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
                       - type: domains
-                        id: "HOLDING"
+                        id: 'HOLDING'
                         attributes:
-                          code: "HOLDING"
-                          name: "Holding"
+                          code: 'HOLDING'
+                          name: 'Holding'
                         meta:
                           systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
                     meta:
@@ -4470,7 +4494,7 @@ paths:
     post:
       operationId: createDomain
       summary: Add a domain
-      description: "Adds a domain (S09). Its code is unique, exactly as typed, and never changes. Its name is unique in the list, ignoring case. A reference value has no address of its own, so a 201 has no `Location` header."
+      description: 'Adds a domain (S09). Its code is unique, exactly as typed, and never changes. Its name is unique in the list, ignoring case. A reference value has no address of its own, so a 201 has no `Location` header.'
       tags:
         - Reference data
       x-roles:
@@ -4488,9 +4512,9 @@ paths:
                   data:
                     type: domains
                     attributes:
-                      code: "WELFARE"
-                      name: "Welfare"
-                      description: "An example of a new domain"
+                      code: 'WELFARE'
+                      name: 'Welfare'
+                      description: 'An example of a new domain'
       responses:
         '201':
           description: The new domain.
@@ -4504,11 +4528,11 @@ paths:
                   value:
                     data:
                       type: domains
-                      id: "WELFARE"
+                      id: 'WELFARE'
                       attributes:
-                        code: "WELFARE"
-                        name: "Welfare"
-                        description: "An example of a new domain"
+                        code: 'WELFARE'
+                        name: 'Welfare'
+                        description: 'An example of a new domain'
                       meta:
                         systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
         '400':
@@ -4533,7 +4557,7 @@ paths:
     get:
       operationId: listDataAssetLifecycleStateValues
       summary: List the data asset lifecycle states
-      description: "Every data asset lifecycle state, with its code, name and the other attributes (S10). Reference lists are the same for everyone, so they can be cached for 5 minutes."
+      description: 'Every data asset lifecycle state, with its code, name and the other attributes (S10). Reference lists are the same for everyone, so they can be cached for 5 minutes.'
       tags:
         - Reference data
       x-roles:
@@ -4556,19 +4580,19 @@ paths:
                   value:
                     data:
                       - type: dataAssetLifecycleStates
-                        id: "IN_DEVELOPMENT"
+                        id: 'IN_DEVELOPMENT'
                         attributes:
-                          code: "IN_DEVELOPMENT"
-                          name: "In Development"
-                          description: "Being designed or built; not yet authoritative"
+                          code: 'IN_DEVELOPMENT'
+                          name: 'In Development'
+                          description: 'Being designed or built; not yet authoritative'
                         meta:
                           systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
                       - type: dataAssetLifecycleStates
-                        id: "ACTIVE"
+                        id: 'ACTIVE'
                         attributes:
-                          code: "ACTIVE"
-                          name: "Active"
-                          description: "Current and authoritative"
+                          code: 'ACTIVE'
+                          name: 'Active'
+                          description: 'Current and authoritative'
                         meta:
                           systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
                     meta:
@@ -4588,7 +4612,7 @@ paths:
     post:
       operationId: createDataAssetLifecycleState
       summary: Add a data asset lifecycle state
-      description: "Adds a data asset lifecycle state (S10). Its code is unique, exactly as typed, and never changes. Its name is unique in the list, ignoring case. A reference value has no address of its own, so a 201 has no `Location` header."
+      description: 'Adds a data asset lifecycle state (S10). Its code is unique, exactly as typed, and never changes. Its name is unique in the list, ignoring case. A reference value has no address of its own, so a 201 has no `Location` header.'
       tags:
         - Reference data
       x-roles:
@@ -4606,9 +4630,9 @@ paths:
                   data:
                     type: dataAssetLifecycleStates
                     attributes:
-                      code: "SUSPENDED"
-                      name: "Suspended"
-                      description: "An example of a new lifecycle state"
+                      code: 'SUSPENDED'
+                      name: 'Suspended'
+                      description: 'An example of a new lifecycle state'
       responses:
         '201':
           description: The new data asset lifecycle state.
@@ -4622,11 +4646,11 @@ paths:
                   value:
                     data:
                       type: dataAssetLifecycleStates
-                      id: "SUSPENDED"
+                      id: 'SUSPENDED'
                       attributes:
-                        code: "SUSPENDED"
-                        name: "Suspended"
-                        description: "An example of a new lifecycle state"
+                        code: 'SUSPENDED'
+                        name: 'Suspended'
+                        description: 'An example of a new lifecycle state'
                       meta:
                         systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
         '400':
@@ -4651,7 +4675,7 @@ paths:
     get:
       operationId: listPublicationStateValues
       summary: List the publication states
-      description: "Every publication state, with its code, name and the other attributes (S11). Reference lists are the same for everyone, so they can be cached for 5 minutes."
+      description: 'Every publication state, with its code, name and the other attributes (S11). Reference lists are the same for everyone, so they can be cached for 5 minutes.'
       tags:
         - Reference data
       x-roles:
@@ -4674,19 +4698,19 @@ paths:
                   value:
                     data:
                       - type: publicationStates
-                        id: "DRAFT"
+                        id: 'DRAFT'
                         attributes:
-                          code: "DRAFT"
-                          name: "Draft"
-                          description: "Being prepared; not visible to catalogue users"
+                          code: 'DRAFT'
+                          name: 'Draft'
+                          description: 'Being prepared; not visible to catalogue users'
                         meta:
                           systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
                       - type: publicationStates
-                        id: "PUBLISHED"
+                        id: 'PUBLISHED'
                         attributes:
-                          code: "PUBLISHED"
-                          name: "Published"
-                          description: "Visible to catalogue users"
+                          code: 'PUBLISHED'
+                          name: 'Published'
+                          description: 'Visible to catalogue users'
                         meta:
                           systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
                     meta:
@@ -4706,7 +4730,7 @@ paths:
     post:
       operationId: createPublicationState
       summary: Add a publication state
-      description: "Adds a publication state (S11). Its code is unique, exactly as typed, and never changes. Its name is unique in the list, ignoring case. A reference value has no address of its own, so a 201 has no `Location` header. A new publication state has no actions, so no data asset can enter it until a story gives it some (BQ12)."
+      description: 'Adds a publication state (S11). Its code is unique, exactly as typed, and never changes. Its name is unique in the list, ignoring case. A reference value has no address of its own, so a 201 has no `Location` header. A new publication state has no actions, so no data asset can enter it until a story gives it some (BQ12).'
       tags:
         - Reference data
       x-roles:
@@ -4724,9 +4748,9 @@ paths:
                   data:
                     type: publicationStates
                     attributes:
-                      code: "UNDER_REVIEW"
-                      name: "Under Review"
-                      description: "An example of a new publication state"
+                      code: 'UNDER_REVIEW'
+                      name: 'Under Review'
+                      description: 'An example of a new publication state'
       responses:
         '201':
           description: The new publication state.
@@ -4740,11 +4764,11 @@ paths:
                   value:
                     data:
                       type: publicationStates
-                      id: "UNDER_REVIEW"
+                      id: 'UNDER_REVIEW'
                       attributes:
-                        code: "UNDER_REVIEW"
-                        name: "Under Review"
-                        description: "An example of a new publication state"
+                        code: 'UNDER_REVIEW'
+                        name: 'Under Review'
+                        description: 'An example of a new publication state'
                       meta:
                         systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
         '400':
@@ -4769,7 +4793,7 @@ paths:
     get:
       operationId: listCategoryValues
       summary: List the categories
-      description: "Every category, with its code, name and the other attributes (S13). Reference lists are the same for everyone, so they can be cached for 5 minutes."
+      description: 'Every category, with its code, name and the other attributes (S13). Reference lists are the same for everyone, so they can be cached for 5 minutes.'
       tags:
         - Reference data
       x-roles:
@@ -4792,17 +4816,17 @@ paths:
                   value:
                     data:
                       - type: categories
-                        id: "MOVEMENT"
+                        id: 'MOVEMENT'
                         attributes:
-                          code: "MOVEMENT"
-                          name: "Animal Movement"
+                          code: 'MOVEMENT'
+                          name: 'Animal Movement'
                         meta:
                           systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
                       - type: categories
-                        id: "HEALTH"
+                        id: 'HEALTH'
                         attributes:
-                          code: "HEALTH"
-                          name: "Animal Health"
+                          code: 'HEALTH'
+                          name: 'Animal Health'
                         meta:
                           systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
                     meta:
@@ -4822,7 +4846,7 @@ paths:
     post:
       operationId: createCategory
       summary: Add a category
-      description: "Adds a category (S13). Its code is unique, exactly as typed, and never changes. Its name is unique in the list, ignoring case. A reference value has no address of its own, so a 201 has no `Location` header."
+      description: 'Adds a category (S13). Its code is unique, exactly as typed, and never changes. Its name is unique in the list, ignoring case. A reference value has no address of its own, so a 201 has no `Location` header.'
       tags:
         - Reference data
       x-roles:
@@ -4840,10 +4864,10 @@ paths:
                   data:
                     type: categories
                     attributes:
-                      code: "GOATS"
-                      name: "Goats"
-                      description: "An example of a new category"
-                      vocabularyReference: "https://vocabulary.example.gov.uk/categories/goats"
+                      code: 'GOATS'
+                      name: 'Goats'
+                      description: 'An example of a new category'
+                      vocabularyReference: 'https://vocabulary.example.gov.uk/categories/goats'
       responses:
         '201':
           description: The new category.
@@ -4857,12 +4881,12 @@ paths:
                   value:
                     data:
                       type: categories
-                      id: "GOATS"
+                      id: 'GOATS'
                       attributes:
-                        code: "GOATS"
-                        name: "Goats"
-                        description: "An example of a new category"
-                        vocabularyReference: "https://vocabulary.example.gov.uk/categories/goats"
+                        code: 'GOATS'
+                        name: 'Goats'
+                        description: 'An example of a new category'
+                        vocabularyReference: 'https://vocabulary.example.gov.uk/categories/goats'
                       meta:
                         systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
         '400':
@@ -4887,7 +4911,7 @@ paths:
     get:
       operationId: listJurisdictionValues
       summary: List the jurisdictions
-      description: "Every jurisdiction, with its code, name and the other attributes (S15). Reference lists are the same for everyone, so they can be cached for 5 minutes."
+      description: 'Every jurisdiction, with its code, name and the other attributes (S15). Reference lists are the same for everyone, so they can be cached for 5 minutes.'
       tags:
         - Reference data
       x-roles:
@@ -4910,17 +4934,17 @@ paths:
                   value:
                     data:
                       - type: jurisdictions
-                        id: "GB-ENG"
+                        id: 'GB-ENG'
                         attributes:
-                          code: "GB-ENG"
-                          name: "England"
+                          code: 'GB-ENG'
+                          name: 'England'
                         meta:
                           systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
                       - type: jurisdictions
-                        id: "GB-WLS"
+                        id: 'GB-WLS'
                         attributes:
-                          code: "GB-WLS"
-                          name: "Wales"
+                          code: 'GB-WLS'
+                          name: 'Wales'
                         meta:
                           systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
                     meta:
@@ -4940,7 +4964,7 @@ paths:
     post:
       operationId: createJurisdiction
       summary: Add a jurisdiction
-      description: "Adds a jurisdiction (S15). Its code is unique, exactly as typed, and never changes. Its name is unique in the list, ignoring case. A reference value has no address of its own, so a 201 has no `Location` header."
+      description: 'Adds a jurisdiction (S15). Its code is unique, exactly as typed, and never changes. Its name is unique in the list, ignoring case. A reference value has no address of its own, so a 201 has no `Location` header.'
       tags:
         - Reference data
       x-roles:
@@ -4958,10 +4982,10 @@ paths:
                   data:
                     type: jurisdictions
                     attributes:
-                      code: "GB-EAW"
-                      name: "England and Wales"
-                      description: "An example of a new jurisdiction"
-                      reference: "https://www.example.gov.uk/jurisdictions/gb-eaw"
+                      code: 'GB-EAW'
+                      name: 'England and Wales'
+                      description: 'An example of a new jurisdiction'
+                      reference: 'https://www.example.gov.uk/jurisdictions/gb-eaw'
       responses:
         '201':
           description: The new jurisdiction.
@@ -4975,12 +4999,12 @@ paths:
                   value:
                     data:
                       type: jurisdictions
-                      id: "GB-EAW"
+                      id: 'GB-EAW'
                       attributes:
-                        code: "GB-EAW"
-                        name: "England and Wales"
-                        description: "An example of a new jurisdiction"
-                        reference: "https://www.example.gov.uk/jurisdictions/gb-eaw"
+                        code: 'GB-EAW'
+                        name: 'England and Wales'
+                        description: 'An example of a new jurisdiction'
+                        reference: 'https://www.example.gov.uk/jurisdictions/gb-eaw'
                       meta:
                         systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
         '400':
@@ -5005,7 +5029,7 @@ paths:
     get:
       operationId: listDataAssetGovernanceRoleValues
       summary: List the data asset governance roles
-      description: "Every data asset governance role, with its code, name and the other attributes (S17). Reference lists are the same for everyone, so they can be cached for 5 minutes."
+      description: 'Every data asset governance role, with its code, name and the other attributes (S17). Reference lists are the same for everyone, so they can be cached for 5 minutes.'
       tags:
         - Reference data
       x-roles:
@@ -5028,17 +5052,17 @@ paths:
                   value:
                     data:
                       - type: dataAssetGovernanceRoles
-                        id: "DATA_OWNER"
+                        id: 'DATA_OWNER'
                         attributes:
-                          code: "DATA_OWNER"
-                          name: "Data Owner"
+                          code: 'DATA_OWNER'
+                          name: 'Data Owner'
                         meta:
                           systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
                       - type: dataAssetGovernanceRoles
-                        id: "DATA_STEWARD"
+                        id: 'DATA_STEWARD'
                         attributes:
-                          code: "DATA_STEWARD"
-                          name: "Data Steward"
+                          code: 'DATA_STEWARD'
+                          name: 'Data Steward'
                         meta:
                           systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
                     meta:
@@ -5058,7 +5082,7 @@ paths:
     post:
       operationId: createDataAssetGovernanceRole
       summary: Add a data asset governance role
-      description: "Adds a data asset governance role (S17). Its code is unique, exactly as typed, and never changes. Its name is unique in the list, ignoring case. A reference value has no address of its own, so a 201 has no `Location` header. A new governance role has no behaviour until a story gives it some (BQ12)."
+      description: 'Adds a data asset governance role (S17). Its code is unique, exactly as typed, and never changes. Its name is unique in the list, ignoring case. A reference value has no address of its own, so a 201 has no `Location` header. A new governance role has no behaviour until a story gives it some (BQ12).'
       tags:
         - Reference data
       x-roles:
@@ -5076,9 +5100,9 @@ paths:
                   data:
                     type: dataAssetGovernanceRoles
                     attributes:
-                      code: "INFORMATION_ASSET_OWNER"
-                      name: "Information Asset Owner"
-                      description: "An example of a new governance role"
+                      code: 'INFORMATION_ASSET_OWNER'
+                      name: 'Information Asset Owner'
+                      description: 'An example of a new governance role'
       responses:
         '201':
           description: The new data asset governance role.
@@ -5092,11 +5116,11 @@ paths:
                   value:
                     data:
                       type: dataAssetGovernanceRoles
-                      id: "INFORMATION_ASSET_OWNER"
+                      id: 'INFORMATION_ASSET_OWNER'
                       attributes:
-                        code: "INFORMATION_ASSET_OWNER"
-                        name: "Information Asset Owner"
-                        description: "An example of a new governance role"
+                        code: 'INFORMATION_ASSET_OWNER'
+                        name: 'Information Asset Owner'
+                        description: 'An example of a new governance role'
                       meta:
                         systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
         '400':
@@ -5121,7 +5145,7 @@ paths:
     get:
       operationId: listDistributionTypeValues
       summary: List the distribution types
-      description: "Every distribution type, with its code, name and the other attributes (S19). Reference lists are the same for everyone, so they can be cached for 5 minutes."
+      description: 'Every distribution type, with its code, name and the other attributes (S19). Reference lists are the same for everyone, so they can be cached for 5 minutes.'
       tags:
         - Reference data
       x-roles:
@@ -5144,17 +5168,17 @@ paths:
                   value:
                     data:
                       - type: distributionTypes
-                        id: "API"
+                        id: 'API'
                         attributes:
-                          code: "API"
-                          name: "API"
+                          code: 'API'
+                          name: 'API'
                         meta:
                           systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
                       - type: distributionTypes
-                        id: "EVENT_STREAM"
+                        id: 'EVENT_STREAM'
                         attributes:
-                          code: "EVENT_STREAM"
-                          name: "Event Stream"
+                          code: 'EVENT_STREAM'
+                          name: 'Event Stream'
                         meta:
                           systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
                     meta:
@@ -5174,7 +5198,7 @@ paths:
     post:
       operationId: createDistributionType
       summary: Add a distribution type
-      description: "Adds a distribution type (S19). Its code is unique, exactly as typed, and never changes. Its name is unique in the list, ignoring case. A reference value has no address of its own, so a 201 has no `Location` header."
+      description: 'Adds a distribution type (S19). Its code is unique, exactly as typed, and never changes. Its name is unique in the list, ignoring case. A reference value has no address of its own, so a 201 has no `Location` header.'
       tags:
         - Reference data
       x-roles:
@@ -5192,9 +5216,9 @@ paths:
                   data:
                     type: distributionTypes
                     attributes:
-                      code: "REPORT"
-                      name: "Report"
-                      description: "An example of a new distribution type"
+                      code: 'REPORT'
+                      name: 'Report'
+                      description: 'An example of a new distribution type'
       responses:
         '201':
           description: The new distribution type.
@@ -5208,11 +5232,11 @@ paths:
                   value:
                     data:
                       type: distributionTypes
-                      id: "REPORT"
+                      id: 'REPORT'
                       attributes:
-                        code: "REPORT"
-                        name: "Report"
-                        description: "An example of a new distribution type"
+                        code: 'REPORT'
+                        name: 'Report'
+                        description: 'An example of a new distribution type'
                       meta:
                         systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
         '400':
@@ -5237,7 +5261,7 @@ paths:
     get:
       operationId: listAccessMethodValues
       summary: List the access methods
-      description: "Every access method, with its code, name and the other attributes (S20). Reference lists are the same for everyone, so they can be cached for 5 minutes."
+      description: 'Every access method, with its code, name and the other attributes (S20). Reference lists are the same for everyone, so they can be cached for 5 minutes.'
       tags:
         - Reference data
       x-roles:
@@ -5260,17 +5284,17 @@ paths:
                   value:
                     data:
                       - type: accessMethods
-                        id: "REST_API"
+                        id: 'REST_API'
                         attributes:
-                          code: "REST_API"
-                          name: "REST API"
+                          code: 'REST_API'
+                          name: 'REST API'
                         meta:
                           systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
                       - type: accessMethods
-                        id: "EVENT_BUS"
+                        id: 'EVENT_BUS'
                         attributes:
-                          code: "EVENT_BUS"
-                          name: "Event Bus"
+                          code: 'EVENT_BUS'
+                          name: 'Event Bus'
                         meta:
                           systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
                     meta:
@@ -5290,7 +5314,7 @@ paths:
     post:
       operationId: createAccessMethod
       summary: Add an access method
-      description: "Adds an access method (S20). Its code is unique, exactly as typed, and never changes. Its name is unique in the list, ignoring case. A reference value has no address of its own, so a 201 has no `Location` header."
+      description: 'Adds an access method (S20). Its code is unique, exactly as typed, and never changes. Its name is unique in the list, ignoring case. A reference value has no address of its own, so a 201 has no `Location` header.'
       tags:
         - Reference data
       x-roles:
@@ -5308,9 +5332,9 @@ paths:
                   data:
                     type: accessMethods
                     attributes:
-                      code: "GRAPHQL_API"
-                      name: "GraphQL API"
-                      description: "An example of a new access method"
+                      code: 'GRAPHQL_API'
+                      name: 'GraphQL API'
+                      description: 'An example of a new access method'
       responses:
         '201':
           description: The new access method.
@@ -5324,11 +5348,11 @@ paths:
                   value:
                     data:
                       type: accessMethods
-                      id: "GRAPHQL_API"
+                      id: 'GRAPHQL_API'
                       attributes:
-                        code: "GRAPHQL_API"
-                        name: "GraphQL API"
-                        description: "An example of a new access method"
+                        code: 'GRAPHQL_API'
+                        name: 'GraphQL API'
+                        description: 'An example of a new access method'
                       meta:
                         systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
         '400':
@@ -5353,7 +5377,7 @@ paths:
     get:
       operationId: listDistributionFormatValues
       summary: List the distribution formats
-      description: "Every distribution format, with its code, name and the other attributes (S21). Reference lists are the same for everyone, so they can be cached for 5 minutes."
+      description: 'Every distribution format, with its code, name and the other attributes (S21). Reference lists are the same for everyone, so they can be cached for 5 minutes.'
       tags:
         - Reference data
       x-roles:
@@ -5376,19 +5400,19 @@ paths:
                   value:
                     data:
                       - type: distributionFormats
-                        id: "JSON"
+                        id: 'JSON'
                         attributes:
-                          code: "JSON"
-                          name: "JSON"
-                          mediaType: "application/json"
+                          code: 'JSON'
+                          name: 'JSON'
+                          mediaType: 'application/json'
                         meta:
                           systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
                       - type: distributionFormats
-                        id: "CSV"
+                        id: 'CSV'
                         attributes:
-                          code: "CSV"
-                          name: "CSV"
-                          mediaType: "text/csv"
+                          code: 'CSV'
+                          name: 'CSV'
+                          mediaType: 'text/csv'
                         meta:
                           systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
                     meta:
@@ -5408,7 +5432,7 @@ paths:
     post:
       operationId: createDistributionFormat
       summary: Add a distribution format
-      description: "Adds a distribution format (S21). Its code is unique, exactly as typed, and never changes. Its name is unique in the list, ignoring case. A reference value has no address of its own, so a 201 has no `Location` header."
+      description: 'Adds a distribution format (S21). Its code is unique, exactly as typed, and never changes. Its name is unique in the list, ignoring case. A reference value has no address of its own, so a 201 has no `Location` header.'
       tags:
         - Reference data
       x-roles:
@@ -5426,10 +5450,10 @@ paths:
                   data:
                     type: distributionFormats
                     attributes:
-                      code: "GEOJSON"
-                      name: "GeoJSON"
-                      description: "An example of a new distribution format"
-                      mediaType: "application/geo+json"
+                      code: 'GEOJSON'
+                      name: 'GeoJSON'
+                      description: 'An example of a new distribution format'
+                      mediaType: 'application/geo+json'
       responses:
         '201':
           description: The new distribution format.
@@ -5443,12 +5467,12 @@ paths:
                   value:
                     data:
                       type: distributionFormats
-                      id: "GEOJSON"
+                      id: 'GEOJSON'
                       attributes:
-                        code: "GEOJSON"
-                        name: "GeoJSON"
-                        description: "An example of a new distribution format"
-                        mediaType: "application/geo+json"
+                        code: 'GEOJSON'
+                        name: 'GeoJSON'
+                        description: 'An example of a new distribution format'
+                        mediaType: 'application/geo+json'
                       meta:
                         systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
         '400':
@@ -5473,7 +5497,7 @@ paths:
     get:
       operationId: listAuthenticationMethodValues
       summary: List the authentication methods
-      description: "Every authentication method, with its code, name and the other attributes (S22). Reference lists are the same for everyone, so they can be cached for 5 minutes."
+      description: 'Every authentication method, with its code, name and the other attributes (S22). Reference lists are the same for everyone, so they can be cached for 5 minutes.'
       tags:
         - Reference data
       x-roles:
@@ -5496,17 +5520,17 @@ paths:
                   value:
                     data:
                       - type: authenticationMethods
-                        id: "OAUTH2"
+                        id: 'OAUTH2'
                         attributes:
-                          code: "OAUTH2"
-                          name: "OAuth 2.0"
+                          code: 'OAUTH2'
+                          name: 'OAuth 2.0'
                         meta:
                           systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
                       - type: authenticationMethods
-                        id: "NONE"
+                        id: 'NONE'
                         attributes:
-                          code: "NONE"
-                          name: "None"
+                          code: 'NONE'
+                          name: 'None'
                         meta:
                           systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
                     meta:
@@ -5526,7 +5550,7 @@ paths:
     post:
       operationId: createAuthenticationMethod
       summary: Add an authentication method
-      description: "Adds an authentication method (S22). Its code is unique, exactly as typed, and never changes. Its name is unique in the list, ignoring case. A reference value has no address of its own, so a 201 has no `Location` header."
+      description: 'Adds an authentication method (S22). Its code is unique, exactly as typed, and never changes. Its name is unique in the list, ignoring case. A reference value has no address of its own, so a 201 has no `Location` header.'
       tags:
         - Reference data
       x-roles:
@@ -5544,9 +5568,9 @@ paths:
                   data:
                     type: authenticationMethods
                     attributes:
-                      code: "SAML"
-                      name: "SAML"
-                      description: "An example of a new authentication method"
+                      code: 'SAML'
+                      name: 'SAML'
+                      description: 'An example of a new authentication method'
       responses:
         '201':
           description: The new authentication method.
@@ -5560,11 +5584,11 @@ paths:
                   value:
                     data:
                       type: authenticationMethods
-                      id: "SAML"
+                      id: 'SAML'
                       attributes:
-                        code: "SAML"
-                        name: "SAML"
-                        description: "An example of a new authentication method"
+                        code: 'SAML'
+                        name: 'SAML'
+                        description: 'An example of a new authentication method'
                       meta:
                         systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
         '400':
@@ -5589,7 +5613,7 @@ paths:
     get:
       operationId: listLicenceValues
       summary: List the licences
-      description: "Every licence, with its code, name and the other attributes (S23). Reference lists are the same for everyone, so they can be cached for 5 minutes."
+      description: 'Every licence, with its code, name and the other attributes (S23). Reference lists are the same for everyone, so they can be cached for 5 minutes.'
       tags:
         - Reference data
       x-roles:
@@ -5612,19 +5636,19 @@ paths:
                   value:
                     data:
                       - type: licences
-                        id: "OGL"
+                        id: 'OGL'
                         attributes:
-                          code: "OGL"
-                          name: "Open Government Licence"
-                          versionNumber: "3.0"
-                          reference: "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
+                          code: 'OGL'
+                          name: 'Open Government Licence'
+                          versionNumber: '3.0'
+                          reference: 'https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/'
                         meta:
                           systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
                       - type: licences
-                        id: "NOT_APPLICABLE"
+                        id: 'NOT_APPLICABLE'
                         attributes:
-                          code: "NOT_APPLICABLE"
-                          name: "Not applicable"
+                          code: 'NOT_APPLICABLE'
+                          name: 'Not applicable'
                         meta:
                           systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
                     meta:
@@ -5644,7 +5668,7 @@ paths:
     post:
       operationId: createLicence
       summary: Add a licence
-      description: "Adds a licence (S23). Its code is unique, exactly as typed, and never changes. Its name is unique in the list, ignoring case. A reference value has no address of its own, so a 201 has no `Location` header."
+      description: 'Adds a licence (S23). Its code is unique, exactly as typed, and never changes. Its name is unique in the list, ignoring case. A reference value has no address of its own, so a 201 has no `Location` header.'
       tags:
         - Reference data
       x-roles:
@@ -5662,10 +5686,10 @@ paths:
                   data:
                     type: licences
                     attributes:
-                      code: "CC_BY"
-                      name: "Creative Commons Attribution"
-                      versionNumber: "4.0"
-                      reference: "https://creativecommons.org/licenses/by/4.0/"
+                      code: 'CC_BY'
+                      name: 'Creative Commons Attribution'
+                      versionNumber: '4.0'
+                      reference: 'https://creativecommons.org/licenses/by/4.0/'
       responses:
         '201':
           description: The new licence.
@@ -5679,12 +5703,12 @@ paths:
                   value:
                     data:
                       type: licences
-                      id: "CC_BY"
+                      id: 'CC_BY'
                       attributes:
-                        code: "CC_BY"
-                        name: "Creative Commons Attribution"
-                        versionNumber: "4.0"
-                        reference: "https://creativecommons.org/licenses/by/4.0/"
+                        code: 'CC_BY'
+                        name: 'Creative Commons Attribution'
+                        versionNumber: '4.0'
+                        reference: 'https://creativecommons.org/licenses/by/4.0/'
                       meta:
                         systemCreatedDateTime: '2026-08-01T09:00:00.000Z'
         '400':
@@ -5732,15 +5756,15 @@ paths:
                   value:
                     data:
                       - type: updateFrequencies
-                        id: "DAILY"
+                        id: 'DAILY'
                         attributes:
-                          code: "DAILY"
-                          name: "Daily"
+                          code: 'DAILY'
+                          name: 'Daily'
                       - type: updateFrequencies
-                        id: "WEEKLY"
+                        id: 'WEEKLY'
                         attributes:
-                          code: "WEEKLY"
-                          name: "Weekly"
+                          code: 'WEEKLY'
+                          name: 'Weekly'
                     meta:
                       total: 2
         '400':
@@ -5782,17 +5806,17 @@ paths:
                   value:
                     data:
                       - type: relationshipTypes
-                        id: "DERIVED_FROM"
+                        id: 'DERIVED_FROM'
                         attributes:
-                          code: "DERIVED_FROM"
-                          name: "Derived from"
-                          description: "Derived from the target"
+                          code: 'DERIVED_FROM'
+                          name: 'Derived from'
+                          description: 'Derived from the target'
                       - type: relationshipTypes
-                        id: "REPLACED_BY"
+                        id: 'REPLACED_BY'
                         attributes:
-                          code: "REPLACED_BY"
-                          name: "Replaced by"
-                          description: "Replaced by the target"
+                          code: 'REPLACED_BY'
+                          name: 'Replaced by'
+                          description: 'Replaced by the target'
                     meta:
                       total: 2
         '400':
@@ -5834,15 +5858,15 @@ paths:
                   value:
                     data:
                       - type: securityClassifications
-                        id: "OFFICIAL"
+                        id: 'OFFICIAL'
                         attributes:
-                          code: "OFFICIAL"
-                          name: "OFFICIAL"
+                          code: 'OFFICIAL'
+                          name: 'OFFICIAL'
                       - type: securityClassifications
-                        id: "OFFICIAL_SENSITIVE"
+                        id: 'OFFICIAL_SENSITIVE'
                         attributes:
-                          code: "OFFICIAL_SENSITIVE"
-                          name: "OFFICIAL-SENSITIVE"
+                          code: 'OFFICIAL_SENSITIVE'
+                          name: 'OFFICIAL-SENSITIVE'
                     meta:
                       total: 2
         '400':
@@ -6487,7 +6511,7 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorDocument'
     IdMismatch:
-      description: '`ID_MISMATCH`: the body''s `type` isn''t the one this address takes.'
+      description: "`ID_MISMATCH`: the body's `type` isn't the one this address takes."
       x-error-codes:
         - ID_MISMATCH
       content:
@@ -6532,7 +6556,7 @@ components:
                     source:
                       pointer: /data/attributes/code
     RetiredIsReadOnly:
-      description: '`RETIRED_IS_READ_ONLY`: a retired data asset can''t change.'
+      description: "`RETIRED_IS_READ_ONLY`: a retired data asset can't change."
       x-error-codes:
         - RETIRED_IS_READ_ONLY
       content:

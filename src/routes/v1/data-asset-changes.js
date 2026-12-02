@@ -1,6 +1,8 @@
 import Joi from 'joi'
 
+import { httpStatus } from '#/common/constants/http-status.js'
 import { dataAssetChangeResource } from '#/json-api/data-asset-change-resource.js'
+import { isNotModified } from '#/json-api/entity-tags.js'
 import {
   pageLinksAndMeta,
   pageQueryParameters,
@@ -22,6 +24,16 @@ const CHANGES_READ = 'data-asset-changes-read'
 
 async function readChangeHistory(request, h) {
   const { dataAsset } = await managedDataAsset(request)
+
+  // Before anyone's name is read from Microsoft Entra ID or recorded as
+  // provided, because a 304, and Hapi's answer to HEAD, send nothing
+  if (isNotModified(request, dataAsset.systemRevisionNumber)) {
+    return dataAssetResponse(h, dataAsset, null).code(httpStatus.notModified)
+  }
+  if (request.method === 'head') {
+    return dataAssetResponse(h, dataAsset, null).code(httpStatus.ok)
+  }
+
   const page = requestedPage(request.query)
   const { total, entries } = await listDataAssetChanges(
     request.db,
