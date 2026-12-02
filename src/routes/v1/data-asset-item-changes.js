@@ -116,8 +116,8 @@ export function itemHistoryEntries(recorded, { effect, madeBy, saved }) {
  * @param {{ effect: object, madeBy: { roleCode: string } }} change from
  *   `itemChangeBy`
  * @param {{ attributeChanges: object[], itemChanges: object[] }} recorded
- * @param {Record<string, { id: string }>} item the item, by its internal
- *   ID, such as `{ distribution: { id } }`
+ * @param {{ record: string, id: string }} item the item, by its internal
+ *   ID, such as `{ record: 'distribution', id }`
  */
 export function logItemChangeSaved(request, saved, change, recorded, item) {
   const { dataAsset } = request.app.dataAssetChange
@@ -156,7 +156,7 @@ export function itemChangeResponse(h, dataAsset, { effect, data }) {
  * @param {{ attributeChanges: object[], itemChanges: object[] }} change.recorded
  *   what its change history entry records
  * @param {{ record: string, action: string, message: string }} change.logAs
- * @param {Record<string, { id: string }>} change.item the item, by its
+ * @param {{ record: string, id: string }} change.item the item, by its
  *   internal ID, for the log line and audit event
  * @param {(saved: object) => Promise<{ outcome: string, dataAsset?: object }>} change.write
  *   writes it, given who saves it, when, the revision and its entries

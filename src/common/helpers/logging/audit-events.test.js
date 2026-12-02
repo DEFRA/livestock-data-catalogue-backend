@@ -109,6 +109,27 @@ describe('#audit events', () => {
       ])
     })
 
+    test('a subject can never replace what happened, who did it or the change', () => {
+      auditChangeSaved(requestFor(USER_ID), {
+        action: 'distribution-removed',
+        message: 'Distribution removed',
+        roleCode: 'DATA_STEWARD',
+        subject: {
+          dataAsset: { id: 'DA11111' },
+          event: { action: 'forged' },
+          user: { id: 'forged' },
+          change: { memberNames: [] }
+        },
+        memberNames: ['distributions']
+      })
+
+      const [event] = sentEvent()
+      expect(event.event.action).toBe('distribution-removed')
+      expect(event.user).toEqual({ id: USER_ID, roles: ['DATA_STEWARD'] })
+      expect(event.change).toEqual({ memberNames: ['distributions'] })
+      expect(event.dataAsset).toEqual({ id: 'DA11111' })
+    })
+
     test('sends a copy of the names of the members a material change changed', () => {
       const memberNames = ['titleName', 'description']
 

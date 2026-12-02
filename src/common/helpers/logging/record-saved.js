@@ -1,5 +1,23 @@
 import { auditChangeSaved } from '#/common/helpers/logging/audit-events.js'
 
+// The items a data asset holds that a change can name, each as its own
+// field of the log line and audit event. A fixed list, so an item can
+// never take the place of the record, the event, who saved it or the
+// change (threat model T46)
+const ITEM_RECORDS = Object.freeze(['distribution', 'dataAssetRelationship'])
+
+function itemSubject(item) {
+  if (item === undefined) {
+    return {}
+  }
+  if (!ITEM_RECORDS.includes(item.record)) {
+    throw new TypeError(
+      `An item is one of ${ITEM_RECORDS.join(', ')}, named by its ID`
+    )
+  }
+  return { [item.record]: { id: item.id } }
+}
+
 /**
  * Reports a record created or changed through the API, with only its
  * internal ID, such as `{ organisation: { id } }`.
@@ -22,10 +40,10 @@ import { auditChangeSaved } from '#/common/helpers/logging/audit-events.js'
  *   acted in, such as `CATALOGUE_ADMINISTRATOR`
  * @param {string} id the record's internal ID, as text, or a data asset's
  *   identifier
- * @param {{ memberNames?: string[], item?: Record<string, { id: string }> }} [change]
+ * @param {{ memberNames?: string[], item?: { record: 'distribution' | 'dataAssetRelationship', id: string } }} [change]
  *   for a material change to a data asset, the API names of the members it
  *   changed; and for a change to an item a data asset holds, the item by
- *   its internal ID, such as `{ distribution: { id } }`
+ *   its internal ID, such as `{ record: 'distribution', id }`
  */
 export function logRecordSaved(
   request,
@@ -33,17 +51,17 @@ export function logRecordSaved(
   id,
   { memberNames, item } = {}
 ) {
-  const subject = { [record]: { id }, ...item }
+  const subject = { ...itemSubject(item), [record]: { id } }
 
   request.logger.info(
     {
+      ...subject,
       event: {
         category: ['database'],
         type: ['change'],
         action,
         outcome: 'success'
-      },
-      ...subject
+      }
     },
     message
   )

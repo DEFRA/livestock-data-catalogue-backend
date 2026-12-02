@@ -79,6 +79,8 @@ export function auditChangeSaved(
   send(
     request,
     {
+      // First, so the event's own fields always win
+      ...subject,
       event: {
         category: ['database'],
         type: ['change'],
@@ -86,7 +88,6 @@ export function auditChangeSaved(
         outcome: 'success'
       },
       user: { id: userIdOf(request), roles: [roleCode] },
-      ...subject,
       ...(memberNames && { change: { memberNames: [...memberNames] } })
     },
     message

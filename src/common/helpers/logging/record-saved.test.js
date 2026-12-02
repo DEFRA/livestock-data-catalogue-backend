@@ -14,6 +14,13 @@ const CREATED = Object.freeze({
   roleCode: 'CATALOGUE_ADMINISTRATOR'
 })
 
+const ITEM_REMOVED = Object.freeze({
+  record: 'dataAsset',
+  action: 'distribution-removed',
+  message: 'Distribution removed',
+  roleCode: 'DATA_STEWARD'
+})
+
 function requestFor(userId) {
   return {
     auth: { credentials: { user: { id: userId } } },
@@ -86,20 +93,10 @@ describe('#logRecordSaved', () => {
   test('names the item a change to a data asset’s items saved, by its ID, in the log line and the audit event', () => {
     const request = requestFor(USER_ID)
 
-    logRecordSaved(
-      request,
-      {
-        record: 'dataAsset',
-        action: 'distribution-removed',
-        message: 'Distribution removed',
-        roleCode: 'DATA_STEWARD'
-      },
-      'DA11111',
-      {
-        memberNames: ['distributions'],
-        item: { distribution: { id: RECORD_ID } }
-      }
-    )
+    logRecordSaved(request, ITEM_REMOVED, 'DA11111', {
+      memberNames: ['distributions'],
+      item: { record: 'distribution', id: RECORD_ID }
+    })
 
     expect(request.logger.info.mock.calls[0][0]).toMatchObject({
       dataAsset: { id: 'DA11111' },
@@ -111,4 +108,19 @@ describe('#logRecordSaved', () => {
       change: { memberNames: ['distributions'] }
     })
   })
+
+  test.each([['dataAsset'], ['event'], ['user'], ['change'], ['keyword']])(
+    'refuses an item recorded as %j, so it can never replace a field of the line or the event, and logs nothing',
+    (record) => {
+      const request = requestFor(USER_ID)
+
+      expect(() =>
+        logRecordSaved(request, ITEM_REMOVED, 'DA11111', {
+          item: { record, id: RECORD_ID }
+        })
+      ).toThrow(TypeError)
+      expect(request.logger.info).not.toHaveBeenCalled()
+      expect(audit).not.toHaveBeenCalled()
+    }
+  )
 })

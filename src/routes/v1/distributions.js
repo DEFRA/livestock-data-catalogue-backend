@@ -87,7 +87,7 @@ const REMOVED = Object.freeze({
 })
 
 function itemOf({ id }) {
-  return { distribution: { id } }
+  return { record: 'distribution', id }
 }
 
 function nameInUseError() {

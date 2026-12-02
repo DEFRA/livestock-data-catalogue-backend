@@ -88,6 +88,7 @@ const RELATIONSHIP_ADDRESS_PARAMETERS = ADDRESS_PARAMETERS.keys({
 // One line, and one audit event, for each relationship added or removed,
 // with only the data asset's identifier, the relationship's ID, and the
 // member names of a material change (`logRecordSaved`)
+const RELATIONSHIP_RECORD = 'dataAssetRelationship'
 const ADDED = Object.freeze({
   record: 'dataAsset',
   action: 'data-asset-relationship-added',
@@ -225,7 +226,8 @@ const addRoute = {
       }
     )
     logItemChangeSaved(request, ADDED, change, recorded, {
-      dataAssetRelationship: { id: relationship.id }
+      record: RELATIONSHIP_RECORD,
+      id: relationship.id
     })
 
     return itemChangeResponse(h, dataAsset, {
@@ -271,7 +273,8 @@ const removeRoute = {
       })
     )
     logItemChangeSaved(request, REMOVED, change, recorded, {
-      dataAssetRelationship: { id: relationshipId }
+      record: RELATIONSHIP_RECORD,
+      id: removed.id
     })
 
     // A change inside a data asset, so 200 with `meta`, not 204 (A5)
