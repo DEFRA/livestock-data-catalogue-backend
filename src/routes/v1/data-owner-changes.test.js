@@ -411,6 +411,17 @@ describe('#data assets: change the Data Owner (S17, D39)', () => {
       expect(codesOf(withId)).toEqual(['READ_ONLY'])
     })
 
+    test('a new Data Owner linkage id over 200 characters gets 400 TOO_LONG', async () => {
+      const response = await changeOwner(identifiers.draft, {
+        personId: 'a'.repeat(201)
+      })
+
+      expect(response.statusCode).toBe(400)
+      expect(errorsOf(response)).toEqual([
+        ['TOO_LONG', '/data/relationships/newDataOwner/data/id']
+      ])
+    })
+
     test('a missing date gets 400 REQUIRED', async () => {
       const document = dataOwnerChangeDocument({
         personId: seeded.personIds.otherSteward,

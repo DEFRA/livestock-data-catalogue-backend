@@ -2420,7 +2420,8 @@ paths:
               asset, so it must have a data steward. Add another data steward before you
               end this one"
             - `DEPRECATED_DATA_OWNER_GAP`: "The new data owner must start the day after
-              [owner] stops, because catalogue users can still see this data asset"
+              the current data owner stops, because catalogue users can still see this
+              data asset". It never names the person
             - `RETIRED_IS_READ_ONLY`: a retired data asset can't change
             - `ID_MISMATCH`: the body's `type` or `id` isn't the address's
           x-error-codes:
@@ -2554,7 +2555,8 @@ paths:
               same date, in an assignment that was withdrawn (the person, role and
               start date are its key)
             - `DEPRECATED_DATA_OWNER_GAP`: "The new data owner must start the day after
-              [owner] stops, because catalogue users can still see this data asset"
+              the current data owner stops, because catalogue users can still see this
+              data asset". It never names the person
             - `LIST_FULL`: "A data asset can have up to 200 assignments"
             - `RETIRED_IS_READ_ONLY`: a retired data asset can't change
             - `ID_MISMATCH`: the body's `type` isn't `dataOwnerChanges`
@@ -6265,11 +6267,14 @@ components:
                     source:
                       pointer: /data/attributes/accessReference
     InvalidGovernanceDocument:
-      description: The request isn't valid, or a date isn't a real calendar date.
+      description: >-
+        The request isn't valid, a linkage's type or ID is too long, or a date isn't a
+        real calendar date.
       x-error-codes:
         - INVALID_DOCUMENT
         - UNKNOWN_MEMBER
         - REQUIRED
+        - TOO_LONG
         - NOT_A_DATE
         - NOT_A_REAL_DATE
         - INVALID_FORMAT

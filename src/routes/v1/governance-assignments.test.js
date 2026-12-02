@@ -832,6 +832,37 @@ describe('#data assets: governance assignments (S17, BQ13, BQ26)', () => {
       expect(response.statusCode).toBe(400)
     })
 
+    test.each([
+      ['a type over 50 characters', { type: 'a'.repeat(51) }],
+      ['an id over 200 characters', { id: 'a'.repeat(201) }]
+    ])('%s gets 400 TOO_LONG', async (_scenario, data) => {
+      const response = await checked(
+        change(identifiers.draft, itemIds.steward, undefined, {
+          payload: periodChangeDocument(ASSIGNMENTS_TYPE, itemIds.steward, {
+            attributes: { effectiveToDate: daysFromToday(1) },
+            data
+          })
+        }),
+        CHANGE
+      )
+
+      expect(response.statusCode).toBe(400)
+      expect(codesOf(response)).toEqual(['TOO_LONG'])
+    })
+
+    test('a person linkage id over 200 characters gets 400 TOO_LONG', async () => {
+      const response = await checked(
+        add(
+          identifiers.draft,
+          newAssignmentDocument({ personId: 'a'.repeat(201) })
+        ),
+        ADD
+      )
+
+      expect(response.statusCode).toBe(400)
+      expect(codesOf(response)).toEqual(['TOO_LONG'])
+    })
+
     test('a body whose type or id isn’t the address’s gets 409 ID_MISMATCH', async () => {
       const otherType = await checked(
         change(identifiers.draft, itemIds.steward, undefined, {
