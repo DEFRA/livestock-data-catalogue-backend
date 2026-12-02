@@ -1,13 +1,16 @@
 import { freeLock, waitForLock } from '#/common/helpers/mongo-lock.js'
 import { isDataAssetIdentifier } from '#/domain/identifiers.js'
-import { canSee } from '#/domain/permissions.js'
-import { withEntityTag } from '#/json-api/entity-tags.js'
+import { canManage, canSee } from '#/domain/permissions.js'
+import { matchingRevision, withEntityTag } from '#/json-api/entity-tags.js'
 import { errorObject, jsonApiError } from '#/json-api/errors.js'
+import { publicationStates } from '#/reference-data/internal-codes.js'
+import { todayInLondon } from '#/repositories/business-dates.js'
 import {
   dataAssetLockName,
   findDataAsset,
   findDataAssetsByIdentifiers
 } from '#/repositories/data-assets.js'
+import { catalogueUserOf } from '#/routes/v1/data-asset-requests.js'
 
 // What every route at a data asset's address shares: finding the data
 // asset the user can see, the database a write needs, the lock on a data
@@ -64,11 +67,15 @@ export function databaseOf(request) {
  * @returns {Promise<object>}
  */
 export async function visibleDataAsset(request, user, today, options) {
-  const dataAsset = await findDataAsset(
-    request.db,
-    request.params.dataAssetIdentifier,
-    options
-  )
+  const identifier = request.params.dataAssetIdentifier
+
+  // Checked here too, because a change looks before Hapi validates the
+  // address
+  if (!isDataAssetIdentifier(identifier)) {
+    throw notFoundError()
+  }
+
+  const dataAsset = await findDataAsset(request.db, identifier, options)
 
   if (!dataAsset || !canSee(user, dataAsset, today)) {
     throw notFoundError()
@@ -131,4 +138,35 @@ export async function withDataAssetLock(request, identifier, work) {
   } finally {
     await freeLock(lock, request.logger, IDENTIFIER_LOCK_NOT_FREED)
   }
+}
+
+/**
+ * A route extension (`onPostAuth`) for every change at a data asset's
+ * address: the rules, section 5, steps 1 to 3, before the body is checked,
+ * so someone who can't change the data asset is never told what's wrong
+ * with their request. The data asset exists and the user can see it, else
+ * 404; they manage it, else 403 FORBIDDEN; it isn't retired, else 409
+ * RETIRED_IS_READ_ONLY; and `If-Match` holds its revision, else 428 or 412
+ * (A6). The user, today's date in London, the data asset and its revision
+ * are left in `request.app.dataAssetChange` for the handler.
+ * @param {import('@hapi/hapi').Request} request
+ * @param {import('@hapi/hapi').ResponseToolkit} h
+ */
+export async function assertMayChangeDataAsset(request, h) {
+  const user = await catalogueUserOf(request)
+  const today = todayInLondon(new Date())
+  const dataAsset = await visibleDataAsset(request, user, today, {
+    forChange: true
+  })
+
+  if (!canManage(user, dataAsset, today)) {
+    throw refusedError('FORBIDDEN')
+  }
+  if (dataAsset.publicationStateCode === publicationStates.retired) {
+    throw refusedError('RETIRED_IS_READ_ONLY')
+  }
+  const revision = matchingRevision(request, dataAsset.systemRevisionNumber)
+
+  request.app.dataAssetChange = { user, today, dataAsset, revision }
+  return h.continue
 }

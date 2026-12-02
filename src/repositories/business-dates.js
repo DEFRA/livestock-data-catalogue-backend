@@ -29,14 +29,32 @@ function utcMidnight(year, month, day) {
  * @returns {Date}
  */
 export function businessDateFromText(text) {
-  const parts = BUSINESS_DATE_PATTERN.exec(text)
-  const date = parts && utcMidnight(...parts.slice(1).map(Number))
+  const date = realDateOf(text)
 
-  if (date?.toISOString().slice(0, BUSINESS_DATE_TEXT_LENGTH) !== text) {
+  if (!date) {
     throw new TypeError('A business date must be a real date as YYYY-MM-DD')
   }
 
   return date
+}
+
+// The date text names, or `null` if it isn't a real date as YYYY-MM-DD
+function realDateOf(text) {
+  const parts = BUSINESS_DATE_PATTERN.exec(text)
+  const date = parts && utcMidnight(...parts.slice(1).map(Number))
+
+  return date?.toISOString().slice(0, BUSINESS_DATE_TEXT_LENGTH) === text
+    ? date
+    : null
+}
+
+/**
+ * Whether text is a real calendar date as YYYY-MM-DD, so 2026-02-30 isn't.
+ * @param {string} text
+ * @returns {boolean}
+ */
+export function isRealBusinessDate(text) {
+  return realDateOf(text) !== null
 }
 
 /**

@@ -35,9 +35,29 @@ const READ_ONLY_RELATIONSHIPS = Object.freeze([
   'dataAssetRelationships'
 ])
 
-function letThrough(names) {
+/**
+ * Lets members through Joi in any form, so the route can refuse them with
+ * their own code rather than 400 UNKNOWN_MEMBER.
+ * @param {readonly string[]} names
+ * @returns {Record<string, Joi.Schema>}
+ */
+export function letThrough(names) {
   return Object.fromEntries(names.map((name) => [name, Joi.any()]))
 }
+
+/** The attributes only the service sets (rules, section 5.3). */
+export const SERVICE_SET_ATTRIBUTE_NAMES = Object.freeze(
+  Object.keys(SERVICE_SET_ATTRIBUTES)
+)
+
+/**
+ * The publication state and the relationships that change through their
+ * own addresses (rules, section 5.3).
+ */
+export const SERVICE_SET_RELATIONSHIP_NAMES = Object.freeze([
+  PUBLICATION_STATE,
+  ...READ_ONLY_RELATIONSHIPS
+])
 
 /**
  * The Joi schema for a new data asset: its title, description and owning
@@ -53,14 +73,14 @@ export const NEW_DATA_ASSET = Joi.object({
     attributes: Joi.object({
       titleName: requestFields.name.required(),
       description: requestFields.text.required(),
-      ...letThrough(Object.keys(SERVICE_SET_ATTRIBUTES))
+      ...letThrough(SERVICE_SET_ATTRIBUTE_NAMES)
     }).required(),
     relationships: Joi.object({
       [ORGANISATION]: toOneRelationship(
         collectionNames.organisations,
         Joi.string().allow('')
       ).required(),
-      ...letThrough([PUBLICATION_STATE, ...READ_ONLY_RELATIONSHIPS])
+      ...letThrough(SERVICE_SET_RELATIONSHIP_NAMES)
     }).required()
   }).required()
 }).required()
@@ -69,8 +89,13 @@ function refusal(code, pointer) {
   return errorObject(code, { source: { pointer } })
 }
 
-// The 403 for each member only the service sets that the request sends
-function serviceSetRefusals({ attributes, relationships }) {
+/**
+ * The 403 for each member only the service sets that a request sends, all
+ * at once (rules, section 5.3).
+ * @param {{ attributes: object, relationships: object }} members
+ * @returns {object[]} JSON:API error objects
+ */
+export function serviceSetRefusals({ attributes, relationships }) {
   const refusals = Object.entries(SERVICE_SET_ATTRIBUTES)
     .filter(([name]) => Object.hasOwn(attributes, name))
     .map(([name, code]) => refusal(code, `/data/attributes/${name}`))

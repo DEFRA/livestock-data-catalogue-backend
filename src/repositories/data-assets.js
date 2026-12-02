@@ -2,6 +2,7 @@ import { ReadPreference } from 'mongodb'
 
 import { MAX_DATA_ASSET_LIST_ITEMS } from '#/common/constants/limits.js'
 import { collectionNames } from '#/database/collection-names.js'
+import { CHANGEABLE_MEMBERS } from '#/domain/data-asset-changes.js'
 import { newDataAsset } from '#/domain/data-asset-creation.js'
 import { isDataAssetIdentifier } from '#/domain/identifiers.js'
 import { creationChanges, historyEntry } from '#/domain/material-changes.js'
@@ -12,9 +13,14 @@ import {
 } from '#/reference-data/internal-codes.js'
 import {
   addDataAssetChange,
+  addDataAssetChanges,
   deleteDataAssetChanges
 } from '#/repositories/data-asset-changes.js'
-import { toDataAsset } from '#/repositories/data-asset-documents.js'
+import {
+  toDataAsset,
+  toStoredEntry,
+  toStoredFields
+} from '#/repositories/data-asset-documents.js'
 import { isDuplicateKeyOn } from '#/repositories/duplicate-keys.js'
 import { idFromText, idToText, newId } from '#/repositories/ids.js'
 import {
@@ -27,7 +33,11 @@ import {
   onlyShownFields,
   shownFieldsProjection
 } from '#/repositories/shown-fields.js'
-import { createdAndUpdatedAttributes } from '#/repositories/system-attributes.js'
+import {
+  createdAndUpdatedAttributes,
+  revisionOutcomes,
+  updateAtRevision
+} from '#/repositories/system-attributes.js'
 import {
   isUnknownCommitOutcome,
   writeWithFollowUp
@@ -39,6 +49,8 @@ import {
 // case, in any publication state, which the unique index enforces.
 
 const TITLE_NAME = 'titleName'
+// A saved change is the next revision
+const NEXT_REVISION = 1
 
 // Every business field the API can show: never who created or changed it,
 // or its search words
@@ -103,9 +115,30 @@ const LOCK_PREFIX = 'data-asset-identifier:'
 export const dataAssetOutcomes = Object.freeze({
   deleted: 'DELETED',
   linked: 'LINKED',
-  notFound: 'NOT_FOUND',
-  revisionMismatch: 'REVISION_MISMATCH'
+  notFound: revisionOutcomes.notFound,
+  revisionMismatch: revisionOutcomes.revisionMismatch,
+  updated: revisionOutcomes.updated,
+  titleNameInUse: 'TITLE_NAME_IN_USE'
 })
+
+// The fields a change to a data asset's details may set: its changeable
+// members, the publication state when a material change sends it back to
+// Draft, and the search words made from its title, description and
+// keywords. The Metadata Date is set on every change
+const CHANGEABLE_FIELDS = new Set([
+  ...CHANGEABLE_MEMBERS.map(({ field }) => field),
+  'publicationStateCode',
+  'systemSearchWords',
+  'systemSearchTitleWords',
+  'systemSearchKeywordWords'
+])
+// The fields a change may remove: never the title or description, which
+// are needed to save
+const REMOVABLE_FIELDS = new Set(
+  CHANGEABLE_MEMBERS.map(({ field }) => field).filter(
+    (field) => field !== TITLE_NAME && field !== 'description'
+  )
+)
 
 function dataAssets(db) {
   return db.collection(collectionNames.dataAssets)
@@ -140,13 +173,25 @@ export function dataAssetLockName(identifier) {
  * Read from the primary, so a title taken a moment ago is found.
  * @param {import('mongodb').Db} db
  * @param {string} titleName
+ * @param {{ exceptIdentifier?: string }} [options] a data asset to leave
+ *   out, such as the one being renamed, which can change its title's case
  * @returns {Promise<boolean>}
  */
-export async function isTitleNameInUse(db, titleName) {
+export async function isTitleNameInUse(
+  db,
+  titleName,
+  { exceptIdentifier } = {}
+) {
   assertText(titleName)
+  if (exceptIdentifier !== undefined) {
+    assertIdentifier(exceptIdentifier)
+  }
 
   const found = await dataAssets(db).countDocuments(
-    { [TITLE_NAME]: titleName },
+    {
+      [TITLE_NAME]: titleName,
+      ...(exceptIdentifier && { identifier: { $ne: exceptIdentifier } })
+    },
     caseInsensitiveQueryOptions({
       limit: 1,
       readPreference: ReadPreference.PRIMARY
@@ -288,9 +333,9 @@ function newDocumentAndEntry(draft, { userId, now, roleCode }) {
 
 // After a commit whose outcome is unknown: from the primary, and only what
 // a majority has, so a write that could still roll back isn't counted
-async function exists(db, id) {
+async function exists(db, filter) {
   const found = await dataAssets(db).countDocuments(
-    { _id: id },
+    filter,
     primaryQueryOptions({ limit: 1, readConcern: { level: 'majority' } })
   )
   return found > 0
@@ -301,7 +346,8 @@ async function exists(db, id) {
 // nothing (`ifUnknown.changes`), such as a delete refused because a data
 // asset links to the draft, nothing was at stake, so that's the answer.
 // Otherwise only the main write's record is looked for (its follow-up was
-// in the same transaction), and if the look shows the change was saved,
+// in the same transaction): by its ID, or by `ifUnknown.filter`, such as
+// the revision a change saved. If the look shows the change was saved,
 // the answer is what the write decided. If not, or if the write itself
 // failed, the error is thrown, so the user is told it failed and can try
 // again
@@ -326,7 +372,9 @@ async function writeAndConfirm(database, { id, writes, ifUnknown }) {
       return decided
     }
 
-    const saved = (await exists(database.db, id)) === ifUnknown.savedWhenFound
+    const saved =
+      (await exists(database.db, ifUnknown.filter ?? { _id: id })) ===
+      ifUnknown.savedWhenFound
     database.logger.warn(
       {
         event: {
@@ -468,4 +516,105 @@ export async function deleteDraftDataAsset(database, draft) {
         'A draft was deleted without a transaction, but its change history could not be: remove the dataAssetChanges entries for record.id'
     }
   })
+}
+
+function assertChangeable(set, unset) {
+  if (
+    !Object.keys(set).every((field) => CHANGEABLE_FIELDS.has(field)) ||
+    !unset.every((field) => REMOVABLE_FIELDS.has(field))
+  ) {
+    throw new TypeError(
+      "A change can only set or remove a data asset's details"
+    )
+  }
+}
+
+function isUpdated(written) {
+  return written.outcome === dataAssetOutcomes.updated
+}
+
+/**
+ * Changes a data asset's details only if it's still at the revision the
+ * user last read (BD7), sets its Metadata Date, and adds its change
+ * history entries, all or none where MongoDB runs transactions
+ * (`writeWithFollowUp`; rules, section 5, steps 13 and 14). A title
+ * another data asset has, ignoring case, isn't saved: the unique index
+ * decides when 2 saves take it at once. If the commit's outcome is
+ * unknown, it looks for the revision this change saved, and only answers
+ * that it was saved if it finds it.
+ * @param {{ db: import('mongodb').Db, client: import('mongodb').MongoClient, transactionsSupported: boolean, logger: object }} database
+ * @param {object} change
+ * @param {string} change.id its internal ID, as text
+ * @param {number} change.revision the revision the user last read
+ * @param {Record<string, unknown>} change.set the fields to give new
+ *   values, with internal IDs as text
+ * @param {string[]} change.unset the optional fields to remove
+ * @param {Date} change.today its new Metadata Date
+ * @param {object[]} change.entries its change history entries, if any,
+ *   from `historyEntry`, with internal IDs as text
+ * @param {string} change.userId the user's Entra Object ID
+ * @param {Date} change.now
+ * @returns {Promise<{ outcome: string, dataAsset?: object }>}
+ */
+export async function changeDataAsset(
+  database,
+  { id, revision, set, unset, today, entries, userId, now }
+) {
+  assertChangeable(set, unset)
+
+  const { db } = database
+  const internalId = idFromText(id)
+  const update = {
+    $set: { ...toStoredFields(set), metadataDate: today },
+    ...(unset.length > 0 && {
+      $unset: Object.fromEntries(unset.map((field) => [field, '']))
+    })
+  }
+  const storedEntries = entries.map(toStoredEntry)
+
+  try {
+    const { outcome, document } = await writeAndConfirm(database, {
+      id: internalId,
+      ifUnknown: {
+        savedWhenFound: true,
+        changes: isUpdated,
+        filter: {
+          _id: internalId,
+          systemRevisionNumber: revision + NEXT_REVISION,
+          systemUpdatedByUserId: userId,
+          systemUpdatedDateTime: now
+        }
+      },
+      writes: {
+        write: (session) =>
+          updateAtRevision(dataAssets(db), {
+            id: internalId,
+            revision,
+            update,
+            userId,
+            now,
+            session
+          }),
+        followUp: async (session, written) => {
+          if (isUpdated(written) && storedEntries.length > 0) {
+            await addDataAssetChanges(db, internalId, storedEntries, {
+              session
+            })
+          }
+        }
+      }
+    })
+
+    return document
+      ? {
+          outcome,
+          dataAsset: toDataAsset(onlyShownFields(document, SHOWN_FIELDS))
+        }
+      : { outcome }
+  } catch (error) {
+    if (isDuplicateKeyOn(error, TITLE_NAME)) {
+      return { outcome: dataAssetOutcomes.titleNameInUse }
+    }
+    throw error
+  }
 }

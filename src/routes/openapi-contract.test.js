@@ -14,7 +14,6 @@ import {
 const NOT_BUILT_YET = new Set([
   // B10: change a data asset's details, keywords, information assets and
   // relationships
-  'updateDataAsset',
   'createDataAssetRelationship',
   'deleteDataAssetRelationship',
   // B11: distributions and data services

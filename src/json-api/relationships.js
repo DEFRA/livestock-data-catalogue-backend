@@ -1,6 +1,6 @@
 import Joi from 'joi'
 
-import { notRemovable } from '#/json-api/request-fields.js'
+import { notRemovable, reportAs } from '#/json-api/request-fields.js'
 
 /**
  * The Joi schema for a to-one relationship in a request body:
@@ -24,6 +24,45 @@ export function toOneRelationship(type, id, { removable = false } = {}) {
       ? linkage.allow(null).required()
       : notRemovable(linkage).required()
   })
+}
+
+/**
+ * The Joi schema for a to-many relationship in a request body:
+ * `{ data: [{ type, id }, …] }`, with the related resources' type, which a
+ * change replaces in full (API, section 4.1). An empty list removes every
+ * link. A list longer than `maxItems` gets 400 TOO_MANY_ITEMS, or the Joi
+ * error type `tooManyType` gives, so its error can use the story's words.
+ * @param {string} type the related resources' type, such as `categories`
+ * @param {Joi.Schema} id the rules for each linkage's `id`
+ * @param {{ maxItems: number, tooManyType?: string }} limit
+ * @returns {Joi.ObjectSchema}
+ */
+export function toManyRelationship(type, id, { maxItems, tooManyType }) {
+  const linkage = Joi.object({
+    type: Joi.string().valid(type).required(),
+    id: id.required()
+  })
+  const list = Joi.array().items(linkage).max(maxItems)
+  const data = tooManyType
+    ? list
+        .messages({ [tooManyType]: '{{#label}} has too many items' })
+        .error(reportAs({ 'array.max': tooManyType }))
+    : list
+
+  return Joi.object({ data: data.required() })
+}
+
+/**
+ * The IDs a to-many relationship links to, each once, in the order first
+ * given, or `undefined` when the request doesn't send the relationship.
+ * Repeats are saved once, with no error (rules, section 5, step 6).
+ * @param {Record<string, { data: { id: string }[] }>} relationships
+ * @param {string} name
+ * @returns {string[] | undefined}
+ */
+export function linkedIds(relationships, name) {
+  const relationship = relationships[name]
+  return relationship && [...new Set(relationship.data.map(({ id }) => id))]
 }
 
 /**

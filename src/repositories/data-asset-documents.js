@@ -1,4 +1,4 @@
-import { idToText } from '#/repositories/ids.js'
+import { idFromText, idToText } from '#/repositories/ids.js'
 
 // A data asset as the routes and rules use it: internal IDs as text, each
 // embedded item's `_id` as its `id`, and every other value as stored, such
@@ -66,5 +66,63 @@ export function toDataAsset({ _id, ...fields }) {
         converted(name, value)
       ])
     )
+  }
+}
+
+// The members of a change history entry that link to a record by internal
+// ID (rules, section 4; A9)
+const ID_MEMBERS = new Set([
+  'organisation',
+  'creator',
+  'lastReviewedBy',
+  'approvedBy',
+  'deliveryGroup',
+  'informationAsset'
+])
+
+function storedId(value) {
+  return typeof value === 'string' ? idFromText(value) : value
+}
+
+/**
+ * A data asset's fields as they're stored, from how the routes and rules
+ * use them: internal IDs, including keywords', as BSON UUIDs, which throws
+ * a TypeError for anything but an internal ID, as text.
+ * @param {Record<string, unknown>} fields
+ * @returns {Record<string, unknown>}
+ */
+export function toStoredFields(fields) {
+  return Object.fromEntries(
+    Object.entries(fields).map(([name, value]) => {
+      if (ID_FIELDS.includes(name)) {
+        return [name, idFromText(value)]
+      }
+      return [name, name === 'keywordIds' ? value.map(idFromText) : value]
+    })
+  )
+}
+
+/**
+ * A change history entry as it's stored: linked records' internal IDs,
+ * and each list item's, as BSON UUIDs.
+ * @param {{ attributeChanges: object[], itemChanges: object[] }} entry
+ * @returns {object}
+ */
+export function toStoredEntry({ attributeChanges, itemChanges, ...entry }) {
+  return {
+    ...entry,
+    attributeChanges: attributeChanges.map((change) =>
+      ID_MEMBERS.has(change.attributeName)
+        ? {
+            ...change,
+            previousValue: storedId(change.previousValue),
+            newValue: storedId(change.newValue)
+          }
+        : change
+    ),
+    itemChanges: itemChanges.map(({ itemId, ...change }) => ({
+      ...change,
+      ...(itemId !== undefined && { itemId: storedId(itemId) })
+    }))
   }
 }

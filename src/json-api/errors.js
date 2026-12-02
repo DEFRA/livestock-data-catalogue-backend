@@ -28,6 +28,26 @@ const ERRORS = Object.freeze({
     title: 'Invalid URI',
     detail: 'The reference must be a valid URI'
   },
+  NOT_A_DATE: {
+    status: 400,
+    title: 'Not a date',
+    detail: 'Enter a date as YYYY-MM-DD, not a date and time'
+  },
+  NOT_A_REAL_DATE: {
+    status: 400,
+    title: 'Not a real date',
+    detail: 'Enter a real date'
+  },
+  REVIEW_FREQUENCY_TOO_LOW: {
+    status: 400,
+    title: 'Review frequency too low',
+    detail: 'The review frequency must be at least 1 month'
+  },
+  REVIEW_FREQUENCY_TOO_HIGH: {
+    status: 400,
+    title: 'Review frequency too high',
+    detail: 'The review frequency must be 120 months or fewer'
+  },
   SEARCH_TERMS_TOO_LONG: {
     status: 400,
     title: 'Search terms too long',
@@ -104,6 +124,11 @@ const ERRORS = Object.freeze({
     title: 'Read only',
     detail: 'Only the service sets this member'
   },
+  OWNING_ORGANISATION_IS_FIXED: {
+    status: 403,
+    title: 'Owning organisation is fixed',
+    detail: 'The owning Organisation of a Data Asset cannot be changed'
+  },
   NOT_FOUND: {
     status: 404,
     title: 'Not found',
@@ -124,6 +149,26 @@ const ERRORS = Object.freeze({
     title: 'Unknown parent organisation',
     detail: 'The parent Organisation does not exist'
   },
+  UNKNOWN_DELIVERY_GROUP: {
+    status: 404,
+    title: 'Unknown delivery group',
+    detail: 'The Delivery Group does not exist'
+  },
+  UNKNOWN_INFORMATION_ASSET: {
+    status: 404,
+    title: 'Unknown information asset',
+    detail: 'The Information Asset does not exist'
+  },
+  UNKNOWN_KEYWORD: {
+    status: 404,
+    title: 'Unknown keyword',
+    detail: 'The Keyword does not exist'
+  },
+  CHOOSE_REGISTERED_PERSON: {
+    status: 404,
+    title: 'Choose a registered person',
+    detail: 'Choose a registered Person'
+  },
   NOT_ACCEPTABLE: {
     status: 406,
     title: 'Not acceptable',
@@ -134,6 +179,12 @@ const ERRORS = Object.freeze({
     status: 409,
     title: 'Code already in use',
     detail: 'The code is already in use'
+  },
+  DEPRECATED_MUST_STAY_COMPLETE: {
+    status: 409,
+    title: 'Deprecated must stay complete',
+    detail:
+      'Catalogue users can still see this data asset, so it must keep everything it needs to be published'
   },
   DRAFT_IS_LINKED: {
     status: 409,
@@ -171,6 +222,11 @@ const ERRORS = Object.freeze({
     detail:
       'This data asset has been published, so it can only be deprecated or retired'
   },
+  RETIRED_IS_READ_ONLY: {
+    status: 409,
+    title: 'Retired is read only',
+    detail: 'A retired data asset cannot be changed'
+  },
   TITLE_NAME_IN_USE: {
     status: 409,
     title: 'Title name already in use',
@@ -201,6 +257,11 @@ const ERRORS = Object.freeze({
     status: 422,
     title: 'Not a data asset type',
     detail: 'Delivery mechanisms belong to Distribution Type'
+  },
+  DATE_ORDER: {
+    status: 422,
+    title: 'Dates out of order',
+    detail: 'The later date cannot be before the earlier date'
   },
   PERSON_NOT_IN_DIRECTORY: {
     status: 422,
@@ -252,20 +313,31 @@ const UNAUTHORIZED_ERROR = Object.freeze({
   title: 'Unauthorized'
 })
 
+// The codes JSON:API answers with another status in some places:
+// IDENTIFIER_IS_GENERATED is 403 for an `id` sent on create, and 409 for
+// a change whose `id` isn't the address's (rules, section 5.3)
+const OTHER_STATUSES = Object.freeze({
+  IDENTIFIER_IS_GENERATED: [httpStatus.conflict]
+})
+
 /**
  * Builds a JSON:API error object for one of the service's error codes.
  * @param {keyof typeof ERRORS} code
- * @param {{ detail?: string, source?: { pointer: string } | { parameter: string }, meta?: object }} [options]
+ * @param {{ detail?: string, source?: { pointer: string } | { parameter: string }, meta?: object, status?: number }} [options]
+ *   `status` only where the code's other status applies
  */
-export function errorObject(code, { detail, source, meta } = {}) {
+export function errorObject(code, { detail, source, meta, status } = {}) {
   const error = ERRORS[code]
 
   if (!error) {
     throw new Error(`Unknown error code: ${code}`)
   }
+  if (status !== undefined && !OTHER_STATUSES[code]?.includes(status)) {
+    throw new Error(`${code} is never answered with ${status}`)
+  }
 
   return {
-    status: String(error.status),
+    status: String(status ?? error.status),
     code,
     title: error.title,
     detail: detail ?? error.detail,

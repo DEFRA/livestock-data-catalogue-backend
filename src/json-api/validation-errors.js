@@ -1,8 +1,15 @@
+import { MAX_DATA_ASSET_LIST_ITEMS } from '#/common/constants/limits.js'
+
 import { errorObject, jsonApiError } from './errors.js'
 import {
+  NOT_A_DATE,
+  NOT_A_REAL_DATE,
   NOT_A_WEB_ADDRESS,
+  REVIEW_FREQUENCY_TOO_HIGH,
+  REVIEW_FREQUENCY_TOO_LOW,
   SEARCH_TEXT_TOO_LONG,
   SEARCH_TEXT_TOO_SHORT,
+  TOO_MANY_KEYWORDS,
   UNKNOWN_LANGUAGE
 } from './request-fields.js'
 
@@ -29,7 +36,20 @@ const CODE_FOR_BODY_PROBLEM = new Map([
   [NOT_A_WEB_ADDRESS, 'INVALID_URI'],
   [SEARCH_TEXT_TOO_SHORT, 'SEARCH_TERMS_TOO_SHORT'],
   [SEARCH_TEXT_TOO_LONG, 'SEARCH_TERMS_TOO_LONG'],
-  [UNKNOWN_LANGUAGE, 'UNKNOWN_LANGUAGE']
+  [UNKNOWN_LANGUAGE, 'UNKNOWN_LANGUAGE'],
+  [NOT_A_DATE, 'NOT_A_DATE'],
+  [NOT_A_REAL_DATE, 'NOT_A_REAL_DATE'],
+  [REVIEW_FREQUENCY_TOO_LOW, 'REVIEW_FREQUENCY_TOO_LOW'],
+  [REVIEW_FREQUENCY_TOO_HIGH, 'REVIEW_FREQUENCY_TOO_HIGH'],
+  [TOO_MANY_KEYWORDS, 'TOO_MANY_ITEMS']
+])
+
+// A body's problems whose error says more than its code's usual words
+const DETAIL_FOR_BODY_PROBLEM = new Map([
+  [
+    TOO_MANY_KEYWORDS,
+    `Enter ${MAX_DATA_ASSET_LIST_ITEMS.keywordIds} keywords or fewer`
+  ]
 ])
 
 // A query parameter's problems that have their own code. Any other is 400
@@ -141,7 +161,10 @@ function bodyErrors(details) {
     if (!errors.has(key)) {
       errors.set(
         key,
-        errorObject(code, { source: pointer ? { pointer } : undefined })
+        errorObject(code, {
+          detail: DETAIL_FOR_BODY_PROBLEM.get(type),
+          source: pointer ? { pointer } : undefined
+        })
       )
     }
   }

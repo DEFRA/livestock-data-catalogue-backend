@@ -41,6 +41,29 @@ export async function addDataAssetChange(
 }
 
 /**
+ * Adds entries to a data asset's change history, in order, such as a
+ * change and the return to Draft it caused (rules, section 4.1).
+ * @param {import('mongodb').Db} db
+ * @param {import('mongodb').UUID} dataAssetId
+ * @param {object[]} entries each from `historyEntry` in
+ *   src/domain/material-changes.js
+ * @param {{ session?: import('mongodb').ClientSession }} [options]
+ */
+export async function addDataAssetChanges(
+  db,
+  dataAssetId,
+  entries,
+  { session } = {}
+) {
+  assertInternalId(dataAssetId)
+
+  await dataAssetChanges(db).insertMany(
+    entries.map((entry) => ({ _id: newId(), dataAssetId, ...entry })),
+    { session }
+  )
+}
+
+/**
  * Removes a data asset's whole change history, when its never-published
  * draft is deleted (S05, Q26).
  * @param {import('mongodb').Db} db

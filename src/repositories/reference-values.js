@@ -167,22 +167,30 @@ export async function referenceValueExists(db, collectionName, code) {
 /**
  * The codes a reference list holds, of these, each once, such as the
  * domains a search filters by: one that isn't in the list is left out, so
- * the search ignores it (rules, section 10).
+ * the search ignores it (rules, section 10), or a change refuses it.
  * @param {import('mongodb').Db} db
  * @param {string} collectionName one of the 13 reference collections
- * @param {string[]} codes each a code, exactly as typed, at most 50
+ * @param {string[]} codes each a code, exactly as typed, at most 50, or
+ *   at most `maxCodes`
+ * @param {{ maxCodes?: number }} [options] up to 1,000, the most a list
+ *   sends, for a data asset's categories or jurisdictions
  * @returns {Promise<string[]>} in no particular order
  */
-export async function findKnownCodes(db, collectionName, codes) {
+export async function findKnownCodes(
+  db,
+  collectionName,
+  codes,
+  { maxCodes = MAX_FILTER_VALUES } = {}
+) {
   fieldNamesOf(collectionName)
 
   if (
     !Array.isArray(codes) ||
-    codes.length > MAX_FILTER_VALUES ||
+    codes.length > Math.min(maxCodes, MAX_REFERENCE_LIST_VALUES) ||
     !codes.every((code) => typeof code === 'string' && CODE_PATTERN.test(code))
   ) {
     throw new TypeError(
-      `At most ${MAX_FILTER_VALUES} reference value codes, as text such as ANIMAL, are read at once`
+      `At most ${maxCodes} reference value codes, as text such as ANIMAL, are read at once`
     )
   }
 
