@@ -22,5 +22,19 @@ export const LOWER_CASE_UUID_PATTERN = new RegExp(`^${LOWER_CASE_UUID_TEXT}$`)
 export const WEB_ADDRESS_PATTERN =
   /^https?:\/\/[A-Za-z\d.-]+(?::\d{1,5})?(?:[/?#][\x21-\x7E]*)?$/
 
+// The schemes an address the catalogue stores may use (BQ24): `https` or
+// `http`. A broker reference is shown as text, never as a link, so it may
+// also use a message broker's scheme, as S18's `amqps://broker.example.gov.uk`
+// does (A2)
+export const WEB_ADDRESS_SCHEMES = Object.freeze(['https', 'http'])
+export const BROKER_ADDRESS_SCHEMES = Object.freeze([
+  ...WEB_ADDRESS_SCHEMES,
+  'amqps',
+  'amqp',
+  'mqtts',
+  'mqtt',
+  'kafka'
+])
+
 // A `%` that isn't followed by 2 hexadecimal digits, which a URI never holds
 export const BROKEN_PERCENT_ENCODING_PATTERN = /%(?![\dA-Fa-f]{2})/

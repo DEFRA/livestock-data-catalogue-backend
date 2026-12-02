@@ -1,6 +1,8 @@
 import {
   BROKEN_PERCENT_ENCODING_PATTERN,
-  WEB_ADDRESS_PATTERN
+  BROKER_ADDRESS_SCHEMES,
+  WEB_ADDRESS_PATTERN,
+  WEB_ADDRESS_SCHEMES
 } from '#/common/constants/patterns.js'
 import { currentOn } from '#/domain/periods.js'
 import { governanceRoles } from '#/reference-data/internal-codes.js'
@@ -129,17 +131,11 @@ const DISTRIBUTION_ATTRIBUTES = Object.freeze([
 ])
 
 // Check 12: each address a distribution has, and the schemes it may use
-// (BQ24). Broker references are shown as text, never as links, so they
-// may also use a message broker's scheme (A2)
-const WEB_SCHEMES = Object.freeze(['https', 'http'])
+// (BQ24, A2)
 const DISTRIBUTION_REFERENCES = Object.freeze([
-  ['accessReference', 'Access Reference', WEB_SCHEMES],
-  ['downloadReference', 'Download Reference', WEB_SCHEMES],
-  [
-    'brokerReference',
-    'Broker Reference',
-    Object.freeze([...WEB_SCHEMES, 'amqps', 'amqp', 'mqtts', 'mqtt', 'kafka'])
-  ]
+  ['accessReference', 'Access Reference', WEB_ADDRESS_SCHEMES],
+  ['downloadReference', 'Download Reference', WEB_ADDRESS_SCHEMES],
+  ['brokerReference', 'Broker Reference', BROKER_ADDRESS_SCHEMES]
 ])
 const SCHEME_SEPARATOR = '://'
 const HTTPS_SCHEME = 'https'

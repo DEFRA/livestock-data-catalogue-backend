@@ -6,12 +6,6 @@ import {
   MAX_DATA_ASSET_LIST_ITEMS
 } from '#/common/constants/limits.js'
 import { LOWER_CASE_UUID_PATTERN } from '#/common/constants/patterns.js'
-import { roles } from '#/common/constants/roles.js'
-import { logRecordSaved } from '#/common/helpers/logging/record-saved.js'
-import {
-  auditedChange,
-  changeHistoryEntries
-} from '#/domain/data-asset-changes.js'
 import {
   RELATIONSHIPS,
   relationshipChangeEffect,
@@ -21,10 +15,9 @@ import {
   relationshipTargetKind,
   relationshipTargetKinds
 } from '#/domain/data-asset-relationships.js'
-import { canSee, roleActedIn } from '#/domain/permissions.js'
+import { canSee } from '#/domain/permissions.js'
 import { unknownCodeDetail } from '#/domain/reference-values.js'
 import { relationshipResource } from '#/json-api/data-asset-items.js'
-import { revisionMismatchError } from '#/json-api/entity-tags.js'
 import {
   newResourceContent,
   newResourceDocument
@@ -40,15 +33,22 @@ import {
   newRelationshipId,
   removeDataAssetRelationship
 } from '#/repositories/data-asset-updates.js'
-import { dataAssetOutcomes, findDataAsset } from '#/repositories/data-assets.js'
+import { findDataAsset } from '#/repositories/data-assets.js'
 import {
   assertMayChangeDataAsset,
-  dataAssetResponse,
   databaseOf,
   notFoundError,
   refusedError,
   withDataAssetLock
 } from '#/routes/v1/data-asset-access.js'
+import {
+  MANAGER_ROLES,
+  itemChangeBy,
+  itemChangeResponse,
+  itemHistoryEntries,
+  logItemChangeSaved,
+  savedItemChange
+} from '#/routes/v1/data-asset-item-changes.js'
 import { ADDRESS_PARAMETERS } from '#/routes/v1/data-asset-requests.js'
 
 const LIST_ADDRESS =
@@ -58,7 +58,6 @@ const RELATIONSHIP_TYPE = 'relationshipType'
 const TARGET_POINTER = '/data/attributes/targetResourceIdentifier'
 const TYPE_POINTER = `/data/relationships/${RELATIONSHIP_TYPE}`
 const RELATIONSHIP_TYPE_CODES = Object.freeze(codesOf(relationshipTypes))
-const MANAGER_ROLES = Object.freeze([roles.dataSteward, roles.administrator])
 
 // The target is any text up to an address's length: one that's neither a
 // data asset's identifier nor an `https` address gets 422
@@ -153,43 +152,12 @@ function assertMayBeAdded(dataAsset, relationship, kind) {
   }
 }
 
-function savedChange(request, { outcome, ...saved }) {
-  const errorFor = {
-    [dataAssetOutcomes.notFound]: notFoundError,
-    [dataAssetOutcomes.revisionMismatch]: () => revisionMismatchError(request)
-  }[outcome]
-
-  if (errorFor) {
-    throw errorFor()
-  }
-  return saved
-}
-
-// Who saves the change and when, the revision it's made against, and what
-// it does to the data asset's publication state, from the one definition
-// of a material change (rules, section 4)
+// Who saves the change and when, and what it does to the data asset's
+// publication state, from the one definition of a material change (rules,
+// section 4)
 function changeBy(request) {
-  const { user, dataAsset, revision, today } = request.app.dataAssetChange
-  const userId = request.auth.credentials.user.id
-  const now = new Date()
-  const effect = relationshipChangeEffect(dataAsset)
-
-  return {
-    effect,
-    madeBy: { userId, roleCode: roleActedIn(user) },
-    saved: {
-      id: dataAsset.id,
-      revision,
-      today,
-      returnedToDraft: effect.returnedToDraft,
-      userId,
-      now
-    }
-  }
-}
-
-function entriesOf(recorded, { effect, madeBy, saved }) {
-  return changeHistoryEntries(recorded, { effect, madeBy, now: saved.now })
+  const { dataAsset } = request.app.dataAssetChange
+  return itemChangeBy(request, relationshipChangeEffect(dataAsset))
 }
 
 async function checkedAndAdded(request, { relationship, kind }) {
@@ -203,12 +171,12 @@ async function checkedAndAdded(request, { relationship, kind }) {
   const change = changeBy(request)
   const added = { id: newRelationshipId(), ...relationship }
   const recorded = relationshipHistoryChanges(itemChangeKinds.added, added)
-  const { dataAsset: saved } = savedChange(
+  const { dataAsset: saved } = savedItemChange(
     request,
     await addDataAssetRelationship(databaseOf(request), {
       ...change.saved,
       relationship: added,
-      entries: entriesOf(recorded, change)
+      entries: itemHistoryEntries(recorded, change)
     })
   )
 
@@ -228,16 +196,6 @@ function addRelationship(request, relationship) {
   return kind === relationshipTargetKinds.dataAsset
     ? withDataAssetLock(request, relationship.targetResourceIdentifier, add)
     : add()
-}
-
-function logSaved(request, saved, { effect, madeBy }, recorded) {
-  const { dataAsset } = request.app.dataAssetChange
-  logRecordSaved(
-    request,
-    { ...saved, roleCode: madeBy.roleCode },
-    dataAsset.identifier,
-    auditedChange(recorded, effect)
-  )
 }
 
 const addRoute = {
@@ -266,12 +224,11 @@ const addRoute = {
         ...(attributes.description && { description: attributes.description })
       }
     )
-    logSaved(request, ADDED, change, recorded)
+    logItemChangeSaved(request, ADDED, change, recorded)
 
-    // A relationship has no address of its own, so no Location header (A7)
-    return dataAssetResponse(h, dataAsset, {
-      data: relationshipResource(relationship),
-      meta: { returnedToDraft: change.effect.returnedToDraft }
+    return itemChangeResponse(h, dataAsset, {
+      effect: change.effect,
+      data: relationshipResource(relationship)
     }).code(httpStatus.created)
   }
 }
@@ -303,20 +260,18 @@ const removeRoute = {
       itemChangeKinds.removed,
       removed
     )
-    const { dataAsset } = savedChange(
+    const { dataAsset } = savedItemChange(
       request,
       await removeDataAssetRelationship(databaseOf(request), {
         ...change.saved,
         relationshipId,
-        entries: entriesOf(recorded, change)
+        entries: itemHistoryEntries(recorded, change)
       })
     )
-    logSaved(request, REMOVED, change, recorded)
+    logItemChangeSaved(request, REMOVED, change, recorded)
 
     // A change inside a data asset, so 200 with `meta`, not 204 (A5)
-    return dataAssetResponse(h, dataAsset, {
-      meta: { returnedToDraft: change.effect.returnedToDraft }
-    })
+    return itemChangeResponse(h, dataAsset, { effect: change.effect })
   }
 }
 
