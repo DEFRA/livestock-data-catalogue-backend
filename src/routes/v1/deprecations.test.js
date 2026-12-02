@@ -400,6 +400,27 @@ describe('#data assets: deprecating (S11, S16)', () => {
       expect(response.statusCode).toBe(409)
       expect(codesOf(response)).toEqual(['ID_MISMATCH'])
     })
+
+    test('with an id gets 403 READ_ONLY', async () => {
+      const response = await deprecate(identifiers.published, {
+        data: { ...deprecation(null).data, id: identifiers.published }
+      })
+
+      expect(response.statusCode).toBe(403)
+      expect(codesOf(response)).toEqual(['READ_ONLY'])
+    })
+
+    test('with any other member gets 400 UNKNOWN_MEMBER', async () => {
+      const response = await deprecate(identifiers.published, {
+        data: {
+          ...deprecation(null).data,
+          attributes: { lifecycleState: 'DEPRECATED' }
+        }
+      })
+
+      expect(response.statusCode).toBe(400)
+      expect(codesOf(response)).toEqual(['UNKNOWN_MEMBER'])
+    })
   })
 
   describe('only its managers deprecate it', () => {

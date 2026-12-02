@@ -1,3 +1,4 @@
+import { inGroups } from '#/common/helpers/in-groups.js'
 import { collectionNames } from '#/database/collection-names.js'
 import { idFromText, idToText } from '#/repositories/ids.js'
 import { queryOptions } from '#/repositories/query-options.js'
@@ -18,14 +19,6 @@ const NAME_FIELDS = Object.freeze({
 
 // Read in groups, so one `$in` never grows past this many IDs
 const IDS_PER_READ = 500
-
-function inGroups(items, size) {
-  const groups = []
-  for (let start = 0; start < items.length; start += size) {
-    groups.push(items.slice(start, start + size))
-  }
-  return groups
-}
 
 async function readNames(collection, field, ids) {
   const documents = await collection

@@ -1,4 +1,3 @@
-import { MAX_DATA_ASSET_LIST_ITEMS } from '#/common/constants/limits.js'
 import { canSee, isVisibleToEveryone } from '#/domain/permissions.js'
 import { deprecationOf } from '#/domain/publication-actions.js'
 import {
@@ -14,6 +13,7 @@ import {
   refusedError
 } from '#/routes/v1/data-asset-access.js'
 import { MANAGER_ROLES } from '#/routes/v1/data-asset-item-changes.js'
+import { relationshipsListFullError } from '#/routes/v1/data-asset-relationships.js'
 import { ADDRESS_PARAMETERS } from '#/routes/v1/data-asset-requests.js'
 import {
   ACTION_QUERY,
@@ -83,9 +83,7 @@ async function deprecateDataAsset(request, h) {
     }
   })
   if (effect.listFull) {
-    throw refusedError('LIST_FULL', {
-      detail: `A data asset can have up to ${MAX_DATA_ASSET_LIST_ITEMS.relationships} related resources`
-    })
+    throw relationshipsListFullError()
   }
 
   return saveAction(request, h, {

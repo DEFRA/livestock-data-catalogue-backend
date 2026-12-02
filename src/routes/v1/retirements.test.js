@@ -286,6 +286,16 @@ describe('#data assets: retiring (S06, S11, Q22)', () => {
       )
     })
 
+    test('with another type gets 409 ID_MISMATCH', async () => {
+      const response = await retire(
+        identifiers.published,
+        actionDocument('deprecations')
+      )
+
+      expect(response.statusCode).toBe(409)
+      expect(codesOf(response)).toEqual(['ID_MISMATCH'])
+    })
+
     test('with an id gets 403 READ_ONLY', async () => {
       const response = await retire(identifiers.published, {
         data: { type: 'retirements', id: identifiers.published }
