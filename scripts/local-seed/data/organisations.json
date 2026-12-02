@@ -1,0 +1,84 @@
+[
+  {
+    "name": "Example Department",
+    "abbreviatedName": "ED",
+    "websiteReference": "https://department.example.org",
+    "organisationTypeCode": "GOVERNMENT_DEPARTMENT",
+    "systemCreatedDateTime": "2026-09-01T09:00:00Z",
+    "systemCreatedByUserId": "16e64526-ea71-45bd-8748-e96c8cfb85da",
+    "systemUpdatedDateTime": "2026-09-01T16:30:00Z",
+    "systemUpdatedByUserId": "81b0ebdc-a2ee-4970-853f-cbcc2a506e05"
+  },
+  {
+    "name": "Example Animal Health Agency",
+    "abbreviatedName": "EAHA",
+    "websiteReference": "https://animal-health.example.org",
+    "parentOrganisationName": "Example Department",
+    "organisationTypeCode": "EXECUTIVE_AGENCY",
+    "systemCreatedDateTime": "2026-09-01T09:00:00Z",
+    "systemCreatedByUserId": "16e64526-ea71-45bd-8748-e96c8cfb85da",
+    "systemUpdatedDateTime": "2026-09-01T16:30:00Z",
+    "systemUpdatedByUserId": "81b0ebdc-a2ee-4970-853f-cbcc2a506e05"
+  },
+  {
+    "name": "Example Payments Agency",
+    "abbreviatedName": "EPA",
+    "websiteReference": "https://payments.example.org",
+    "parentOrganisationName": "Example Department",
+    "organisationTypeCode": "EXECUTIVE_AGENCY",
+    "systemCreatedDateTime": "2026-09-01T09:00:00Z",
+    "systemCreatedByUserId": "16e64526-ea71-45bd-8748-e96c8cfb85da",
+    "systemUpdatedDateTime": "2026-09-01T16:30:00Z",
+    "systemUpdatedByUserId": "81b0ebdc-a2ee-4970-853f-cbcc2a506e05"
+  },
+  {
+    "name": "Example Development Board",
+    "abbreviatedName": "EDB",
+    "websiteReference": "https://development-board.example.org",
+    "parentOrganisationName": "Example Department",
+    "organisationTypeCode": "ARMS_LENGTH_BODY",
+    "systemCreatedDateTime": "2026-09-01T09:00:00Z",
+    "systemCreatedByUserId": "16e64526-ea71-45bd-8748-e96c8cfb85da",
+    "systemUpdatedDateTime": "2026-09-01T16:30:00Z",
+    "systemUpdatedByUserId": "81b0ebdc-a2ee-4970-853f-cbcc2a506e05"
+  },
+  {
+    "name": "Example Livestock Information",
+    "abbreviatedName": "ELI",
+    "websiteReference": "https://livestock-information.example.org",
+    "parentOrganisationName": "Example Department",
+    "organisationTypeCode": "ARMS_LENGTH_BODY",
+    "systemCreatedDateTime": "2026-09-01T09:00:00Z",
+    "systemCreatedByUserId": "16e64526-ea71-45bd-8748-e96c8cfb85da",
+    "systemUpdatedDateTime": "2026-09-01T16:30:00Z",
+    "systemUpdatedByUserId": "81b0ebdc-a2ee-4970-853f-cbcc2a506e05"
+  },
+  {
+    "name": "Example Welsh Body",
+    "websiteReference": "https://welsh-body.example.org",
+    "organisationTypeCode": "DEVOLVED_ADMINISTRATION",
+    "systemCreatedDateTime": "2026-09-01T09:00:00Z",
+    "systemCreatedByUserId": "16e64526-ea71-45bd-8748-e96c8cfb85da",
+    "systemUpdatedDateTime": "2026-09-01T16:30:00Z",
+    "systemUpdatedByUserId": "81b0ebdc-a2ee-4970-853f-cbcc2a506e05"
+  },
+  {
+    "name": "Example Scottish Body",
+    "websiteReference": "https://scottish-body.example.org",
+    "organisationTypeCode": "DEVOLVED_ADMINISTRATION",
+    "systemCreatedDateTime": "2026-09-01T09:00:00Z",
+    "systemCreatedByUserId": "16e64526-ea71-45bd-8748-e96c8cfb85da",
+    "systemUpdatedDateTime": "2026-09-01T16:30:00Z",
+    "systemUpdatedByUserId": "81b0ebdc-a2ee-4970-853f-cbcc2a506e05"
+  },
+  {
+    "name": "Example Digital Services",
+    "abbreviatedName": "EDS",
+    "parentOrganisationName": "Example Department",
+    "organisationTypeCode": "GOVERNMENT_DEPARTMENT",
+    "systemCreatedDateTime": "2026-09-01T09:00:00Z",
+    "systemCreatedByUserId": "16e64526-ea71-45bd-8748-e96c8cfb85da",
+    "systemUpdatedDateTime": "2026-09-01T16:30:00Z",
+    "systemUpdatedByUserId": "81b0ebdc-a2ee-4970-853f-cbcc2a506e05"
+  }
+]
