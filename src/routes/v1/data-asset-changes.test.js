@@ -419,6 +419,9 @@ describe('#data assets: change history (CAT-NFR-025, Q28, Q43)', () => {
 
         expect(response.statusCode).toBe(200)
         expect(response.headers.etag).toBe('"1"')
+        expect(response.headers['content-type']).toBe(
+          'application/vnd.api+json'
+        )
         expect(response.payload).toBe('')
         expect(stub.graphCalls).toEqual([])
         expect(auditEventsIn(lines)).toEqual([])
@@ -433,6 +436,8 @@ describe('#data assets: change history (CAT-NFR-025, Q28, Q43)', () => {
         })
 
         expect(response.statusCode).toBe(404)
+        expect(stub.graphCalls).toEqual([])
+        expect(auditEventsIn(lines)).toEqual([])
       })
     })
 

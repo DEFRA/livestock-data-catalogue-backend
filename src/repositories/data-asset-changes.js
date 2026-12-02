@@ -106,9 +106,10 @@ function toEntry({ _id, ...entry }) {
 }
 
 // Newest first. `idx_dataAssetChanges_dataAssetId_systemCreatedDateTime`
-// finds the data asset's entries in that order; the internal ID only puts
+// finds one data asset's entries; it has no `_id`, so MongoDB sorts them in
+// memory, which one data asset's history bounds. The internal ID keeps
 // entries saved in the same millisecond in one order, so pages never repeat
-// or miss one, which MongoDB does in memory, over one data asset's history
+// or miss one
 const NEWEST_FIRST = Object.freeze({
   systemCreatedDateTime: sortOrder.descending,
   _id: sortOrder.descending

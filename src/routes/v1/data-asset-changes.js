@@ -3,6 +3,7 @@ import Joi from 'joi'
 import { httpStatus } from '#/common/constants/http-status.js'
 import { dataAssetChangeResource } from '#/json-api/data-asset-change-resource.js'
 import { isNotModified } from '#/json-api/entity-tags.js'
+import { JSON_API_MEDIA_TYPE } from '#/json-api/media-type.js'
 import {
   pageLinksAndMeta,
   pageQueryParameters,
@@ -31,7 +32,9 @@ async function readChangeHistory(request, h) {
     return dataAssetResponse(h, dataAsset, null).code(httpStatus.notModified)
   }
   if (request.method === 'head') {
-    return dataAssetResponse(h, dataAsset, null).code(httpStatus.ok)
+    return dataAssetResponse(h, dataAsset, null)
+      .code(httpStatus.ok)
+      .type(JSON_API_MEDIA_TYPE)
   }
 
   const page = requestedPage(request.query)
