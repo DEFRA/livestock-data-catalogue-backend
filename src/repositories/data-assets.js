@@ -663,21 +663,21 @@ function relationshipsUpdate(update, { today, returnedToDraft }) {
  * @param {object} change
  * @param {string} change.id the data asset's internal ID, as text
  * @param {number} change.revision the revision the user last read
- * @param {{ targetResourceIdentifier: string, relationshipTypeCode: string, description?: string }} change.relationship
+ * @param {{ id: string, targetResourceIdentifier: string, relationshipTypeCode: string, description?: string }} change.relationship
+ *   with its new internal ID, from `newRelationshipId`
  * @param {Date} change.today its new Metadata Date
  * @param {boolean} change.returnedToDraft whether the change sends it back
  *   to Draft
- * @param {(relationship: object) => object[]} change.entriesFor its change
- *   history entries, given the new relationship, with its ID
+ * @param {object[]} change.entries its change history entries
  * @param {string} change.userId the user's Entra Object ID
  * @param {Date} change.now
- * @returns {Promise<{ outcome: string, dataAsset?: object, relationship: object }>}
+ * @returns {Promise<{ outcome: string, dataAsset?: object }>}
  */
 export async function addDataAssetRelationship(
   database,
-  { relationship, today, returnedToDraft, entriesFor, ...change }
+  { relationship, today, returnedToDraft, ...change }
 ) {
-  const { targetResourceIdentifier, relationshipTypeCode, description } =
+  const { id, targetResourceIdentifier, relationshipTypeCode, description } =
     relationship
   if (
     typeof targetResourceIdentifier !== 'string' ||
@@ -689,23 +689,30 @@ export async function addDataAssetRelationship(
     )
   }
 
-  const { _id, ...fields } = {
-    _id: newId(),
+  const item = {
+    // Throws a TypeError for anything but an internal ID, as text
+    _id: idFromText(id),
     targetResourceIdentifier,
     relationshipTypeCode,
     ...(description !== undefined && { description })
   }
-  const added = { id: idToText(_id), ...fields }
-  const result = await saveDataAssetUpdate(database, {
+
+  return saveDataAssetUpdate(database, {
     ...change,
     update: relationshipsUpdate(
-      { $push: { relationships: { _id, ...fields } } },
+      { $push: { relationships: item } },
       { today, returnedToDraft }
-    ),
-    entries: entriesFor(added)
+    )
   })
+}
 
-  return { ...result, relationship: added }
+/**
+ * A new relationship's internal ID, as text, made before it's saved, so
+ * its change history entry can name it.
+ * @returns {string}
+ */
+export function newRelationshipId() {
+  return idToText(newId())
 }
 
 /**

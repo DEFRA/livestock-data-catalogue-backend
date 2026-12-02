@@ -8,8 +8,8 @@ import { publicationStates } from '#/reference-data/internal-codes.js'
 // 4 and 5.1; data model, section 3.1.4). Pure functions, tested without a
 // database.
 
-// The data asset's member that holds its relationships
-const RELATIONSHIPS = 'dataAssetRelationships'
+/** The data asset's member that holds its relationships, and their type. */
+export const RELATIONSHIPS = 'dataAssetRelationships'
 
 // A target outside the catalogue is an `https` address (provisional, Q9,
 // BQ20)
@@ -84,14 +84,11 @@ export function relationshipProblem(dataAsset, relationship) {
  * stays published, with no history entry. No publication check looks at
  * relationships, so a deprecated data asset always stays complete.
  * @param {{ publicationStateCode: string }} dataAsset
- * @param {{ material?: boolean }} [definition] whether relationships are
- *   material, from `isMaterialMember` unless given
  * @returns {{ material: boolean, returnedToDraft: boolean }}
  */
-export function relationshipChangeEffect(
-  dataAsset,
-  { material = isMaterialMember(RELATIONSHIPS) } = {}
-) {
+export function relationshipChangeEffect(dataAsset) {
+  const material = isMaterialMember(RELATIONSHIPS)
+
   return {
     material,
     returnedToDraft:

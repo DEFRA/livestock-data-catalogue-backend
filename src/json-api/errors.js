@@ -45,6 +45,7 @@ const ERRORS = Object.freeze({
   REVIEW_FREQUENCY_TOO_LOW: {
     status: 400,
     title: 'Review frequency too low',
+    // "month", as the least is 1 (S06: "at least 1 month")
     detail: `The review frequency must be at least ${MIN_REVIEW_FREQUENCY_MONTHS} month`
   },
   REVIEW_FREQUENCY_TOO_HIGH: {

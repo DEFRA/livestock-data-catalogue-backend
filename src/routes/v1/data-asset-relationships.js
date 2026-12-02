@@ -13,6 +13,7 @@ import {
   changeHistoryEntries
 } from '#/domain/data-asset-changes.js'
 import {
+  RELATIONSHIPS,
   relationshipChangeEffect,
   relationshipHistoryChanges,
   relationshipProblem,
@@ -38,6 +39,7 @@ import {
   addDataAssetRelationship,
   dataAssetOutcomes,
   findDataAsset,
+  newRelationshipId,
   removeDataAssetRelationship
 } from '#/repositories/data-assets.js'
 import {
@@ -50,7 +52,6 @@ import {
 } from '#/routes/v1/data-asset-access.js'
 import { ADDRESS_PARAMETERS } from '#/routes/v1/data-asset-requests.js'
 
-const RELATIONSHIPS = 'dataAssetRelationships'
 const LIST_ADDRESS =
   '/v1/data-assets/{dataAssetIdentifier}/data-asset-relationships'
 const RELATIONSHIP_ADDRESS = `${LIST_ADDRESS}/{relationshipId}`
@@ -188,11 +189,8 @@ function changeBy(request) {
   }
 }
 
-function historyOf(changeKindCode, relationship, { effect, madeBy, saved }) {
-  return changeHistoryEntries(
-    relationshipHistoryChanges(changeKindCode, relationship),
-    { effect, madeBy, now: saved.now }
-  )
+function entriesOf(recorded, { effect, madeBy, saved }) {
+  return changeHistoryEntries(recorded, { effect, madeBy, now: saved.now })
 }
 
 async function checkedAndAdded(request, { relationship, kind }) {
@@ -204,16 +202,18 @@ async function checkedAndAdded(request, { relationship, kind }) {
   assertMayBeAdded(dataAsset, relationship, kind)
 
   const change = changeBy(request)
-  const saved = savedChange(
+  const added = { id: newRelationshipId(), ...relationship }
+  const recorded = relationshipHistoryChanges(itemChangeKinds.added, added)
+  const { dataAsset: saved } = savedChange(
     request,
     await addDataAssetRelationship(databaseOf(request), {
       ...change.saved,
-      relationship,
-      entriesFor: (added) => historyOf(itemChangeKinds.added, added, change)
+      relationship: added,
+      entries: entriesOf(recorded, change)
     })
   )
 
-  return { ...saved, change }
+  return { dataAsset: saved, relationship: added, recorded, change }
 }
 
 // Adding a relationship to a data asset takes the lock on its identifier,
@@ -259,17 +259,15 @@ const addRoute = {
     const relationshipTypeCode = linkedId(relationships, RELATIONSHIP_TYPE)
     assertKnownRelationshipType(relationshipTypeCode)
 
-    const { dataAsset, relationship, change } = await addRelationship(request, {
-      targetResourceIdentifier: attributes.targetResourceIdentifier,
-      relationshipTypeCode,
-      ...(attributes.description && { description: attributes.description })
-    })
-    logSaved(
+    const { dataAsset, relationship, recorded, change } = await addRelationship(
       request,
-      ADDED,
-      change,
-      relationshipHistoryChanges(itemChangeKinds.added, relationship)
+      {
+        targetResourceIdentifier: attributes.targetResourceIdentifier,
+        relationshipTypeCode,
+        ...(attributes.description && { description: attributes.description })
+      }
     )
+    logSaved(request, ADDED, change, recorded)
 
     // A relationship has no address of its own, so no Location header (A7)
     return dataAssetResponse(h, dataAsset, {
@@ -302,20 +300,19 @@ const removeRoute = {
     }
 
     const change = changeBy(request)
+    const recorded = relationshipHistoryChanges(
+      itemChangeKinds.removed,
+      removed
+    )
     const { dataAsset } = savedChange(
       request,
       await removeDataAssetRelationship(databaseOf(request), {
         ...change.saved,
         relationshipId,
-        entries: historyOf(itemChangeKinds.removed, removed, change)
+        entries: entriesOf(recorded, change)
       })
     )
-    logSaved(
-      request,
-      REMOVED,
-      change,
-      relationshipHistoryChanges(itemChangeKinds.removed, removed)
-    )
+    logSaved(request, REMOVED, change, recorded)
 
     // A change inside a data asset, so 200 with `meta`, not 204 (A5)
     return dataAssetResponse(h, dataAsset, {

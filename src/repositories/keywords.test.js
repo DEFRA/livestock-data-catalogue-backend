@@ -209,6 +209,37 @@ describe('#keywords repository', () => {
       ])
     })
 
+    test('matches accents in the text loosely, as the collation compares base letters first', async () => {
+      await add('Café crème')
+      await add('cafeteria')
+
+      const plain = await listKeywords(db, {
+        nameStart: 'cafe',
+        skip: 0,
+        limit: 10
+      })
+      const accented = await listKeywords(db, {
+        nameStart: 'café',
+        skip: 0,
+        limit: 10
+      })
+
+      expect(plain.keywords.map(({ name }) => name)).toEqual([
+        'Café crème',
+        'cafeteria'
+      ])
+      expect(accented.keywords.map(({ name }) => name)).toEqual([
+        'Café crème',
+        'cafeteria'
+      ])
+    })
+
+    test('refuses a noncharacter, which the routes never send, so the range’s upper bound is always its own', async () => {
+      await expect(
+        listKeywords(db, { nameStart: 'cat\uFFFF', skip: 0, limit: 10 })
+      ).rejects.toThrow(TypeError)
+    })
+
     test('matches the text literally, so pattern characters find only themselves', async () => {
       const literal = await listKeywords(db, {
         nameStart: 'cat (',

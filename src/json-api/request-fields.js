@@ -130,9 +130,11 @@ function isWebAddress(value) {
 // soft hyphens), lone surrogates, private use, line and paragraph
 // separators, the braille blank, and every character Unicode says is drawn
 // as nothing, assigned or not (Default_Ignorable_Code_Point: fillers,
-// variation selectors and joiners). They can hide text, make a value look
-// like another, or show it reversed
-const HIDDEN = String.raw`[\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}\u2800]|\p{Default_Ignorable_Code_Point}`
+// variation selectors and joiners), and the noncharacters Unicode keeps
+// for a program's own use, such as U+FFFF, which sorts after every other
+// character. They can hide text, make a value look like another, or show
+// it reversed
+const HIDDEN = String.raw`[\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}\u2800]|\p{Default_Ignorable_Code_Point}|\p{Noncharacter_Code_Point}`
 // Anything typed text on one line can't hold: any control character
 const NOT_IN_ONE_LINE = new RegExp(String.raw`\p{Cc}|${HIDDEN}`, 'u')
 // Anything longer text can't hold: a control character other than a new
@@ -207,6 +209,7 @@ export const requestFields = Object.freeze({
     .min(MIN_REVIEW_FREQUENCY_MONTHS)
     .max(MAX_REVIEW_FREQUENCY_MONTHS)
     .messages({
+      // "month", as the least is 1 (S06)
       [REVIEW_FREQUENCY_TOO_LOW]: `{{#label}} must be at least ${MIN_REVIEW_FREQUENCY_MONTHS} month`,
       [REVIEW_FREQUENCY_TOO_HIGH]: `{{#label}} must be ${MAX_REVIEW_FREQUENCY_MONTHS} months or fewer`
     })

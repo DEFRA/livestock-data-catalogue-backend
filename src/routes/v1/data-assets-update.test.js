@@ -1577,35 +1577,85 @@ describe('#data assets: the rate limit comes first', () => {
     await seedOrganisationAndPeople(server.db, stub)
   })
 
+  beforeEach(() => {
+    captureStdout()
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
   afterAll(async () => {
     await stopDataAssetServer(server)
   })
 
-  test('a change over the limit gets 429 before the data asset is read or anything is checked', async () => {
-    captureStdout()
-    const changeOf = (identifier) =>
-      send({
-        ...UPDATE,
-        url: `${LIST_ADDRESS}/${identifier}`,
-        as: users.steward,
-        payload: changeDocument(identifier, {
-          attributes: { description: 'X' }
-        }),
-        headers: { 'if-match': '"1"' }
-      })
-    // The first change is counted, whatever its answer
-    await changeOf('DA9ZZZY')
-    const findOne = vi.spyOn(Collection.prototype, 'findOne')
+  const changes = {
+    'a PATCH': (identifier) => ({
+      ...UPDATE,
+      url: `${LIST_ADDRESS}/${identifier}`,
+      payload: changeDocument(identifier, { attributes: { description: 'X' } })
+    }),
+    'adding a relationship': (identifier) => ({
+      method: 'POST',
+      url: `${LIST_ADDRESS}/${identifier}/data-asset-relationships`,
+      operation: {
+        method: 'POST',
+        path: `${LIST_ADDRESS}/{dataAssetIdentifier}/data-asset-relationships`
+      },
+      payload: {
+        data: {
+          type: 'dataAssetRelationships',
+          attributes: { targetResourceIdentifier: 'DA11112' },
+          relationships: {
+            relationshipType: {
+              data: { type: 'relationshipTypes', id: 'RELATED_TO' }
+            }
+          }
+        }
+      }
+    }),
+    'removing a relationship': (identifier) => ({
+      method: 'DELETE',
+      url: `${LIST_ADDRESS}/${identifier}/data-asset-relationships/${UNKNOWN_ID}`,
+      operation: {
+        method: 'DELETE',
+        path: `${LIST_ADDRESS}/{dataAssetIdentifier}/data-asset-relationships/{relationshipId}`
+      }
+    })
+  }
 
-    const response = await changeOf('DA9ZZZZ')
+  test.each([
+    ['a PATCH', users.steward],
+    ['adding a relationship', users.otherSteward],
+    ['removing a relationship', users.administrator]
+  ])(
+    '%s over the limit gets 429 before the data asset is read or anything is checked',
+    async (name, as) => {
+      const changeOf = (identifier) => {
+        const { operation, ...request } = changes[name](identifier)
+        return {
+          operation: operation ?? UPDATE,
+          response: send({
+            ...request,
+            as,
+            headers: { 'if-match': '"1"' }
+          })
+        }
+      }
+      // The first change is counted, whatever its answer
+      await changeOf('DA9ZZZY').response
+      const findOne = vi.spyOn(Collection.prototype, 'findOne')
 
-    expect(response.statusCode).toBe(429)
-    await expectResponseToMatchOpenApi(response, UPDATE)
-    expect(
-      findOne.mock.contexts.filter(
-        ({ collectionName }) => collectionName === collectionNames.dataAssets
-      )
-    ).toEqual([])
-    vi.restoreAllMocks()
-  })
+      const { operation, response: refusal } = changeOf('DA9ZZZZ')
+      const response = await refusal
+
+      expect(response.statusCode).toBe(429)
+      await expectResponseToMatchOpenApi(response, operation)
+      expect(
+        findOne.mock.contexts.filter(
+          ({ collectionName }) => collectionName === collectionNames.dataAssets
+        )
+      ).toEqual([])
+    }
+  )
 })

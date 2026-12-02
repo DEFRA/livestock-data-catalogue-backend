@@ -5996,7 +5996,9 @@ components:
       description: >-
         The start of a keyword's name, ignoring case. At most 200 characters, the
         longest a keyword's name can be. Compared as text, never as a pattern, with
-        the same rules on case as finding a keyword by name.
+        the same rules on case as finding a keyword by name. Base letters are
+        compared before accents, so accents in the text are matched loosely: `cafe`
+        suggests "Café crème".
       schema:
         type: string
         maxLength: 200

@@ -20,6 +20,7 @@ import {
   findDataAsset,
   findDataAssetsByIdentifiers,
   isTitleNameInUse,
+  newRelationshipId,
   removeDataAssetRelationship
 } from '#/repositories/data-assets.js'
 import { issueNextIdentifierPosition } from '#/repositories/identifier-sequences.js'
@@ -173,12 +174,24 @@ describe('#data assets repository', () => {
       await expect(
         addDataAssetRelationship(database, {
           ...change,
-          relationship,
+          relationship: { id: newRelationshipId(), ...relationship },
           returnedToDraft: false,
-          entriesFor: () => []
+          entries: []
         })
       ).rejects.toThrow(TypeError)
     }
+    await expect(
+      addDataAssetRelationship(database, {
+        ...change,
+        relationship: {
+          id: { $ne: null },
+          targetResourceIdentifier: 'DA11112',
+          relationshipTypeCode: 'RELATED_TO'
+        },
+        returnedToDraft: false,
+        entries: []
+      })
+    ).rejects.toThrow(TypeError)
     await expect(
       removeDataAssetRelationship(database, {
         ...change,
@@ -211,33 +224,34 @@ describe('#data assets repository', () => {
       relationships: []
     }
     await database.db.collection(collectionNames.dataAssets).insertOne(document)
-    const entriesFor = vi.fn((added) => [
-      {
-        changeTypeCode: 'CHANGED',
-        madeByRoleCode: 'DATA_STEWARD',
-        attributeChanges: [],
-        itemChanges: [
-          {
-            memberName: 'dataAssetRelationships',
-            changeKindCode: 'ADDED',
-            itemId: added.id
-          }
-        ],
-        systemCreatedDateTime: NOW,
-        systemCreatedByUserId: USER_ID
-      }
-    ])
+    const relationshipId = newRelationshipId()
 
     const result = await addDataAssetRelationship(database, {
       id: document._id.toHexString(),
       revision: 1,
       relationship: {
+        id: relationshipId,
         targetResourceIdentifier: 'https://example.org/keeper-reports',
         relationshipTypeCode: 'RELATED_TO'
       },
       today: TODAY,
       returnedToDraft: true,
-      entriesFor,
+      entries: [
+        {
+          changeTypeCode: 'CHANGED',
+          madeByRoleCode: 'DATA_STEWARD',
+          attributeChanges: [],
+          itemChanges: [
+            {
+              memberName: 'dataAssetRelationships',
+              changeKindCode: 'ADDED',
+              itemId: relationshipId
+            }
+          ],
+          systemCreatedDateTime: NOW,
+          systemCreatedByUserId: USER_ID
+        }
+      ],
       userId: USER_ID,
       now: NOW
     })
@@ -249,9 +263,10 @@ describe('#data assets repository', () => {
       .collection(collectionNames.dataAssetChanges)
       .find({ dataAssetId: document._id })
       .toArray()
-    expect(entry.itemChanges[0].itemId.toHexString()).toBe(
-      result.relationship.id
-    )
+    expect(entry.itemChanges[0].itemId.toHexString()).toBe(relationshipId)
+    expect(result.dataAsset.relationships.map(({ id }) => id)).toEqual([
+      relationshipId
+    ])
   })
 
   test('only leaves out a data asset identifier when checking a title', async () => {

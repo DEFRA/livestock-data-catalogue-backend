@@ -1,9 +1,15 @@
+import { isMaterialMember } from '#/domain/material-changes.js'
 import {
   relationshipChangeEffect,
   relationshipHistoryChanges,
   relationshipProblem,
   relationshipTargetKind
 } from '#/domain/data-asset-relationships.js'
+
+vi.mock('#/domain/material-changes.js', async (importOriginal) => {
+  const original = await importOriginal()
+  return { ...original, isMaterialMember: vi.fn(original.isMaterialMember) }
+})
 
 const OWN = 'DA11111'
 
@@ -77,20 +83,17 @@ describe('#relationshipChangeEffect (rules, section 4)', () => {
     expect(
       relationshipChangeEffect({ publicationStateCode: 'PUBLISHED' })
     ).toEqual({ material: false, returnedToDraft: false })
+    expect(isMaterialMember).toHaveBeenCalledWith('dataAssetRelationships')
   })
 
   test('follows the one definition of a material change: if relationships were material, a published data asset would go back to Draft', () => {
+    vi.mocked(isMaterialMember).mockReturnValue(true)
+
     expect(
-      relationshipChangeEffect(
-        { publicationStateCode: 'PUBLISHED' },
-        { material: true }
-      )
+      relationshipChangeEffect({ publicationStateCode: 'PUBLISHED' })
     ).toEqual({ material: true, returnedToDraft: true })
     expect(
-      relationshipChangeEffect(
-        { publicationStateCode: 'DEPRECATED' },
-        { material: true }
-      )
+      relationshipChangeEffect({ publicationStateCode: 'DEPRECATED' })
     ).toEqual({ material: true, returnedToDraft: false })
   })
 })

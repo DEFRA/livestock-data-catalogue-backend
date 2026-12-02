@@ -41,9 +41,19 @@ function toKeyword(document) {
   return { id: idToText(_id), ...fields }
 }
 
+// Routes refuse noncharacters, such as U+FFFF, in any typed text; checked
+// here too, so a search's upper bound always comes from this module
+const NONCHARACTER = /\p{Noncharacter_Code_Point}/u
+
 function assertName(name) {
-  if (typeof name !== 'string' || name.length > MAX_NAME_LENGTH) {
-    throw new TypeError("A keyword's name is text of 200 characters or fewer")
+  if (
+    typeof name !== 'string' ||
+    name.length > MAX_NAME_LENGTH ||
+    NONCHARACTER.test(name)
+  ) {
+    throw new TypeError(
+      "A keyword's name is text of 200 characters or fewer, with no noncharacters"
+    )
   }
 }
 
@@ -52,7 +62,9 @@ function assertName(name) {
  * are: every keyword, or those whose name starts with some text, ignoring
  * case, for suggestions (S14). The text is compared as text, never as a
  * pattern, with the same collation as the unique name index, which serves
- * both the count and the page.
+ * both the count and the page. The collation compares base letters before
+ * accents, so accents in the text are matched loosely: "cafe" suggests
+ * "Café crème", and "café" suggests "cafeteria"
  * @param {import('mongodb').Db} db
  * @param {{ nameStart: string, skip: number, limit: number }} page
  *   `nameStart` empty for every keyword
