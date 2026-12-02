@@ -122,7 +122,11 @@ describe('#request fields', () => {
       ['an unassigned tag-block character', 'Welfare\u{E0080}'],
       ['a reserved invisible character', 'Wel\uFFF0fare'],
       ['a private-use character', 'Wel\uE000fare'],
-      ['a lone surrogate', 'Wel\uD800fare']
+      ['a lone surrogate', 'Wel\uD800fare'],
+      ['the noncharacter that sorts last', 'Wel\uFFFFfare'],
+      ['the noncharacter that sorts first', 'Wel\uFFFEfare'],
+      ['a noncharacter in the Arabic block', 'Wel\uFDD0fare'],
+      ['a supplementary noncharacter', 'Welfare\u{10FFFF}']
     ])('refuses a name with %s', (_description, name) => {
       expect(problemsWith(requestFields.name, name)).toEqual([
         'string.pattern.invert.base'

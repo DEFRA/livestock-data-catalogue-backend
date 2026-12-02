@@ -1,7 +1,7 @@
 import { shownAttributes, systemMeta } from '#/json-api/resources.js'
 
-// The records a data asset can include that have no route of their own
-// yet: keywords, information assets and data services (B10, B11), and the
+// The records a data asset can include that have no GET address of their
+// own: keywords, information assets and data services, and the
 // minimised views of people for someone who doesn't manage the data asset
 // (A4). None has a GET address of its own, so none has `links.self` (A7).
 

@@ -11,6 +11,12 @@ import {
 } from '#/repositories/data-asset-changes.js'
 import { toDataAsset } from '#/repositories/data-asset-documents.js'
 import {
+  addDataAssetRelationship,
+  changeDataAsset,
+  newRelationshipId,
+  removeDataAssetRelationship
+} from '#/repositories/data-asset-updates.js'
+import {
   addDataAsset,
   dataAssetLockName,
   dataAssetOutcomes,
@@ -102,6 +108,174 @@ describe('#data assets repository', () => {
     )
     await expect(
       addDataAsset(database, draft({ description: { $gt: '' } }), change)
+    ).rejects.toThrow(TypeError)
+  })
+
+  test('a change only sets or removes a data asset’s details, never its owner, identifier or the dates the service sets, and never removes its title', async () => {
+    const id = newId().toHexString()
+    const changing = (set, unset = []) =>
+      changeDataAsset(database, {
+        id,
+        revision: 1,
+        set,
+        unset,
+        today: TODAY,
+        entries: [],
+        userId: USER_ID,
+        now: NOW
+      })
+
+    for (const field of [
+      'organisationId',
+      'identifier',
+      'acceptanceDate',
+      'governanceAssignments',
+      '$where'
+    ]) {
+      await expect(changing({ [field]: 'X' })).rejects.toThrow(TypeError)
+    }
+    await expect(changing({}, ['titleName'])).rejects.toThrow(TypeError)
+    await expect(changing({}, ['publicationStateCode'])).rejects.toThrow(
+      TypeError
+    )
+  })
+
+  test('says a data asset that doesn’t exist was not found when its details change', async () => {
+    const result = await changeDataAsset(database, {
+      id: newId().toHexString(),
+      revision: 1,
+      set: { versionNumber: '2' },
+      unset: [],
+      today: TODAY,
+      entries: [],
+      userId: USER_ID,
+      now: NOW
+    })
+
+    expect(result).toEqual({ outcome: dataAssetOutcomes.notFound })
+  })
+
+  test('only adds a relationship with text for its target, type and description, and removes one by its internal ID', async () => {
+    const change = {
+      id: newId().toHexString(),
+      revision: 1,
+      today: TODAY,
+      userId: USER_ID,
+      now: NOW
+    }
+
+    for (const relationship of [
+      { targetResourceIdentifier: { $ne: null }, relationshipTypeCode: 'X' },
+      { targetResourceIdentifier: 'DA11112', relationshipTypeCode: 7 },
+      {
+        targetResourceIdentifier: 'DA11112',
+        relationshipTypeCode: 'RELATED_TO',
+        description: { $gt: '' }
+      }
+    ]) {
+      await expect(
+        addDataAssetRelationship(database, {
+          ...change,
+          relationship: { id: newRelationshipId(), ...relationship },
+          returnedToDraft: false,
+          entries: []
+        })
+      ).rejects.toThrow(TypeError)
+    }
+    await expect(
+      addDataAssetRelationship(database, {
+        ...change,
+        relationship: {
+          id: { $ne: null },
+          targetResourceIdentifier: 'DA11112',
+          relationshipTypeCode: 'RELATED_TO'
+        },
+        returnedToDraft: false,
+        entries: []
+      })
+    ).rejects.toThrow(TypeError)
+    await expect(
+      removeDataAssetRelationship(database, {
+        ...change,
+        relationshipId: { $ne: null },
+        returnedToDraft: false,
+        entries: []
+      })
+    ).rejects.toThrow(TypeError)
+  })
+
+  test('a change only ever sends a data asset back to Draft: never to another state', async () => {
+    await expect(
+      changeDataAsset(database, {
+        id: newId().toHexString(),
+        revision: 1,
+        set: { publicationStateCode: 'PUBLISHED' },
+        unset: [],
+        today: TODAY,
+        entries: [],
+        userId: USER_ID,
+        now: NOW
+      })
+    ).rejects.toThrow('A change can only send a data asset back to Draft')
+  })
+
+  test('a relationship change that sends a published data asset back to Draft saves its state and history entries with it', async () => {
+    const document = {
+      ...validDocument(collectionNames.dataAssets),
+      publicationStateCode: 'PUBLISHED',
+      relationships: []
+    }
+    await database.db.collection(collectionNames.dataAssets).insertOne(document)
+    const relationshipId = newRelationshipId()
+
+    const result = await addDataAssetRelationship(database, {
+      id: document._id.toHexString(),
+      revision: 1,
+      relationship: {
+        id: relationshipId,
+        targetResourceIdentifier: 'https://example.org/keeper-reports',
+        relationshipTypeCode: 'RELATED_TO'
+      },
+      today: TODAY,
+      returnedToDraft: true,
+      entries: [
+        {
+          changeTypeCode: 'CHANGED',
+          madeByRoleCode: 'DATA_STEWARD',
+          attributeChanges: [],
+          itemChanges: [
+            {
+              memberName: 'dataAssetRelationships',
+              changeKindCode: 'ADDED',
+              itemId: relationshipId
+            }
+          ],
+          systemCreatedDateTime: NOW,
+          systemCreatedByUserId: USER_ID
+        }
+      ],
+      userId: USER_ID,
+      now: NOW
+    })
+
+    expect(result.outcome).toBe(dataAssetOutcomes.updated)
+    expect(result.dataAsset.publicationStateCode).toBe('DRAFT')
+    expect(result.dataAsset.metadataDate).toEqual(TODAY)
+    const [entry] = await database.db
+      .collection(collectionNames.dataAssetChanges)
+      .find({ dataAssetId: document._id })
+      .toArray()
+    expect(entry.itemChanges[0].itemId.toHexString()).toBe(relationshipId)
+    expect(result.dataAsset.relationships.map(({ id }) => id)).toEqual([
+      relationshipId
+    ])
+  })
+
+  test('only leaves out a data asset identifier when checking a title', async () => {
+    await expect(
+      isTitleNameInUse(database.db, 'Example', {
+        exceptIdentifier: { $ne: null }
+      })
     ).rejects.toThrow(TypeError)
   })
 

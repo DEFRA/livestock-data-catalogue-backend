@@ -30,6 +30,7 @@ const testOnlyRoutes = [
     rateLimitKinds.peopleSearches
   ),
   testRoute('POST', '/test-only/changes', rateLimitKinds.changes),
+  testRoute('POST', '/test-only/keywords', rateLimitKinds.keywords),
   testRoute('GET', '/test-only/not-limited')
 ]
 
@@ -74,7 +75,8 @@ describe('#rateLimiter', () => {
     await serveSigningKeys()
     server = await createTestServer({
       RATE_LIMIT_SEARCHES_PER_MINUTE: '2',
-      RATE_LIMIT_CHANGES_PER_MINUTE: '1'
+      RATE_LIMIT_CHANGES_PER_MINUTE: '1',
+      RATE_LIMIT_KEYWORDS_PER_MINUTE: '3'
     })
     server.route(testOnlyRoutes)
     server.ext('onRequest', (request, h) => {
@@ -148,6 +150,17 @@ describe('#rateLimiter', () => {
     const responses = await callTimes(2, 'POST', '/test-only/changes')
 
     expect(responses.map((response) => response.statusCode)).toEqual([200, 429])
+  })
+
+  test('A8: limits finding or adding keywords with their own limit, counted apart from other changes', async () => {
+    await callTimes(2, 'POST', '/test-only/changes')
+
+    const responses = await callTimes(4, 'POST', '/test-only/keywords')
+
+    expect(responses.map((response) => response.statusCode)).toEqual([
+      200, 200, 200, 429
+    ])
+    expect(warnings.at(-1)[0].rateLimit).toEqual({ kind: 'keywords' })
   })
 
   test('counts each user separately', async () => {
@@ -234,7 +247,8 @@ describe('#rateLimiter settings', () => {
   test.each([
     ['RATE_LIMIT_SEARCHES_PER_MINUTE', '0'],
     ['RATE_LIMIT_SEARCHES_PER_MINUTE', '30abc'],
-    ['RATE_LIMIT_CHANGES_PER_MINUTE', '1.5']
+    ['RATE_LIMIT_CHANGES_PER_MINUTE', '1.5'],
+    ['RATE_LIMIT_KEYWORDS_PER_MINUTE', '0']
   ])('refuses to start when %s is %j', async (name, value) => {
     vi.resetModules()
     vi.stubEnv(name, value)
@@ -244,13 +258,14 @@ describe('#rateLimiter settings', () => {
     )
   })
 
-  test('uses 60 searches and 30 changes a minute by default', async () => {
+  test('uses 60 searches, 30 changes and 120 keywords a minute by default', async () => {
     vi.resetModules()
     const { config } = await import('#/config.js')
 
     expect(config.get('rateLimit')).toEqual({
       searchesPerMinute: 60,
-      changesPerMinute: 30
+      changesPerMinute: 30,
+      keywordsPerMinute: 120
     })
   })
 })

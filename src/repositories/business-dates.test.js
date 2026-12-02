@@ -1,5 +1,6 @@
 import {
   businessDateFromText,
+  isRealBusinessDate,
   businessDateToText,
   todayInLondon
 } from '#/repositories/business-dates.js'
@@ -78,5 +79,18 @@ describe('#business dates', () => {
         new Date(`${today}T00:00:00.000Z`)
       )
     })
+  })
+})
+
+describe('#isRealBusinessDate', () => {
+  test.each([
+    ['2028-02-29', true],
+    ['2026-02-29', false],
+    ['2026-02-30', false],
+    ['2026-13-01', false],
+    ['2026-1-1', false],
+    ['2026-01-01T00:00:00Z', false]
+  ])('%j is %s', (text, expected) => {
+    expect(isRealBusinessDate(text)).toBe(expected)
   })
 })

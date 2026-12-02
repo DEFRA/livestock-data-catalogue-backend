@@ -10,6 +10,7 @@ export const httpStatus = Object.freeze({
   notFound: 404,
   methodNotAllowed: 405,
   notAcceptable: 406,
+  conflict: 409,
   contentTooLarge: 413,
   unsupportedMediaType: 415,
   tooManyRequests: 429,

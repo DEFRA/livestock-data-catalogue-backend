@@ -1,8 +1,12 @@
 import { health } from '#/routes/health.js'
+import { dataAssetRelationshipRoutes } from '#/routes/v1/data-asset-relationships.js'
 import { dataAssetSearchRoutes } from '#/routes/v1/data-asset-search.js'
+import { dataAssetUpdateRoutes } from '#/routes/v1/data-asset-updates.js'
 import { dataAssetRoutes } from '#/routes/v1/data-assets.js'
 import { deliveryGroupRoutes } from '#/routes/v1/delivery-groups.js'
 import { directoryUserRoutes } from '#/routes/v1/directory-users.js'
+import { informationAssetRoutes } from '#/routes/v1/information-assets.js'
+import { keywordRoutes } from '#/routes/v1/keywords.js'
 import { signedInUser } from '#/routes/v1/me.js'
 import { organisationRoutes } from '#/routes/v1/organisations.js'
 import { peopleRoutes } from '#/routes/v1/people.js'
@@ -18,10 +22,14 @@ export const router = {
         ...referenceDataRoutes,
         ...dataAssetSearchRoutes,
         ...dataAssetRoutes,
+        ...dataAssetUpdateRoutes,
+        ...dataAssetRelationshipRoutes,
         ...organisationRoutes,
         ...deliveryGroupRoutes,
         ...peopleRoutes,
-        ...directoryUserRoutes
+        ...directoryUserRoutes,
+        ...keywordRoutes,
+        ...informationAssetRoutes
       ])
     }
   }

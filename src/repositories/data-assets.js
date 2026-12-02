@@ -1,9 +1,7 @@
 import { ReadPreference } from 'mongodb'
 
 import { MAX_DATA_ASSET_LIST_ITEMS } from '#/common/constants/limits.js'
-import { collectionNames } from '#/database/collection-names.js'
 import { newDataAsset } from '#/domain/data-asset-creation.js'
-import { isDataAssetIdentifier } from '#/domain/identifiers.js'
 import { creationChanges, historyEntry } from '#/domain/material-changes.js'
 import { searchWordsOf } from '#/domain/search-words.js'
 import {
@@ -15,78 +13,41 @@ import {
   deleteDataAssetChanges
 } from '#/repositories/data-asset-changes.js'
 import { toDataAsset } from '#/repositories/data-asset-documents.js'
+import {
+  PUBLICATION_STATE,
+  SHOWN_FIELDS,
+  TITLE_NAME,
+  assertIdentifier,
+  dataAssetOutcomes,
+  dataAssets,
+  toShownDataAsset,
+  writeAndConfirm
+} from '#/repositories/data-asset-store.js'
 import { isDuplicateKeyOn } from '#/repositories/duplicate-keys.js'
-import { idFromText, idToText, newId } from '#/repositories/ids.js'
+import { idFromText, newId } from '#/repositories/ids.js'
 import {
   caseInsensitiveQueryOptions,
   primaryQueryOptions,
   queryOptions
 } from '#/repositories/query-options.js'
-import {
-  SHOWN_SYSTEM_FIELDS,
-  onlyShownFields,
-  shownFieldsProjection
-} from '#/repositories/shown-fields.js'
+import { shownFieldsProjection } from '#/repositories/shown-fields.js'
 import { createdAndUpdatedAttributes } from '#/repositories/system-attributes.js'
-import {
-  isUnknownCommitOutcome,
-  writeWithFollowUp
-} from '#/repositories/transactions.js'
 
 // Data assets, with their distributions, assignments, custodians and
 // relationships embedded (data model, section 3.1). A data asset is found
 // by its identifier, which never changes, and titles are unique ignoring
-// case, in any publication state, which the unique index enforces.
+// case, in any publication state, which the unique index enforces. This
+// module reads, creates and deletes them; data-asset-updates.js changes
+// their details and relationships.
 
-const TITLE_NAME = 'titleName'
-
-// Every business field the API can show: never who created or changed it,
-// or its search words
-const SHOWN_FIELDS = shownFieldsProjection([
-  'identifier',
-  TITLE_NAME,
-  'description',
-  'organisationId',
-  'publicationStateCode',
-  'dataAssetTypeCode',
-  'domainCode',
-  'lifecycleStateCode',
-  'updateFrequencyCode',
-  'accessRightsDescription',
-  'provenanceDescription',
-  'creatorPersonId',
-  'creationDate',
-  'acceptanceDate',
-  'modificationDate',
-  'validFromDate',
-  'validToDate',
-  'metadataDate',
-  'coverageStartDate',
-  'coverageEndDate',
-  'spatialCoverageDescription',
-  'versionNumber',
-  'lastReviewedDate',
-  'nextReviewDate',
-  'reviewFrequencyMonthQuantity',
-  'lastReviewedByPersonId',
-  'approvedByPersonId',
-  'deletionDate',
-  'deliveryGroupId',
-  'informationAssetId',
-  'categoryCodes',
-  'keywordIds',
-  'jurisdictionCodes',
-  'relationships',
-  'governanceAssignments',
-  'custodians',
-  'distributions',
-  ...SHOWN_SYSTEM_FIELDS
-])
+// What a write did, for the route to answer: every write to a data asset
+// shares one list
+export { dataAssetOutcomes } from '#/repositories/data-asset-store.js'
 
 // What decides whether a user can see a data asset that links to another
 const VISIBILITY_FIELDS = shownFieldsProjection([
   'identifier',
-  'publicationStateCode',
+  PUBLICATION_STATE,
   'governanceAssignments'
 ])
 
@@ -96,26 +57,6 @@ const VISIBILITY_FIELDS = shownFieldsProjection([
 const MAX_LINKING_DATA_ASSETS_READ = 1000
 
 const LOCK_PREFIX = 'data-asset-identifier:'
-
-/**
- * What a write did, for the route to answer.
- */
-export const dataAssetOutcomes = Object.freeze({
-  deleted: 'DELETED',
-  linked: 'LINKED',
-  notFound: 'NOT_FOUND',
-  revisionMismatch: 'REVISION_MISMATCH'
-})
-
-function dataAssets(db) {
-  return db.collection(collectionNames.dataAssets)
-}
-
-function assertIdentifier(identifier) {
-  if (!isDataAssetIdentifier(identifier)) {
-    throw new TypeError('A data asset identifier is DA and 5 characters')
-  }
-}
 
 function assertText(value) {
   if (typeof value !== 'string') {
@@ -140,13 +81,25 @@ export function dataAssetLockName(identifier) {
  * Read from the primary, so a title taken a moment ago is found.
  * @param {import('mongodb').Db} db
  * @param {string} titleName
+ * @param {{ exceptIdentifier?: string }} [options] a data asset to leave
+ *   out, such as the one being renamed, which can change its title's case
  * @returns {Promise<boolean>}
  */
-export async function isTitleNameInUse(db, titleName) {
+export async function isTitleNameInUse(
+  db,
+  titleName,
+  { exceptIdentifier } = {}
+) {
   assertText(titleName)
+  if (exceptIdentifier !== undefined) {
+    assertIdentifier(exceptIdentifier)
+  }
 
   const found = await dataAssets(db).countDocuments(
-    { [TITLE_NAME]: titleName },
+    {
+      [TITLE_NAME]: titleName,
+      ...(exceptIdentifier && { identifier: { $ne: exceptIdentifier } })
+    },
     caseInsensitiveQueryOptions({
       limit: 1,
       readPreference: ReadPreference.PRIMARY
@@ -286,65 +239,6 @@ function newDocumentAndEntry(draft, { userId, now, roleCode }) {
   }
 }
 
-// After a commit whose outcome is unknown: from the primary, and only what
-// a majority has, so a write that could still roll back isn't counted
-async function exists(db, id) {
-  const found = await dataAssets(db).countDocuments(
-    { _id: id },
-    primaryQueryOptions({ limit: 1, readConcern: { level: 'majority' } })
-  )
-  return found > 0
-}
-
-// A commit whose outcome is unknown may still have saved the writes, so
-// the service looks before it answers. If the write decided to change
-// nothing (`ifUnknown.changes`), such as a delete refused because a data
-// asset links to the draft, nothing was at stake, so that's the answer.
-// Otherwise only the main write's record is looked for (its follow-up was
-// in the same transaction), and if the look shows the change was saved,
-// the answer is what the write decided. If not, or if the write itself
-// failed, the error is thrown, so the user is told it failed and can try
-// again
-async function writeAndConfirm(database, { id, writes, ifUnknown }) {
-  let decided
-
-  try {
-    const { result } = await writeWithFollowUp(database, {
-      ...writes,
-      write: async (session) => {
-        decided = await writes.write(session)
-        return decided
-      },
-      recordId: id
-    })
-    return result
-  } catch (error) {
-    if (!isUnknownCommitOutcome(error) || decided === undefined) {
-      throw error
-    }
-    if (!ifUnknown.changes(decided)) {
-      return decided
-    }
-
-    const saved = (await exists(database.db, id)) === ifUnknown.savedWhenFound
-    database.logger.warn(
-      {
-        event: {
-          reason: 'ERR_COMMIT_OUTCOME_UNKNOWN',
-          outcome: saved ? 'success' : 'failure'
-        },
-        record: { id: idToText(id) }
-      },
-      "A data asset write's commit outcome was unknown, so the service looked whether it was saved"
-    )
-
-    if (!saved) {
-      throw error
-    }
-    return decided
-  }
-}
-
 /**
  * Creates a draft data asset with the next identifier and its CREATED
  * change history entry, both or neither where MongoDB runs transactions
@@ -385,7 +279,7 @@ export async function addDataAsset(database, draft, change) {
 
   return {
     added: true,
-    dataAsset: toDataAsset(onlyShownFields(document, SHOWN_FIELDS)),
+    dataAsset: toShownDataAsset(document),
     entry
   }
 }

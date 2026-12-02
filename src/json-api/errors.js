@@ -1,7 +1,11 @@
 import Boom from '@hapi/boom'
 
 import { httpStatus } from '#/common/constants/http-status.js'
-import { MAX_PAYLOAD_BYTES } from '#/common/constants/limits.js'
+import {
+  MAX_PAYLOAD_BYTES,
+  MAX_REVIEW_FREQUENCY_MONTHS,
+  MIN_REVIEW_FREQUENCY_MONTHS
+} from '#/common/constants/limits.js'
 
 // Every error the service answers with, by its stable code. The UI decides by
 // the code, never by the status alone. Titles and details hold nothing from
@@ -27,6 +31,27 @@ const ERRORS = Object.freeze({
     status: 400,
     title: 'Invalid URI',
     detail: 'The reference must be a valid URI'
+  },
+  NOT_A_DATE: {
+    status: 400,
+    title: 'Not a date',
+    detail: 'Enter a date as YYYY-MM-DD, not a date and time'
+  },
+  NOT_A_REAL_DATE: {
+    status: 400,
+    title: 'Not a real date',
+    detail: 'Enter a real date'
+  },
+  REVIEW_FREQUENCY_TOO_LOW: {
+    status: 400,
+    title: 'Review frequency too low',
+    // "month", as the least is 1 (S06: "at least 1 month")
+    detail: `The review frequency must be at least ${MIN_REVIEW_FREQUENCY_MONTHS} month`
+  },
+  REVIEW_FREQUENCY_TOO_HIGH: {
+    status: 400,
+    title: 'Review frequency too high',
+    detail: `The review frequency must be ${MAX_REVIEW_FREQUENCY_MONTHS} months or fewer`
   },
   SEARCH_TERMS_TOO_LONG: {
     status: 400,
@@ -57,6 +82,11 @@ const ERRORS = Object.freeze({
     status: 400,
     title: 'Unknown member',
     detail: 'The member is not allowed'
+  },
+  UNKNOWN_LANGUAGE: {
+    status: 400,
+    title: 'Unknown language',
+    detail: 'The language is not recognised'
   },
   FORBIDDEN: {
     status: 403,
@@ -99,6 +129,11 @@ const ERRORS = Object.freeze({
     title: 'Read only',
     detail: 'Only the service sets this member'
   },
+  OWNING_ORGANISATION_IS_FIXED: {
+    status: 403,
+    title: 'Owning organisation is fixed',
+    detail: 'The owning Organisation of a Data Asset cannot be changed'
+  },
   NOT_FOUND: {
     status: 404,
     title: 'Not found',
@@ -119,6 +154,31 @@ const ERRORS = Object.freeze({
     title: 'Unknown parent organisation',
     detail: 'The parent Organisation does not exist'
   },
+  UNKNOWN_DELIVERY_GROUP: {
+    status: 404,
+    title: 'Unknown delivery group',
+    detail: 'The Delivery Group does not exist'
+  },
+  UNKNOWN_INFORMATION_ASSET: {
+    status: 404,
+    title: 'Unknown information asset',
+    detail: 'The Information Asset does not exist'
+  },
+  UNKNOWN_KEYWORD: {
+    status: 404,
+    title: 'Unknown keyword',
+    detail: 'The Keyword does not exist'
+  },
+  UNKNOWN_DATA_ASSET: {
+    status: 404,
+    title: 'Unknown data asset',
+    detail: 'The Data Asset does not exist'
+  },
+  CHOOSE_REGISTERED_PERSON: {
+    status: 404,
+    title: 'Choose a registered person',
+    detail: 'Choose a registered Person'
+  },
   NOT_ACCEPTABLE: {
     status: 406,
     title: 'Not acceptable',
@@ -129,6 +189,12 @@ const ERRORS = Object.freeze({
     status: 409,
     title: 'Code already in use',
     detail: 'The code is already in use'
+  },
+  DEPRECATED_MUST_STAY_COMPLETE: {
+    status: 409,
+    title: 'Deprecated must stay complete',
+    detail:
+      'Catalogue users can still see this data asset, so it must keep everything it needs to be published'
   },
   DRAFT_IS_LINKED: {
     status: 409,
@@ -150,6 +216,11 @@ const ERRORS = Object.freeze({
     title: 'Invalid state change',
     detail: 'The data asset’s publication state does not allow this'
   },
+  LIST_FULL: {
+    status: 409,
+    title: 'List full',
+    detail: 'The list is full'
+  },
   NAME_IN_USE: {
     status: 409,
     title: 'Name already in use',
@@ -165,6 +236,17 @@ const ERRORS = Object.freeze({
     title: 'Published cannot be deleted',
     detail:
       'This data asset has been published, so it can only be deprecated or retired'
+  },
+  RELATIONSHIP_ALREADY_RECORDED: {
+    status: 409,
+    title: 'Relationship already recorded',
+    detail:
+      'This Data Asset Relationship is already recorded, so no duplicate is created'
+  },
+  RETIRED_IS_READ_ONLY: {
+    status: 409,
+    title: 'Retired is read only',
+    detail: 'A retired data asset cannot be changed'
   },
   TITLE_NAME_IN_USE: {
     status: 409,
@@ -196,6 +278,22 @@ const ERRORS = Object.freeze({
     status: 422,
     title: 'Not a data asset type',
     detail: 'Delivery mechanisms belong to Distribution Type'
+  },
+  DATE_ORDER: {
+    status: 422,
+    title: 'Dates out of order',
+    detail: 'The later date cannot be before the earlier date'
+  },
+  INVALID_RELATIONSHIP_TARGET: {
+    status: 422,
+    title: 'Invalid relationship target',
+    detail:
+      'The target must be a Data Asset Identifier or an https address outside the catalogue'
+  },
+  RELATED_TO_ITSELF: {
+    status: 422,
+    title: 'Related to itself',
+    detail: 'A Data Asset cannot be related to itself'
   },
   PERSON_NOT_IN_DIRECTORY: {
     status: 422,
@@ -247,20 +345,31 @@ const UNAUTHORIZED_ERROR = Object.freeze({
   title: 'Unauthorized'
 })
 
+// The codes JSON:API answers with another status in some places:
+// IDENTIFIER_IS_GENERATED is 403 for an `id` sent on create, and 409 for
+// a change whose `id` isn't the address's (rules, section 5.3)
+const OTHER_STATUSES = Object.freeze({
+  IDENTIFIER_IS_GENERATED: [httpStatus.conflict]
+})
+
 /**
  * Builds a JSON:API error object for one of the service's error codes.
  * @param {keyof typeof ERRORS} code
- * @param {{ detail?: string, source?: { pointer: string } | { parameter: string }, meta?: object }} [options]
+ * @param {{ detail?: string, source?: { pointer: string } | { parameter: string }, meta?: object, status?: number }} [options]
+ *   `status` only where the code's other status applies
  */
-export function errorObject(code, { detail, source, meta } = {}) {
+export function errorObject(code, { detail, source, meta, status } = {}) {
   const error = ERRORS[code]
 
   if (!error) {
     throw new Error(`Unknown error code: ${code}`)
   }
+  if (status !== undefined && !OTHER_STATUSES[code]?.includes(status)) {
+    throw new Error(`${code} is never answered with ${status}`)
+  }
 
   return {
-    status: String(error.status),
+    status: String(status ?? error.status),
     code,
     title: error.title,
     detail: detail ?? error.detail,

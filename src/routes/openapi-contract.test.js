@@ -12,15 +12,6 @@ import {
 // the list must be empty once B13 is done. A test fails if a route on it is
 // registered, so it can't go stale.
 const NOT_BUILT_YET = new Set([
-  // B10: change a data asset's details, keywords, information assets and
-  // relationships
-  'updateDataAsset',
-  'listKeywords',
-  'findOrAddKeyword',
-  'listInformationAssets',
-  'createInformationAsset',
-  'createDataAssetRelationship',
-  'deleteDataAssetRelationship',
   // B11: distributions and data services
   'createDistribution',
   'updateDistribution',
