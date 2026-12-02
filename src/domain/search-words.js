@@ -4,7 +4,8 @@
 // words, so search words, made the same way, always compare the same.
 
 const WORD_SEPARATOR = /[^\p{L}\p{M}\p{N}]+/u
-const SEARCH_LOCALE = 'en-GB'
+/** The locale search words are lower-cased in, and lists sorted by. */
+export const SEARCH_LOCALE = 'en-GB'
 
 // Search terms are at most 100 characters once tidied, and never more than
 // 400 as sent (rules, section 10; the OpenAPI document)

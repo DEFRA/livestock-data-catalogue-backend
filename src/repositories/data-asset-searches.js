@@ -4,6 +4,7 @@ import { collectionNames } from '#/database/collection-names.js'
 import { VISIBLE_PUBLICATION_STATES } from '#/domain/permissions.js'
 import {
   MAX_SEARCH_TERMS_LENGTH,
+  SEARCH_LOCALE,
   wordStartPattern,
   wordsOf
 } from '#/domain/search-words.js'
@@ -341,7 +342,12 @@ export async function searchDataAssets(db, search, { skip, limit }) {
     ...wordConditions(words),
     ...filterConditions(storedFilterValues(filters))
   ])
-  const total = await dataAssets(db).countDocuments(match, queryOptions())
+  // The same collation as the page, so the total always counts what the
+  // pages hold
+  const total = await dataAssets(db).countDocuments(
+    match,
+    caseInsensitiveQueryOptions()
+  )
 
   if (skip >= total) {
     return { total, dataAssets: [] }
@@ -385,7 +391,8 @@ function facetPipeline(name, storedFilters) {
   ]
 }
 
-const byName = (first, second) => first.name.localeCompare(second.name, 'en-GB')
+const byName = (first, second) =>
+  first.name.localeCompare(second.name, SEARCH_LOCALE)
 
 // A value with no name, such as a field with no value, isn't offered
 function facetValues(name, groups) {

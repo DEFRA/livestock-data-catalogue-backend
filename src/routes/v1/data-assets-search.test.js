@@ -1,3 +1,5 @@
+import { MongoServerError } from 'mongodb'
+
 import { collectionNames } from '#/database/collection-names.js'
 import { searchWordsOf } from '#/domain/search-words.js'
 import {
@@ -981,6 +983,37 @@ describe('#data assets: search and browse', () => {
   })
 
   describe('logging', () => {
+    test('a search MongoDB gives up on gets 500 UNEXPECTED, and the log says which failure it was, never the search words', async () => {
+      const lines = captureStdout()
+      const timedOut = new MongoServerError({
+        code: 50,
+        codeName: 'MaxTimeMSExpired',
+        errmsg: 'operation exceeded time limit for distinctive-example-words'
+      })
+      vi.spyOn(
+        server.db.collection(collectionNames.dataAssets).constructor.prototype,
+        'aggregate'
+      ).mockImplementation(() => {
+        throw timedOut
+      })
+
+      const response = await list(searchFor('distinctive-example-words'))
+
+      expect(response.statusCode).toBe(500)
+      expect(codesOf(response)).toEqual(['UNEXPECTED'])
+      expect(logLinesIn(lines, 'Unexpected error')).toEqual([
+        expect.objectContaining({
+          'log.level': 'error',
+          error: expect.objectContaining({
+            type: 'MongoServerError',
+            code: '50'
+          })
+        })
+      ])
+      expect(lines.join('\n')).not.toContain('distinctive')
+      expect(response.payload).not.toContain('distinctive')
+    })
+
     test('logs the route’s path template, never the search words', async () => {
       const lines = captureStdout()
 
