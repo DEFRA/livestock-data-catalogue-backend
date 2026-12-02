@@ -991,8 +991,8 @@ paths:
         '422':
           description: >-
             `DATE_ORDER`: dates out of order, using the new values together with the
-            stored ones, for example "the Modification Date cannot be before the
-            Creation Date" (S06).
+            stored ones, one error for each pair, for example "Modification Date
+            cannot be before Creation Date" (S06).
           x-error-codes:
             - DATE_ORDER
           content:
@@ -5995,8 +5995,8 @@ components:
       in: query
       description: >-
         The start of a keyword's name, ignoring case. At most 200 characters, the
-        longest a keyword's name can be. Matched as literal text: the service escapes
-        every regular expression character and anchors it to the start of the name.
+        longest a keyword's name can be. Compared as text, never as a pattern, with
+        the same rules on case as finding a keyword by name.
       schema:
         type: string
         maxLength: 200

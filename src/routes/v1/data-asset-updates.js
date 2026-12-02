@@ -3,26 +3,22 @@ import { logRecordSaved } from '#/common/helpers/logging/record-saved.js'
 import { collectionNames } from '#/database/collection-names.js'
 import { changesAnything } from '#/domain/changes.js'
 import {
-  auditedMemberNames,
+  auditedChange,
+  changeHistoryEntries,
   changedDataAsset,
   changesSearchWords,
   changesToDataAsset,
   dateOrderProblems,
   historyChanges,
-  publicationStateEffect,
-  returnToDraftChanges
+  publicationStateEffect
 } from '#/domain/data-asset-changes.js'
-import { historyEntry } from '#/domain/material-changes.js'
 import { canManage, permissionsFor, roleActedIn } from '#/domain/permissions.js'
 import { searchWordsOf } from '#/domain/search-words.js'
 import { dataAssetResource } from '#/json-api/data-asset-resource.js'
 import { revisionMismatchError } from '#/json-api/entity-tags.js'
 import { errorObject, jsonApiError } from '#/json-api/errors.js'
 import { rateLimitKinds, rateLimitedAs } from '#/plugins/rate-limit.js'
-import {
-  changeTypes,
-  publicationStates
-} from '#/reference-data/internal-codes.js'
+import { publicationStates } from '#/reference-data/internal-codes.js'
 import {
   changeDataAsset,
   dataAssetOutcomes,
@@ -171,33 +167,6 @@ function stampedFields(after, { changes, effect, keywordNames }) {
   }
 }
 
-// A material change's history entries: what it changed and, when it sent
-// a published data asset back to Draft, that too (rules, section 4.1)
-function historyEntries(recorded, { effect, madeBy, now }) {
-  if (!effect.material) {
-    return []
-  }
-
-  return [
-    historyEntry({
-      changeTypeCode: changeTypes.changed,
-      madeBy,
-      now,
-      changes: recorded
-    }),
-    ...(effect.returnedToDraft
-      ? [
-          historyEntry({
-            changeTypeCode: changeTypes.returnedToDraft,
-            madeBy,
-            now,
-            changes: returnToDraftChanges()
-          })
-        ]
-      : [])
-  ]
-}
-
 function savedDataAsset(request, { outcome, dataAsset }) {
   const errorFor = {
     [dataAssetOutcomes.notFound]: notFoundError,
@@ -281,7 +250,7 @@ async function saveChange(request, { stored, changes, effect, setKeywords }) {
       set: stampedFields(after, { changes, effect, keywordNames }),
       unset: changes.unset,
       today,
-      entries: historyEntries(recorded, {
+      entries: changeHistoryEntries(recorded, {
         effect,
         madeBy: { userId, roleCode },
         now
@@ -295,9 +264,7 @@ async function saveChange(request, { stored, changes, effect, setKeywords }) {
     request,
     { ...CHANGED, roleCode },
     stored.identifier,
-    effect.material
-      ? { memberNames: auditedMemberNames(recorded, effect.returnedToDraft) }
-      : {}
+    auditedChange(recorded, effect)
   )
   return dataAsset
 }

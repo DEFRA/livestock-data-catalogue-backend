@@ -398,7 +398,9 @@ function keyOf({ code, member }) {
  * The publication checks a change would newly fail: those the data asset
  * fails after the change that it didn't fail before (rules, section 4.2),
  * so a deprecated data asset, which catalogue users can still see, stays
- * complete.
+ * complete. Governance is checked for today only, which is all a change to
+ * a data asset's details or relationships can affect: BQ26's check of
+ * every day from today on comes with B12, which changes governance.
  * @param {Record<string, unknown>} before
  * @param {Record<string, unknown>} after
  * @param {{ today: Date }} options

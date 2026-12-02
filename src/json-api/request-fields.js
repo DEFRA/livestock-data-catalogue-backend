@@ -207,8 +207,8 @@ export const requestFields = Object.freeze({
     .min(MIN_REVIEW_FREQUENCY_MONTHS)
     .max(MAX_REVIEW_FREQUENCY_MONTHS)
     .messages({
-      [REVIEW_FREQUENCY_TOO_LOW]: '{{#label}} must be at least 1 month',
-      [REVIEW_FREQUENCY_TOO_HIGH]: '{{#label}} must be 120 months or fewer'
+      [REVIEW_FREQUENCY_TOO_LOW]: `{{#label}} must be at least ${MIN_REVIEW_FREQUENCY_MONTHS} month`,
+      [REVIEW_FREQUENCY_TOO_HIGH]: `{{#label}} must be ${MAX_REVIEW_FREQUENCY_MONTHS} months or fewer`
     })
     .error(
       reportAs({

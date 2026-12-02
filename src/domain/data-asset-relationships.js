@@ -1,15 +1,15 @@
 import { MAX_DATA_ASSET_LIST_ITEMS } from '#/common/constants/limits.js'
 import { isDataAssetIdentifier } from '#/domain/identifiers.js'
+import { isMaterialMember } from '#/domain/material-changes.js'
 import { isAddressWithScheme } from '#/domain/publication-checks.js'
+import { publicationStates } from '#/reference-data/internal-codes.js'
 
 // The rules for a data asset's relationships (S16, Q9, Q20; rules, sections
 // 4 and 5.1; data model, section 3.1.4). Pure functions, tested without a
 // database.
 
-// Relationships aren't material (rules, section 4), so adding or removing
-// one never sends a published data asset back to Draft, and a deprecated
-// data asset stays complete, because no publication check looks at them
-export const RELATIONSHIP_CHANGE_RETURNS_TO_DRAFT = false
+// The data asset's member that holds its relationships
+const RELATIONSHIPS = 'dataAssetRelationships'
 
 // A target outside the catalogue is an `https` address (provisional, Q9,
 // BQ20)
@@ -75,4 +75,50 @@ export function relationshipProblem(dataAsset, relationship) {
   return relationships.length >= MAX_DATA_ASSET_LIST_ITEMS.relationships
     ? relationshipProblems.listFull
     : null
+}
+
+/**
+ * What adding or removing a relationship does to the data asset's
+ * publication state, from the one definition of a material change (rules,
+ * section 4): relationships aren't material, so a published data asset
+ * stays published, with no history entry. No publication check looks at
+ * relationships, so a deprecated data asset always stays complete.
+ * @param {{ publicationStateCode: string }} dataAsset
+ * @param {{ material?: boolean }} [definition] whether relationships are
+ *   material, from `isMaterialMember` unless given
+ * @returns {{ material: boolean, returnedToDraft: boolean }}
+ */
+export function relationshipChangeEffect(
+  dataAsset,
+  { material = isMaterialMember(RELATIONSHIPS) } = {}
+) {
+  return {
+    material,
+    returnedToDraft:
+      material && dataAsset.publicationStateCode === publicationStates.published
+  }
+}
+
+/**
+ * What a change history entry records of a relationship added or removed:
+ * its ID, target and type (data model, section 3.11).
+ * @param {string} changeKindCode one of `itemChangeKinds`
+ * @param {{ id: string, targetResourceIdentifier: string, relationshipTypeCode: string }} relationship
+ * @returns {{ attributeChanges: object[], itemChanges: object[] }}
+ */
+export function relationshipHistoryChanges(changeKindCode, relationship) {
+  const { id, targetResourceIdentifier, relationshipTypeCode } = relationship
+
+  return {
+    attributeChanges: [],
+    itemChanges: [
+      {
+        memberName: RELATIONSHIPS,
+        changeKindCode,
+        itemId: id,
+        targetResourceIdentifier,
+        relationshipTypeCode
+      }
+    ]
+  }
 }

@@ -1,9 +1,9 @@
 import {
-  RELATIONSHIP_CHANGE_RETURNS_TO_DRAFT,
+  relationshipChangeEffect,
+  relationshipHistoryChanges,
   relationshipProblem,
   relationshipTargetKind
 } from '#/domain/data-asset-relationships.js'
-import { isMaterialMember } from '#/domain/material-changes.js'
 
 const OWN = 'DA11111'
 
@@ -72,7 +72,47 @@ describe('#relationshipProblem', () => {
   })
 })
 
-test('relationships aren’t material, so they never send a data asset back to Draft (rules, section 4)', () => {
-  expect(isMaterialMember('dataAssetRelationships')).toBe(false)
-  expect(RELATIONSHIP_CHANGE_RETURNS_TO_DRAFT).toBe(false)
+describe('#relationshipChangeEffect (rules, section 4)', () => {
+  test('relationships aren’t material, so a published data asset stays published', () => {
+    expect(
+      relationshipChangeEffect({ publicationStateCode: 'PUBLISHED' })
+    ).toEqual({ material: false, returnedToDraft: false })
+  })
+
+  test('follows the one definition of a material change: if relationships were material, a published data asset would go back to Draft', () => {
+    expect(
+      relationshipChangeEffect(
+        { publicationStateCode: 'PUBLISHED' },
+        { material: true }
+      )
+    ).toEqual({ material: true, returnedToDraft: true })
+    expect(
+      relationshipChangeEffect(
+        { publicationStateCode: 'DEPRECATED' },
+        { material: true }
+      )
+    ).toEqual({ material: true, returnedToDraft: false })
+  })
+})
+
+test('#relationshipHistoryChanges records a relationship by its ID, target and type', () => {
+  expect(
+    relationshipHistoryChanges('ADDED', {
+      id: '00000000-0000-4000-8000-000000000901',
+      targetResourceIdentifier: 'DA11112',
+      relationshipTypeCode: 'REPLACES',
+      description: 'Not recorded'
+    })
+  ).toEqual({
+    attributeChanges: [],
+    itemChanges: [
+      {
+        memberName: 'dataAssetRelationships',
+        changeKindCode: 'ADDED',
+        itemId: '00000000-0000-4000-8000-000000000901',
+        targetResourceIdentifier: 'DA11112',
+        relationshipTypeCode: 'REPLACES'
+      }
+    ]
+  })
 })

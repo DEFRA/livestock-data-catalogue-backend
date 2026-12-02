@@ -253,7 +253,7 @@ describe('#data assets: change a data asset’s details', () => {
     const { _id } = await stored(identifier)
     return server.db
       .collection(collectionNames.dataAssetChanges)
-      .find({ dataAssetId: _id })
+      .find({ dataAssetId: _id }, { sort: { systemCreatedDateTime: 1 } })
       .toArray()
   }
 
@@ -1263,6 +1263,9 @@ describe('#data assets: change a data asset’s details', () => {
         'CHANGED',
         'RETURNED_TO_DRAFT'
       ])
+      expect(
+        history[1].systemCreatedDateTime - history[0].systemCreatedDateTime
+      ).toBe(1)
       expect(history[1].attributeChanges).toEqual([
         {
           attributeName: 'publicationState',
@@ -1558,5 +1561,51 @@ describe('#data assets: change a data asset’s details', () => {
       expect((await stored(DRAFT)).description).toBe('A made-up data asset')
       expect(await historyOf(DRAFT)).toEqual([])
     })
+  })
+})
+
+describe('#data assets: the rate limit comes first', () => {
+  let server
+  let send
+
+  beforeAll(async () => {
+    let stub
+    ;({ server, stub } = await startDataAssetServer({
+      RATE_LIMIT_CHANGES_PER_MINUTE: '1'
+    }))
+    send = sender(server)
+    await seedOrganisationAndPeople(server.db, stub)
+  })
+
+  afterAll(async () => {
+    await stopDataAssetServer(server)
+  })
+
+  test('a change over the limit gets 429 before the data asset is read or anything is checked', async () => {
+    captureStdout()
+    const changeOf = (identifier) =>
+      send({
+        ...UPDATE,
+        url: `${LIST_ADDRESS}/${identifier}`,
+        as: users.steward,
+        payload: changeDocument(identifier, {
+          attributes: { description: 'X' }
+        }),
+        headers: { 'if-match': '"1"' }
+      })
+    // The first change is counted, whatever its answer
+    await changeOf('DA9ZZZY')
+    const findOne = vi.spyOn(Collection.prototype, 'findOne')
+
+    const response = await changeOf('DA9ZZZZ')
+
+    expect(response.statusCode).toBe(429)
+    await expectResponseToMatchOpenApi(response, UPDATE)
+    expect(
+      findOne.mock.contexts.filter(
+        ({ collectionName }) => collectionName === collectionNames.dataAssets
+      )
+    ).toEqual([])
+    vi.restoreAllMocks()
   })
 })

@@ -1,7 +1,11 @@
 import Boom from '@hapi/boom'
 
 import { httpStatus } from '#/common/constants/http-status.js'
-import { MAX_PAYLOAD_BYTES } from '#/common/constants/limits.js'
+import {
+  MAX_PAYLOAD_BYTES,
+  MAX_REVIEW_FREQUENCY_MONTHS,
+  MIN_REVIEW_FREQUENCY_MONTHS
+} from '#/common/constants/limits.js'
 
 // Every error the service answers with, by its stable code. The UI decides by
 // the code, never by the status alone. Titles and details hold nothing from
@@ -41,12 +45,12 @@ const ERRORS = Object.freeze({
   REVIEW_FREQUENCY_TOO_LOW: {
     status: 400,
     title: 'Review frequency too low',
-    detail: 'The review frequency must be at least 1 month'
+    detail: `The review frequency must be at least ${MIN_REVIEW_FREQUENCY_MONTHS} month`
   },
   REVIEW_FREQUENCY_TOO_HIGH: {
     status: 400,
     title: 'Review frequency too high',
-    detail: 'The review frequency must be 120 months or fewer'
+    detail: `The review frequency must be ${MAX_REVIEW_FREQUENCY_MONTHS} months or fewer`
   },
   SEARCH_TERMS_TOO_LONG: {
     status: 400,

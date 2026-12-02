@@ -2,13 +2,11 @@ import { ReadPreference } from 'mongodb'
 
 import { MAX_NAME_LENGTH } from '#/common/constants/limits.js'
 import { collectionNames } from '#/database/collection-names.js'
-import { wordStartPattern } from '#/domain/search-words.js'
 import { keywordLanguageCodes } from '#/reference-data/internal-codes.js'
 import { isDuplicateKeyOn } from '#/repositories/duplicate-keys.js'
 import { idToText, newId } from '#/repositories/ids.js'
 import {
   caseInsensitiveQueryOptions,
-  queryOptions,
   sortedByTitleOptions
 } from '#/repositories/query-options.js'
 import {
@@ -23,8 +21,9 @@ import { createdAttributes } from '#/repositories/system-attributes.js'
 // removed. Data assets link to them by internal ID.
 
 const NAME = 'name'
-// A case-insensitive pattern, as MongoDB takes it
-const IGNORING_CASE = 'i'
+// Sorts after every other character in the collation's root order (Unicode
+// CLDR), so names from some text up to it are those that start with it
+const AFTER_EVERY_CHARACTER = '\uFFFF'
 
 // What the API shows: never who created it
 const SHOWN_FIELDS = shownFieldsProjection([
@@ -51,8 +50,9 @@ function assertName(name) {
 /**
  * A page of keywords, by name A to Z ignoring case, and how many there
  * are: every keyword, or those whose name starts with some text, ignoring
- * case, for suggestions (S14). The text is matched literally: every
- * character that means something in a pattern is escaped.
+ * case, for suggestions (S14). The text is compared as text, never as a
+ * pattern, with the same collation as the unique name index, which serves
+ * both the count and the page.
  * @param {import('mongodb').Db} db
  * @param {{ nameStart: string, skip: number, limit: number }} page
  *   `nameStart` empty for every keyword
@@ -66,11 +66,14 @@ export async function listKeywords(db, { nameStart, skip, limit }) {
       ? {}
       : {
           [NAME]: {
-            $regex: wordStartPattern(nameStart),
-            $options: IGNORING_CASE
+            $gte: nameStart,
+            $lt: `${nameStart}${AFTER_EVERY_CHARACTER}`
           }
         }
-  const total = await keywords(db).countDocuments(filter, queryOptions())
+  const total = await keywords(db).countDocuments(
+    filter,
+    caseInsensitiveQueryOptions()
+  )
 
   if (skip >= total) {
     return { total, keywords: [] }

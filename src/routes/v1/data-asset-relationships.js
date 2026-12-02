@@ -9,7 +9,12 @@ import { LOWER_CASE_UUID_PATTERN } from '#/common/constants/patterns.js'
 import { roles } from '#/common/constants/roles.js'
 import { logRecordSaved } from '#/common/helpers/logging/record-saved.js'
 import {
-  RELATIONSHIP_CHANGE_RETURNS_TO_DRAFT,
+  auditedChange,
+  changeHistoryEntries
+} from '#/domain/data-asset-changes.js'
+import {
+  relationshipChangeEffect,
+  relationshipHistoryChanges,
   relationshipProblem,
   relationshipProblems,
   relationshipTargetKind,
@@ -28,6 +33,7 @@ import { requestFields } from '#/json-api/request-fields.js'
 import { rateLimitKinds, rateLimitedAs } from '#/plugins/rate-limit.js'
 import { relationshipTypes } from '#/reference-data/code-lists.js'
 import { codesOf } from '#/reference-data/frozen-list.js'
+import { itemChangeKinds } from '#/reference-data/internal-codes.js'
 import {
   addDataAssetRelationship,
   dataAssetOutcomes,
@@ -37,6 +43,7 @@ import {
 import {
   assertMayChangeDataAsset,
   dataAssetResponse,
+  databaseOf,
   notFoundError,
   refusedError,
   withDataAssetLock
@@ -80,8 +87,8 @@ const RELATIONSHIP_ADDRESS_PARAMETERS = ADDRESS_PARAMETERS.keys({
 })
 
 // One line, and one audit event, for each relationship added or removed,
-// with only the data asset's identifier. Relationships aren't material, so
-// no member names (`logRecordSaved`)
+// with only the data asset's identifier, and the member names of a
+// material change (`logRecordSaved`)
 const ADDED = Object.freeze({
   record: 'dataAsset',
   action: 'data-asset-relationship-added',
@@ -91,10 +98,6 @@ const REMOVED = Object.freeze({
   record: 'dataAsset',
   action: 'data-asset-relationship-removed',
   message: 'Data asset relationship removed'
-})
-
-const RETURNED_TO_DRAFT = Object.freeze({
-  returnedToDraft: RELATIONSHIP_CHANGE_RETURNS_TO_DRAFT
 })
 
 // The rules, section 5, step 7: the relationship type is in its code list
@@ -162,15 +165,34 @@ function savedChange(request, { outcome, ...saved }) {
   return saved
 }
 
+// Who saves the change and when, the revision it's made against, and what
+// it does to the data asset's publication state, from the one definition
+// of a material change (rules, section 4)
 function changeBy(request) {
-  const { dataAsset, revision, today } = request.app.dataAssetChange
+  const { user, dataAsset, revision, today } = request.app.dataAssetChange
+  const userId = request.auth.credentials.user.id
+  const now = new Date()
+  const effect = relationshipChangeEffect(dataAsset)
+
   return {
-    id: dataAsset.id,
-    revision,
-    today,
-    userId: request.auth.credentials.user.id,
-    now: new Date()
+    effect,
+    madeBy: { userId, roleCode: roleActedIn(user) },
+    saved: {
+      id: dataAsset.id,
+      revision,
+      today,
+      returnedToDraft: effect.returnedToDraft,
+      userId,
+      now
+    }
   }
+}
+
+function historyOf(changeKindCode, relationship, { effect, madeBy, saved }) {
+  return changeHistoryEntries(
+    relationshipHistoryChanges(changeKindCode, relationship),
+    { effect, madeBy, now: saved.now }
+  )
 }
 
 async function checkedAndAdded(request, { relationship, kind }) {
@@ -181,13 +203,17 @@ async function checkedAndAdded(request, { relationship, kind }) {
   }
   assertMayBeAdded(dataAsset, relationship, kind)
 
-  return savedChange(
+  const change = changeBy(request)
+  const saved = savedChange(
     request,
-    await addDataAssetRelationship(request.db, {
-      ...changeBy(request),
-      relationship
+    await addDataAssetRelationship(databaseOf(request), {
+      ...change.saved,
+      relationship,
+      entriesFor: (added) => historyOf(itemChangeKinds.added, added, change)
     })
   )
+
+  return { ...saved, change }
 }
 
 // Adding a relationship to a data asset takes the lock on its identifier,
@@ -205,12 +231,13 @@ function addRelationship(request, relationship) {
     : add()
 }
 
-function logSaved(request, saved) {
-  const { user, dataAsset } = request.app.dataAssetChange
+function logSaved(request, saved, { effect, madeBy }, recorded) {
+  const { dataAsset } = request.app.dataAssetChange
   logRecordSaved(
     request,
-    { ...saved, roleCode: roleActedIn(user) },
-    dataAsset.identifier
+    { ...saved, roleCode: madeBy.roleCode },
+    dataAsset.identifier,
+    auditedChange(recorded, effect)
   )
 }
 
@@ -232,17 +259,22 @@ const addRoute = {
     const relationshipTypeCode = linkedId(relationships, RELATIONSHIP_TYPE)
     assertKnownRelationshipType(relationshipTypeCode)
 
-    const { dataAsset, relationship } = await addRelationship(request, {
+    const { dataAsset, relationship, change } = await addRelationship(request, {
       targetResourceIdentifier: attributes.targetResourceIdentifier,
       relationshipTypeCode,
       ...(attributes.description && { description: attributes.description })
     })
-    logSaved(request, ADDED)
+    logSaved(
+      request,
+      ADDED,
+      change,
+      relationshipHistoryChanges(itemChangeKinds.added, relationship)
+    )
 
     // A relationship has no address of its own, so no Location header (A7)
     return dataAssetResponse(h, dataAsset, {
       data: relationshipResource(relationship),
-      meta: RETURNED_TO_DRAFT
+      meta: { returnedToDraft: change.effect.returnedToDraft }
     }).code(httpStatus.created)
   }
 }
@@ -262,21 +294,33 @@ const removeRoute = {
 
     // Its managers see every relationship, including one whose target
     // they can't see, so they can remove it (A3)
-    if (!(stored.relationships ?? []).some(({ id }) => id === relationshipId)) {
+    const removed = (stored.relationships ?? []).find(
+      ({ id }) => id === relationshipId
+    )
+    if (!removed) {
       throw notFoundError()
     }
 
+    const change = changeBy(request)
     const { dataAsset } = savedChange(
       request,
-      await removeDataAssetRelationship(request.db, {
-        ...changeBy(request),
-        relationshipId
+      await removeDataAssetRelationship(databaseOf(request), {
+        ...change.saved,
+        relationshipId,
+        entries: historyOf(itemChangeKinds.removed, removed, change)
       })
     )
-    logSaved(request, REMOVED)
+    logSaved(
+      request,
+      REMOVED,
+      change,
+      relationshipHistoryChanges(itemChangeKinds.removed, removed)
+    )
 
     // A change inside a data asset, so 200 with `meta`, not 204 (A5)
-    return dataAssetResponse(h, dataAsset, { meta: RETURNED_TO_DRAFT })
+    return dataAssetResponse(h, dataAsset, {
+      meta: { returnedToDraft: change.effect.returnedToDraft }
+    })
   }
 }
 

@@ -178,6 +178,37 @@ describe('#keywords repository', () => {
       ])
     })
 
+    test('uses the name index’s collation, so the count and the page ignore case as find-or-add does', async () => {
+      const count = vi.spyOn(Collection.prototype, 'countDocuments')
+      const find = vi.spyOn(Collection.prototype, 'find')
+
+      await listKeywords(db, { nameStart: 'CA', skip: 0, limit: 10 })
+
+      expect(count.mock.calls[0][1].collation).toEqual({
+        locale: 'en',
+        strength: 2
+      })
+      expect(find.mock.calls[0][1].collation).toEqual({
+        locale: 'en',
+        strength: 2
+      })
+    })
+
+    test('a name that only starts with the same letters as the text, but has others before it, isn’t found', async () => {
+      await add('bobcat')
+
+      const { keywords } = await listKeywords(db, {
+        nameStart: 'cat',
+        skip: 0,
+        limit: 10
+      })
+
+      expect(keywords.map(({ name }) => name)).toEqual([
+        'cat (domestic)',
+        'Cattle'
+      ])
+    })
+
     test('matches the text literally, so pattern characters find only themselves', async () => {
       const literal = await listKeywords(db, {
         nameStart: 'cat (',

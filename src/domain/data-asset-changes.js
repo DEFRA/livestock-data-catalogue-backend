@@ -1,6 +1,7 @@
 import {
   attributeChange,
   changedMemberNames,
+  historyEntry,
   isMaterialMember
 } from '#/domain/material-changes.js'
 import {
@@ -9,6 +10,7 @@ import {
   newPublicationProblems
 } from '#/domain/publication-checks.js'
 import {
+  changeTypes,
   itemChangeKinds,
   publicationStates
 } from '#/reference-data/internal-codes.js'
@@ -329,17 +331,67 @@ export function returnToDraftChanges() {
   }
 }
 
+// The return to Draft follows from the change, so its entry is a
+// millisecond later, and "newest first" always lists it before the change
+const RETURN_TO_DRAFT_DELAY_MILLISECONDS = 1
+
 /**
- * The names of the members a material change changed, for its audit event
- * (API, section 9), with the publication state when it went back to Draft.
+ * A change's history entries (BD6; rules, section 4.1): none for a change
+ * that isn't material; otherwise a CHANGED entry with what it recorded
+ * and, when it sent a published data asset back to Draft, a
+ * RETURNED_TO_DRAFT entry, a millisecond later.
+ * @param {{ attributeChanges: object[], itemChanges: object[] }} recorded
+ * @param {object} change
+ * @param {{ material: boolean, returnedToDraft: boolean }} change.effect
+ * @param {{ userId: string, roleCode: string }} change.madeBy
+ * @param {Date} change.now
+ * @returns {object[]}
+ */
+export function changeHistoryEntries(recorded, { effect, madeBy, now }) {
+  if (!effect.material) {
+    return []
+  }
+
+  const changed = historyEntry({
+    changeTypeCode: changeTypes.changed,
+    madeBy,
+    now,
+    changes: recorded
+  })
+  if (!effect.returnedToDraft) {
+    return [changed]
+  }
+
+  return [
+    changed,
+    historyEntry({
+      changeTypeCode: changeTypes.returnedToDraft,
+      madeBy,
+      now: new Date(now.getTime() + RETURN_TO_DRAFT_DELAY_MILLISECONDS),
+      changes: returnToDraftChanges()
+    })
+  ]
+}
+
+/**
+ * What a change's audit event records of it (API, section 9): for a
+ * material change, the names of the members it changed, each once, with
+ * the publication state when it went back to Draft; nothing for a change
+ * that isn't material.
  * @param {{ attributeChanges: object[], itemChanges: object[] }} recorded
  *   from `historyChanges`
- * @param {boolean} returnedToDraft
- * @returns {string[]}
+ * @param {{ material: boolean, returnedToDraft: boolean }} effect
+ * @returns {{ memberNames?: string[] }}
  */
-export function auditedMemberNames(recorded, returnedToDraft) {
-  return [
-    ...changedMemberNames(recorded),
-    ...(returnedToDraft ? ['publicationState'] : [])
-  ]
+export function auditedChange(recorded, { material, returnedToDraft }) {
+  if (!material) {
+    return {}
+  }
+
+  return {
+    memberNames: [
+      ...changedMemberNames(recorded),
+      ...(returnedToDraft ? ['publicationState'] : [])
+    ]
+  }
 }

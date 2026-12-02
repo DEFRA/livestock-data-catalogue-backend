@@ -1,6 +1,7 @@
 import {
   CHANGEABLE_MEMBERS,
-  auditedMemberNames,
+  auditedChange,
+  changeHistoryEntries,
   changedDataAsset,
   changesSearchWords,
   changesToDataAsset,
@@ -476,21 +477,83 @@ test('#returnToDraftChanges records the publication state going from PUBLISHED t
   })
 })
 
-test('#auditedMemberNames names each material member once, and the publication state after a return to Draft', () => {
+describe('#changeHistoryEntries (BD6, A9)', () => {
+  const recorded = {
+    attributeChanges: [
+      { attributeName: 'description', previousValue: 'A', newValue: 'B' }
+    ],
+    itemChanges: []
+  }
+  const madeBy = {
+    userId: '00000000-0000-4000-8000-0000000000a1',
+    roleCode: 'DATA_STEWARD'
+  }
+  const now = new Date('2026-12-02T10:00:00.000Z')
+
+  test('records nothing for a change that isn’t material', () => {
+    expect(
+      changeHistoryEntries(recorded, {
+        effect: { material: false, returnedToDraft: false },
+        madeBy,
+        now
+      })
+    ).toEqual([])
+  })
+
+  test('records a CHANGED entry with who made it, the role and when', () => {
+    expect(
+      changeHistoryEntries(recorded, {
+        effect: { material: true, returnedToDraft: false },
+        madeBy,
+        now
+      })
+    ).toEqual([
+      {
+        changeTypeCode: 'CHANGED',
+        madeByRoleCode: 'DATA_STEWARD',
+        attributeChanges: recorded.attributeChanges,
+        itemChanges: [],
+        systemCreatedDateTime: now,
+        systemCreatedByUserId: madeBy.userId
+      }
+    ])
+  })
+
+  test('records the return to Draft a millisecond later, so "newest first" lists it before the change', () => {
+    const entries = changeHistoryEntries(recorded, {
+      effect: { material: true, returnedToDraft: true },
+      madeBy,
+      now
+    })
+
+    expect(entries.map(({ changeTypeCode }) => changeTypeCode)).toEqual([
+      'CHANGED',
+      'RETURNED_TO_DRAFT'
+    ])
+    expect(entries[1].systemCreatedDateTime).toEqual(
+      new Date('2026-12-02T10:00:00.001Z')
+    )
+    expect(entries[1].attributeChanges).toEqual(
+      returnToDraftChanges().attributeChanges
+    )
+  })
+})
+
+test('#auditedChange names each material member once, and the publication state after a return to Draft, and nothing for a change that isn’t material', () => {
   const recorded = {
     attributeChanges: [{ attributeName: 'description' }],
     itemChanges: [{ memberName: 'keywords' }, { memberName: 'keywords' }]
   }
 
-  expect(auditedMemberNames(recorded, true)).toEqual([
-    'description',
-    'keywords',
-    'publicationState'
-  ])
-  expect(auditedMemberNames(recorded, false)).toEqual([
-    'description',
-    'keywords'
-  ])
+  expect(
+    auditedChange(recorded, { material: true, returnedToDraft: true })
+  ).toEqual({ memberNames: ['description', 'keywords', 'publicationState'] })
+  expect(
+    auditedChange(recorded, { material: true, returnedToDraft: false })
+  ).toEqual({ memberNames: ['description', 'keywords'] })
+  expect(
+    auditedChange(recorded, { material: false, returnedToDraft: false })
+  ).toEqual({})
 })
 
 test('every changeable member is named once, and saved in its own field', () => {
