@@ -209,10 +209,22 @@ describe('#npm run seed:local', () => {
   })
 
   describe('When it fails', () => {
+    test('It never shows an invalid setting, which could be a value', async () => {
+      const { exitCode, stdout, stderr } = await runMain({
+        LOG_LEVEL: 'example-not-a-level'
+      })
+
+      expect(exitCode).toBe(1)
+      expect(stdout).toEqual([])
+      expect(stderr).toEqual([
+        'Not seeded: the service settings are invalid. Check the .env file and the environment variables'
+      ])
+    })
+
     test('It says how to start MongoDB when it cannot reach it', async () => {
       const { exitCode, stderr } = await runMain({
-        MONGO_URI: 'mongodb://127.0.0.1:1/?directConnection=true',
-        MONGO_QUERY_TIMEOUT_MILLISECONDS: '200'
+        MONGO_URI:
+          'mongodb://127.0.0.1:1/?directConnection=true&serverSelectionTimeoutMS=200'
       })
 
       expect(exitCode).toBe(1)

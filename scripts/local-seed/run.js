@@ -7,6 +7,16 @@ import { environmentRefusal, mongoUriRefusal, serverRefusal } from './guard.js'
 import { exitCodes, seedOutput } from './output.js'
 import { seedLocalCatalogue, seedOutcomes } from './seed.js'
 
+// A local MongoDB answers at once, so a missing one is reported quickly,
+// unless the URI sets its own wait
+const SERVER_SELECTION_TIMEOUT_MILLISECONDS = 5000
+
+function connectOptionsFor(mongoUri) {
+  return mongoUri.includes('serverSelectionTimeoutMS')
+    ? {}
+    : { serverSelectionTimeoutMS: SERVER_SELECTION_TIMEOUT_MILLISECONDS }
+}
+
 // `npm run seed:local`, once ENVIRONMENT is known to be local: reads the
 // service's own settings, checks again it may seed, connects to the local
 // MongoDB, seeds it, and says what happened. It only ever writes to the
@@ -98,9 +108,7 @@ export async function runLocalSeed({ stdout, stderr, now = () => new Date() }) {
 
   let client
   try {
-    client = await MongoClient.connect(mongoUri, {
-      serverSelectionTimeoutMS: config.get('mongo.queryTimeoutMilliseconds')
-    })
+    client = await MongoClient.connect(mongoUri, connectOptionsFor(mongoUri))
     return await seedWith(client, output, now())
   } catch (error) {
     output.error(`Seeding failed: ${describe(error)}`)

@@ -131,7 +131,6 @@ describe('#local seed guard', () => {
 
   describe('the MongoDB server', () => {
     test.each([
-      ['a server that is not in a replica set', { isWritablePrimary: true }],
       [
         'the Compose replica set',
         { setName: 'rs0', hosts: ['mongodb:27017'], me: 'mongodb:27017' }
@@ -195,6 +194,8 @@ describe('#local seed guard', () => {
         'a host name that starts with localhost',
         { setName: 'rs0', hosts: ['localhost.example.com:27017'] }
       ],
+      ['a server that names no members', { isWritablePrimary: true }],
+      ['an empty answer', {}],
       ['a sharded cluster', { msg: 'isdbgrid' }]
     ])('Seeding is refused on %s', (_name, hello) => {
       expect(serverRefusal(hello)).toMatch(/MongoDB/)

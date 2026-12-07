@@ -4,17 +4,17 @@
     "description": "Gives access to animal movements between holdings.",
     "endpointReference": "https://api.example.org/movements",
     "systemCreatedDateTime": "2026-09-04T09:00:00Z",
-    "systemCreatedByUserId": "16e64526-ea71-45bd-8748-e96c8cfb85da",
+    "systemCreatedByUserId": "00000000-0000-4000-8000-0000000000a1",
     "systemUpdatedDateTime": "2026-09-04T16:30:00Z",
-    "systemUpdatedByUserId": "81b0ebdc-a2ee-4970-853f-cbcc2a506e05"
+    "systemUpdatedByUserId": "00000000-0000-4000-8000-0000000000a2"
   },
   {
     "titleName": "Breed Codes API",
     "description": "Gives access to breed and species codes.",
     "endpointReference": "https://api.example.org/breeds",
     "systemCreatedDateTime": "2026-09-04T09:00:00Z",
-    "systemCreatedByUserId": "16e64526-ea71-45bd-8748-e96c8cfb85da",
+    "systemCreatedByUserId": "00000000-0000-4000-8000-0000000000a1",
     "systemUpdatedDateTime": "2026-09-04T16:30:00Z",
-    "systemUpdatedByUserId": "81b0ebdc-a2ee-4970-853f-cbcc2a506e05"
+    "systemUpdatedByUserId": "00000000-0000-4000-8000-0000000000a2"
   }
 ]

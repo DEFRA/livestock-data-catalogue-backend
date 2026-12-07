@@ -1,6 +1,9 @@
 import { environmentRefusal } from './guard.js'
 import { exitCodes } from './output.js'
 
+const SETTINGS_INVALID =
+  'Not seeded: the service settings are invalid. Check the .env file and the environment variables'
+
 /**
  * `npm run seed:local`: refuses at once unless ENVIRONMENT is local, before
  * anything else is loaded, then seeds the local catalogue. The service's
@@ -21,6 +24,14 @@ export async function main({
     return exitCodes.notSeeded
   }
 
-  const { runLocalSeed } = await import('./run.js')
+  let runLocalSeed
+  try {
+    ;({ runLocalSeed } = await import('./run.js'))
+  } catch {
+    // The service's settings refuse to load when one is invalid, and their
+    // message can repeat the value, so it isn't shown
+    stderr.write(`${SETTINGS_INVALID}\n`)
+    return exitCodes.notSeeded
+  }
   return runLocalSeed({ stdout, stderr })
 }

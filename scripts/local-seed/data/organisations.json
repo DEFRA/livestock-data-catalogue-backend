@@ -5,9 +5,9 @@
     "websiteReference": "https://department.example.org",
     "organisationTypeCode": "GOVERNMENT_DEPARTMENT",
     "systemCreatedDateTime": "2026-09-01T09:00:00Z",
-    "systemCreatedByUserId": "16e64526-ea71-45bd-8748-e96c8cfb85da",
+    "systemCreatedByUserId": "00000000-0000-4000-8000-0000000000a1",
     "systemUpdatedDateTime": "2026-09-01T16:30:00Z",
-    "systemUpdatedByUserId": "81b0ebdc-a2ee-4970-853f-cbcc2a506e05"
+    "systemUpdatedByUserId": "00000000-0000-4000-8000-0000000000a2"
   },
   {
     "name": "Example Animal Health Agency",
@@ -16,9 +16,9 @@
     "parentOrganisationName": "Example Department",
     "organisationTypeCode": "EXECUTIVE_AGENCY",
     "systemCreatedDateTime": "2026-09-01T09:00:00Z",
-    "systemCreatedByUserId": "16e64526-ea71-45bd-8748-e96c8cfb85da",
+    "systemCreatedByUserId": "00000000-0000-4000-8000-0000000000a1",
     "systemUpdatedDateTime": "2026-09-01T16:30:00Z",
-    "systemUpdatedByUserId": "81b0ebdc-a2ee-4970-853f-cbcc2a506e05"
+    "systemUpdatedByUserId": "00000000-0000-4000-8000-0000000000a2"
   },
   {
     "name": "Example Payments Agency",
@@ -27,9 +27,9 @@
     "parentOrganisationName": "Example Department",
     "organisationTypeCode": "EXECUTIVE_AGENCY",
     "systemCreatedDateTime": "2026-09-01T09:00:00Z",
-    "systemCreatedByUserId": "16e64526-ea71-45bd-8748-e96c8cfb85da",
+    "systemCreatedByUserId": "00000000-0000-4000-8000-0000000000a1",
     "systemUpdatedDateTime": "2026-09-01T16:30:00Z",
-    "systemUpdatedByUserId": "81b0ebdc-a2ee-4970-853f-cbcc2a506e05"
+    "systemUpdatedByUserId": "00000000-0000-4000-8000-0000000000a2"
   },
   {
     "name": "Example Development Board",
@@ -38,9 +38,9 @@
     "parentOrganisationName": "Example Department",
     "organisationTypeCode": "ARMS_LENGTH_BODY",
     "systemCreatedDateTime": "2026-09-01T09:00:00Z",
-    "systemCreatedByUserId": "16e64526-ea71-45bd-8748-e96c8cfb85da",
+    "systemCreatedByUserId": "00000000-0000-4000-8000-0000000000a1",
     "systemUpdatedDateTime": "2026-09-01T16:30:00Z",
-    "systemUpdatedByUserId": "81b0ebdc-a2ee-4970-853f-cbcc2a506e05"
+    "systemUpdatedByUserId": "00000000-0000-4000-8000-0000000000a2"
   },
   {
     "name": "Example Livestock Information",
@@ -49,27 +49,27 @@
     "parentOrganisationName": "Example Department",
     "organisationTypeCode": "ARMS_LENGTH_BODY",
     "systemCreatedDateTime": "2026-09-01T09:00:00Z",
-    "systemCreatedByUserId": "16e64526-ea71-45bd-8748-e96c8cfb85da",
+    "systemCreatedByUserId": "00000000-0000-4000-8000-0000000000a1",
     "systemUpdatedDateTime": "2026-09-01T16:30:00Z",
-    "systemUpdatedByUserId": "81b0ebdc-a2ee-4970-853f-cbcc2a506e05"
+    "systemUpdatedByUserId": "00000000-0000-4000-8000-0000000000a2"
   },
   {
     "name": "Example Welsh Body",
     "websiteReference": "https://welsh-body.example.org",
     "organisationTypeCode": "DEVOLVED_ADMINISTRATION",
     "systemCreatedDateTime": "2026-09-01T09:00:00Z",
-    "systemCreatedByUserId": "16e64526-ea71-45bd-8748-e96c8cfb85da",
+    "systemCreatedByUserId": "00000000-0000-4000-8000-0000000000a1",
     "systemUpdatedDateTime": "2026-09-01T16:30:00Z",
-    "systemUpdatedByUserId": "81b0ebdc-a2ee-4970-853f-cbcc2a506e05"
+    "systemUpdatedByUserId": "00000000-0000-4000-8000-0000000000a2"
   },
   {
     "name": "Example Scottish Body",
     "websiteReference": "https://scottish-body.example.org",
     "organisationTypeCode": "DEVOLVED_ADMINISTRATION",
     "systemCreatedDateTime": "2026-09-01T09:00:00Z",
-    "systemCreatedByUserId": "16e64526-ea71-45bd-8748-e96c8cfb85da",
+    "systemCreatedByUserId": "00000000-0000-4000-8000-0000000000a1",
     "systemUpdatedDateTime": "2026-09-01T16:30:00Z",
-    "systemUpdatedByUserId": "81b0ebdc-a2ee-4970-853f-cbcc2a506e05"
+    "systemUpdatedByUserId": "00000000-0000-4000-8000-0000000000a2"
   },
   {
     "name": "Example Digital Services",
@@ -77,8 +77,8 @@
     "parentOrganisationName": "Example Department",
     "organisationTypeCode": "GOVERNMENT_DEPARTMENT",
     "systemCreatedDateTime": "2026-09-01T09:00:00Z",
-    "systemCreatedByUserId": "16e64526-ea71-45bd-8748-e96c8cfb85da",
+    "systemCreatedByUserId": "00000000-0000-4000-8000-0000000000a1",
     "systemUpdatedDateTime": "2026-09-01T16:30:00Z",
-    "systemUpdatedByUserId": "81b0ebdc-a2ee-4970-853f-cbcc2a506e05"
+    "systemUpdatedByUserId": "00000000-0000-4000-8000-0000000000a2"
   }
 ]

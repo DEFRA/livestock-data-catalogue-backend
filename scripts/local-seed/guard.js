@@ -107,10 +107,12 @@ function membersOf({ hosts = [], passives = [], arbiters = [], me }) {
 
 /**
  * Why the seed mustn't write to this MongoDB server, or `null` when it may,
- * from what it says about itself (`hello`): every member of its replica
- * set must be on this computer or Compose's `mongodb`, which catches a
- * tunnel to another server, or a `mongodb` host name that finds another
- * computer.
+ * from what it says about itself (`hello`): it must name its replica set
+ * members, and every one must be on this computer or Compose's `mongodb`,
+ * which catches a tunnel to another server, or a `mongodb` host name that
+ * finds another computer. A server that names no members can't be proved
+ * local, so it is refused (the seed needs a replica set for its
+ * transaction anyway).
  * @param {{ msg?: string, hosts?: string[], passives?: string[], arbiters?: string[], me?: string }} hello
  * @returns {string | null}
  */
@@ -119,8 +121,9 @@ export function serverRefusal(hello) {
     return refusals.router
   }
 
-  const allLocal = membersOf(hello).every((member) =>
-    LOCAL_HOSTS.has(hostOf(member))
-  )
+  const members = membersOf(hello)
+  const allLocal =
+    members.length > 0 &&
+    members.every((member) => LOCAL_HOSTS.has(hostOf(member)))
   return allLocal ? null : refusals.server
 }

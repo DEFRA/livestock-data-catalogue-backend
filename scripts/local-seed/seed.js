@@ -15,7 +15,11 @@ import { queryOptions } from '#/repositories/query-options.js'
 import { inTransaction } from '#/repositories/transactions.js'
 
 import { catalogueProblems } from './catalogue-rules.js'
-import { convertSeedRecords, toStoredDataAsset } from './conversion.js'
+import {
+  convertSeedRecords,
+  SeedDataError,
+  toStoredDataAsset
+} from './conversion.js'
 import { readSeedRecords, recordProblems } from './seed-records.js'
 
 // Loads the made-up catalogue into a new local catalogue, all or nothing:
@@ -78,6 +82,9 @@ async function isNewCatalogue(db, session) {
 }
 
 function highestPosition(dataAssets) {
+  if (dataAssets.length === 0) {
+    throw new SeedDataError('There are no data assets to seed')
+  }
   return Math.max(...dataAssets.map(({ identifier }) => positionOf(identifier)))
 }
 
