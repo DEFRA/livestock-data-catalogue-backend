@@ -12,7 +12,7 @@ import { seedLocalCatalogue, seedOutcomes } from './seed.js'
 const SERVER_SELECTION_TIMEOUT_MILLISECONDS = 5000
 
 function connectOptionsFor(mongoUri) {
-  return mongoUri.includes('serverSelectionTimeoutMS')
+  return /serverselectiontimeoutms=/i.test(mongoUri)
     ? {}
     : { serverSelectionTimeoutMS: SERVER_SELECTION_TIMEOUT_MILLISECONDS }
 }

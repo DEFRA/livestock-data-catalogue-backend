@@ -224,7 +224,7 @@ describe('#npm run seed:local', () => {
     test('It says how to start MongoDB when it cannot reach it', async () => {
       const { exitCode, stderr } = await runMain({
         MONGO_URI:
-          'mongodb://127.0.0.1:1/?directConnection=true&serverSelectionTimeoutMS=200'
+          'mongodb://127.0.0.1:1/?directConnection=true&serverselectiontimeoutms=200'
       })
 
       expect(exitCode).toBe(1)
