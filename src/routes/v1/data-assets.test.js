@@ -209,6 +209,22 @@ describe('#data assets: create and delete', () => {
       ])
     })
 
+    test('An Organisation can own several Data Assets', async () => {
+      const first = await created(users.steward, { titleName: 'Example one' })
+      const second = await created(users.steward, { titleName: 'Example two' })
+
+      expect(second.id).not.toBe(first.id)
+      const owned = await server.db
+        .collection(collectionNames.dataAssets)
+        .find({ identifier: { $in: [first.id, second.id] } })
+        .toArray()
+      expect(owned).toHaveLength(2)
+      expect(owned.map((asset) => String(asset.organisationId))).toEqual([
+        String(idFromText(organisationId)),
+        String(idFromText(organisationId))
+      ])
+    })
+
     test('S11: a Data Asset starts as a draft its creator can read and catalogue users can’t', async () => {
       const { id } = await created()
 

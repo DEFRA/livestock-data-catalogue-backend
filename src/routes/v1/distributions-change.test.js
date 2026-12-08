@@ -172,6 +172,35 @@ describe('#data assets: change and remove a distribution (S18 to S24, Q27)', () 
       expect(saved.distributions).toHaveLength(2)
     })
 
+    test('A Distribution is delivered by at most one Data Service: a list of them is refused and nothing is saved', async () => {
+      const response = await checked(
+        change(identifiers.draft, distributionIds.api, {
+          relationships: {
+            dataService: {
+              data: [
+                { type: 'dataServices', id: seeded.records.dataService },
+                { type: 'dataServices', id: '0'.repeat(24) }
+              ]
+            }
+          }
+        }),
+        CHANGE
+      )
+
+      expect(response.statusCode).toBe(400)
+      expect(bodyOf(response).errors).toEqual([
+        expect.objectContaining({
+          code: 'INVALID_FORMAT',
+          source: { pointer: '/data/relationships/dataService/data' }
+        })
+      ])
+      const saved = await storedDistribution(
+        identifiers.draft,
+        distributionIds.api
+      )
+      expect(saved).not.toHaveProperty('dataServiceId')
+    })
+
     test('REG-AC-063: a rename shows in the change history, with each member changed, an audit event and one log line, never the name', async () => {
       await changed(identifiers.draft, distributionIds.api, {
         attributes: { name: 'Example renamed API' },

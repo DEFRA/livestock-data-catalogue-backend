@@ -909,6 +909,39 @@ describe('#data assets: change a data asset’s details', () => {
       expect(await stored(DRAFT)).not.toHaveProperty('deliveryGroupId')
     })
 
+    test('The Delivery Group link is optional: a published Data Asset with none still saves a change', async () => {
+      expect(await stored(PUBLISHED)).not.toHaveProperty('deliveryGroupId')
+
+      const { body } = await updated(PUBLISHED, {
+        attributes: { description: 'Example description without a group' }
+      })
+
+      expect(body.data.attributes.description).toBe(
+        'Example description without a group'
+      )
+      expect(body.data.relationships).not.toHaveProperty('deliveryGroup')
+    })
+
+    test('A Data Asset links to at most one Delivery Group: a list of them is refused and nothing is saved', async () => {
+      const response = await refused(DRAFT, {
+        relationships: {
+          deliveryGroup: links('deliveryGroups', [
+            records.deliveryGroup,
+            UNKNOWN_ID
+          ])
+        }
+      })
+
+      expect(response.statusCode).toBe(400)
+      expect(errorsOf(response)).toEqual([
+        {
+          code: 'INVALID_FORMAT',
+          pointer: '/data/relationships/deliveryGroup/data'
+        }
+      ])
+      expect(await stored(DRAFT)).not.toHaveProperty('deliveryGroupId')
+    })
+
     test.each([
       ['an unknown one', UNKNOWN_ID],
       ['one that isn’t an ID', 'X']
@@ -956,6 +989,21 @@ describe('#data assets: change a data asset’s details', () => {
       })
 
       expect(body.data.relationships.domain).toEqual(link('domains', code))
+    })
+
+    test('S09: A Data Asset has one Domain: a list of them is refused and nothing is saved', async () => {
+      const response = await refused(DRAFT, {
+        relationships: { domain: links('domains', ['ANIMAL', 'HOLDING']) }
+      })
+
+      expect(response.statusCode).toBe(400)
+      expect(errorsOf(response)).toEqual([
+        {
+          code: 'INVALID_FORMAT',
+          pointer: '/data/relationships/domain/data'
+        }
+      ])
+      expect(await stored(DRAFT)).not.toHaveProperty('domainCode')
     })
 
     test.each([['IN_DEVELOPMENT'], ['ACTIVE'], ['DEPRECATED'], ['RETIRED']])(
