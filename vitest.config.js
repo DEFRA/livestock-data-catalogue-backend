@@ -14,7 +14,9 @@ export default defineConfig({
       provider: 'v8',
       reportsDirectory: './coverage',
       reporter: ['text', 'lcov'],
-      include: ['src/**/*.js'],
+      // The local seed's code is measured too, though it isn't in the
+      // container image (BD11)
+      include: ['src/**/*.js', 'scripts/**/*.js'],
       exclude: [...configDefaults.exclude, 'coverage'],
       // Defra's minimum: coverage never drops below 90% (TODO-PLAN 3.3)
       thresholds: {

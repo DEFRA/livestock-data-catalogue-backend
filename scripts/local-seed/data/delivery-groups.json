@@ -1,0 +1,20 @@
+[
+  {
+    "name": "Animal and Plant Delivery Group",
+    "organisationName": "Example Digital Services",
+    "description": "Outcome delivery group for animal and plant health",
+    "systemCreatedDateTime": "2026-09-03T09:00:00Z",
+    "systemCreatedByUserId": "00000000-0000-4000-8000-0000000000a1",
+    "systemUpdatedDateTime": "2026-09-03T16:30:00Z",
+    "systemUpdatedByUserId": "00000000-0000-4000-8000-0000000000a2"
+  },
+  {
+    "name": "Farming and Countryside Delivery Group",
+    "organisationName": "Example Digital Services",
+    "description": "Outcome delivery group for farming and the countryside",
+    "systemCreatedDateTime": "2026-09-03T09:00:00Z",
+    "systemCreatedByUserId": "00000000-0000-4000-8000-0000000000a1",
+    "systemUpdatedDateTime": "2026-09-03T16:30:00Z",
+    "systemUpdatedByUserId": "00000000-0000-4000-8000-0000000000a2"
+  }
+]

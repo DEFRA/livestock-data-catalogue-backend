@@ -37,6 +37,7 @@ The Livestock Data Catalogue's backend: the REST API the catalogue's frontend, `
   - [Collections](#collections)
   - [How the database is set up](#how-the-database-is-set-up)
   - [Seeded values](#seeded-values)
+  - [Seeding made-up data locally](#seeding-made-up-data-locally)
   - [Writing to the database](#writing-to-the-database)
   - [If MongoDB refuses validators or transactions](#if-mongodb-refuses-validators-or-transactions)
   - [Changing the data model, and rolling back](#changing-the-data-model-and-rolling-back)
@@ -116,7 +117,7 @@ To test the application run:
 npm run test
 ```
 
-The tests start MongoDB 7.0.28 as a single-node replica set, once for the whole run (`.vite/mongo-memory-server.js`), so code can use transactions as it can on CDP. Coverage must stay at 90% or more for statements, branches, functions and lines: `vitest.config.js` fails the run otherwise. Test-signed Entra ID tokens and the OpenAPI checks are in `test/helpers/`. Every test file shares the replica set, so each one cleans up after itself: database tests use a database of their own from `test/helpers/test-database.js` and drop it when they finish.
+The tests start MongoDB 7.0.28 as a single-node replica set, once for the whole run (`.vite/mongo-memory-server.js`), so code can use transactions as it can on CDP. Coverage must stay at 90% or more for statements, branches, functions and lines, across `src` and `scripts`: `vitest.config.js` fails the run otherwise. Test-signed Entra ID tokens and the OpenAPI checks are in `test/helpers/`. Every test file shares the replica set, so each one cleans up after itself: database tests use a database of their own from `test/helpers/test-database.js` and drop it when they finish.
 
 ### Production
 
@@ -546,11 +547,38 @@ Each step can run again safely: a second start changes nothing. The validators a
 - The 13 reference lists start with the values the Phase 1 stories give ([src/reference-data/reference-values.js](./src/reference-data/reference-values.js)). Several are proposed, and the data architect confirms them before production. Avro and Hard Copy have no media type.
 - Seeding only adds a value whose code is missing, created by `system`. It never changes or removes a value, so values a catalogue administrator added survive. If an administrator already used a starting value's name with another code, that starting value is left out and a warning names it.
 - The `dataAssetIdentifier` sequence starts at -1, so the first data asset is DA11111. It's never reset.
-- Made-up catalogue data for local development isn't seeded here: it comes later, with its own script.
+- Made-up catalogue data is never seeded at start-up: only `npm run seed:local` loads it, and only into a local MongoDB (see [Seeding made-up data locally](#seeding-made-up-data-locally)).
+
+### Seeding made-up data locally
+
+`npm run seed:local` loads the prototype's made-up catalogue into your local MongoDB, so the UI can be built and tested without real data (BD11). With [Docker Compose](#docker-compose):
+
+```bash
+docker compose up -d mongodb
+ENVIRONMENT=local npm run seed:local
+```
+
+`ENVIRONMENT=local` can also come from `.env` (copy [.env.example](./.env.example)). The script reads the service's own settings, so it writes to `MONGO_DATABASE` (`livestock-data-catalogue-backend`) at `MONGO_URI`, by default Compose's MongoDB from your machine. It takes no arguments.
+
+**What it loads:** 8 organisations, 7 people, 2 delivery groups, 2 data services, 2 information assets, 19 keywords and 14 data assets: 11 Published, 1 Deprecated (DA11114), 1 Draft (DA11112) and 1 Retired (DA11116), with their distributions, governance assignments, custodians and relationships. The records are in [scripts/local-seed/data](./scripts/local-seed/data), whose README says where they come from and what was changed: the prototype's real organisation names are made up (`Example Department`, `Example Animal Health Agency` and the rest), and people are only obviously fake Entra Object IDs, `00000000-0000-4000-8000-000000000001` to `…007`, with no names or email addresses. No Entra ID tenant knows them, so the API shows "Name not available" for them. No change history is seeded.
+
+**How:** it sets the database up as the service does at start-up (collections, validators, indexes and reference lists), checks every record with the API's field rules and the service's domain rules (every Published and Deprecated data asset passes the S26 publication checks), converts them as the data model, section 8, says (new internal IDs, links by internal ID, BSON dates, revision 1 and search words), and writes them all in one transaction. It moves the identifier sequence on to DA1111F, the highest seeded identifier, so the next data asset created gets DA1111G.
+
+**Running it again:** it only loads a new catalogue, with no records, no change history and no identifier issued. Otherwise it writes nothing, exits with code 1 and says so, so it never overwrites or mixes with data you've added. To start again from the seed, remove the local database, which deletes everything in it, and seed again:
+
+```bash
+docker compose down --volumes
+docker compose up -d mongodb
+ENVIRONMENT=local npm run seed:local
+```
+
+**Where it refuses to run:** it exits with code 1, before connecting, unless `ENVIRONMENT` is exactly `local` (it has no default) and `MONGO_URI` names one local MongoDB: `mongodb://` with `localhost`, `127.0.0.1`, `[::1]` or Compose's `mongodb`, an optional port and database name, no user name or password, and only the options `directConnection`, `replicaSet`, `retryWrites`, `w`, `readPreference`, `serverSelectionTimeoutMS` and `connectTimeoutMS`. Once connected, it also refuses if MongoDB says any member of its replica set is on another computer. Its messages never repeat the connection string.
+
+**Never in CDP:** the script and its data are in [scripts](./scripts), which the container image doesn't hold, so they can't run in a CDP environment. There, `ENVIRONMENT` is the environment's name, never `local`, which the service refuses in production mode.
 
 ### Writing to the database
 
-Routes reach MongoDB only through repositories ([src/repositories](./src/repositories)). Apart from the start-up set-up in [src/database](./src/database), nothing else queries it. The repositories share these helpers:
+Routes reach MongoDB only through repositories ([src/repositories](./src/repositories)). Apart from the start-up set-up in [src/database](./src/database), and the local seed in [scripts/local-seed](./scripts/local-seed), which never runs in CDP, nothing else queries it. The repositories share these helpers:
 
 - `queryOptions` adds `maxTimeMS` from `MONGO_QUERY_TIMEOUT_MILLISECONDS` to every query, and `caseInsensitiveQueryOptions` and `sortedByTitleOptions` add the case-insensitive collation, so uniqueness checks and sorts by title or name use their index. `primaryQueryOptions` reads from the primary: a change reads the record it checks its revision against this way (`findOrganisation` and `findDeliveryGroup` with `{ forChange: true }`), so a secondary that's behind can't give an old revision or miss a record just added
 - `updateAtRevision` saves a change only at the revision the user last read (`systemRevisionNumber`), and says whether the record was updated, not found or changed by someone else. It refuses an ID that isn't a BSON UUID, a revision that isn't a whole number, any update operator other than `$set`, `$unset`, `$inc`, `$push`, `$pull` and `$addToSet`, and any change to `_id` or the audit and revision attributes (`systemCreated…`, `systemUpdated…` and `systemRevisionNumber`)
@@ -986,8 +1014,10 @@ health check starts the replica set the first time it runs and is healthy once t
 service waits for that. The replica set's member is called `mongodb:27017`, which only resolves inside Compose:
 
 - the service in Compose connects with `MONGO_URI=mongodb://mongodb:27017/?replicaSet=rs0`
-- from your machine (`npm run dev`, or a MongoDB client), connect with `mongodb://127.0.0.1:27017/?directConnection=true`,
-  the default `MONGO_URI`
+- from your machine (`npm run dev`, `npm run seed:local`, or a MongoDB client), connect with
+  `mongodb://127.0.0.1:27017/?directConnection=true`, the default `MONGO_URI`
+
+To load made-up catalogue data into it, see [Seeding made-up data locally](#seeding-made-up-data-locally).
 
 Mock AWS resources can be created when Floci starts up by editing the scripts in `./compose/floci/start.d/`.
 MongoDB records can also be created when Mongo starts by editing the scripts in `./compose/mongo/`.
@@ -1000,7 +1030,7 @@ the [.github/example.dependabot.yml](.github/example.dependabot.yml) to `.github
 ### SonarCloud
 
 SonarCloud analyses pull requests from this repository and every push to
-`main`. See the
+`main`, in `src` and `scripts`. See the
 [project dashboard](https://sonarcloud.io/summary/new_code?id=DEFRA_livestock-data-catalogue-backend).
 
 ## Licence

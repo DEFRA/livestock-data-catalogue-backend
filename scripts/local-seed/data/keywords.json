@@ -1,0 +1,78 @@
+[
+  {
+    "name": "Address",
+    "languageCode": "en"
+  },
+  {
+    "name": "Births",
+    "languageCode": "en"
+  },
+  {
+    "name": "Bovine TB",
+    "languageCode": "en"
+  },
+  {
+    "name": "Breed",
+    "languageCode": "en"
+  },
+  {
+    "name": "Cattle",
+    "languageCode": "en"
+  },
+  {
+    "name": "CPH",
+    "languageCode": "en"
+  },
+  {
+    "name": "Deaths",
+    "languageCode": "en"
+  },
+  {
+    "name": "Fallen stock",
+    "languageCode": "en"
+  },
+  {
+    "name": "gwartheg",
+    "languageCode": "cy"
+  },
+  {
+    "name": "Holding",
+    "languageCode": "en"
+  },
+  {
+    "name": "Keeper",
+    "languageCode": "en"
+  },
+  {
+    "name": "Movement",
+    "languageCode": "en"
+  },
+  {
+    "name": "Reference data",
+    "languageCode": "en"
+  },
+  {
+    "name": "Registration",
+    "languageCode": "en"
+  },
+  {
+    "name": "Restriction",
+    "languageCode": "en"
+  },
+  {
+    "name": "Species",
+    "languageCode": "en"
+  },
+  {
+    "name": "Statistics",
+    "languageCode": "en"
+  },
+  {
+    "name": "Test results",
+    "languageCode": "en"
+  },
+  {
+    "name": "UPRN",
+    "languageCode": "en"
+  }
+]
