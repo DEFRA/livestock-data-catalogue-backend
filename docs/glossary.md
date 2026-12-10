@@ -31,7 +31,7 @@ If a word you need isn't here, or you need a second meaning, add it here first.
 - **Category**: a subject a data asset is about, such as MOVEMENT, from a controlled list (S13). API: `categories`.
 - **Jurisdiction**: a place whose laws or rules govern a data asset, by its ISO 3166-2:GB code, such as GB-ENG for England (S15). API: `jurisdictions`.
 - **Update Frequency**: how often a data asset's data is updated, such as DAILY (S12). A code list. API: `updateFrequencies`.
-- **Relationship Type**: how a data asset relates to the target of a Data Asset Relationship, such as DERIVED_FROM, "Derived from the target" (S16). A code list. API: `relationshipTypes`.
+- **Relationship Type**: how a data asset relates to the target of a Data Asset Relationship, such as DERIVED_FROM, "The Data Asset is derived from the target" (S16). A code list. API: `relationshipTypes`.
 - **Governance Role** (Data Asset Governance Role): a role a person can hold for a data asset: DATA_OWNER or DATA_STEWARD (S17). API: `dataAssetGovernanceRoles`.
 - **Distribution Type**: what kind of distribution it is, such as API or EVENT_STREAM (S19). API: `distributionTypes`.
 - **Access Method**: how a distribution is accessed, such as REST_API or DOWNLOAD (S20). API: `accessMethods`.

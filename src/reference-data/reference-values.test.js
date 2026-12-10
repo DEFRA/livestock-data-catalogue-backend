@@ -34,7 +34,7 @@ describe('#referenceValues, the starting reference lists from the stories', () =
     ['domains', 11],
     ['dataAssetLifecycleStates', 4],
     ['publicationStates', 4],
-    ['categories', 13],
+    ['categories', 15],
     ['jurisdictions', 6],
     ['dataAssetGovernanceRoles', 2],
     ['distributionTypes', 5],
@@ -128,6 +128,28 @@ describe('#referenceValues, the starting reference lists from the stories', () =
         (licence) => licence.description === undefined
       )
     ).toBe(true)
+  })
+
+  test("lists the categories the data architect's workbook gives, in its order (LDATSPR-69)", () => {
+    expect(
+      referenceValues.categories.map(({ code, name }) => [code, name])
+    ).toEqual([
+      ['ANIMAL_IDENTIFICATION', 'Animal Identification'],
+      ['MOVEMENT', 'Animal Movement'],
+      ['HEALTH', 'Animal Health'],
+      ['HOLDINGS', 'Holdings'],
+      ['KEEPERS', 'Keepers'],
+      ['BREEDS', 'Breeds'],
+      ['SPECIES', 'Species'],
+      ['OVINE', 'Ovine'],
+      ['PORCINE', 'Porcine'],
+      ['CAPRINE', 'Caprine'],
+      ['CERVINE', 'Cervine'],
+      ['REGISTRATION', 'Animal Registration'],
+      ['DEATH', 'Animal Death'],
+      ['DISEASE', 'Disease'],
+      ['BOVINE', 'Bovine']
+    ])
   })
 
   test('uses ISO 3166-2:GB codes for jurisdictions', () => {

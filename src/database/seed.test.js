@@ -186,7 +186,7 @@ describe('#seeding the reference lists and the identifier sequence', () => {
   test('never overwrites a value that already has a starting value’s code', async () => {
     await testDatabase.db.collection('categories').insertOne({
       _id: newId(),
-      code: 'CATTLE',
+      code: 'BOVINE',
       name: 'Cattle and bison',
       systemCreatedDateTime: FIRST_START,
       systemCreatedByUserId: ADMINISTRATOR_ID
@@ -197,11 +197,11 @@ describe('#seeding the reference lists and the identifier sequence', () => {
     expect(
       await testDatabase.db
         .collection('categories')
-        .find({ code: 'CATTLE' }, { projection: { _id: 0 } })
+        .find({ code: 'BOVINE' }, { projection: { _id: 0 } })
         .toArray()
     ).toEqual([
       {
-        code: 'CATTLE',
+        code: 'BOVINE',
         name: 'Cattle and bison',
         systemCreatedDateTime: FIRST_START,
         systemCreatedByUserId: ADMINISTRATOR_ID

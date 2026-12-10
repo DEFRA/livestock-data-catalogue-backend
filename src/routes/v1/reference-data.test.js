@@ -456,6 +456,36 @@ describe('#reference data', () => {
       )
     })
 
+    test('S16, LDATSPR-69: gives each Relationship Type its meaning in the data architect’s words', async () => {
+      const response = await readList('/v1/relationship-types')
+
+      expect(
+        JSON.parse(response.payload).data.map(({ id, attributes }) => [
+          id,
+          attributes.name,
+          attributes.description
+        ])
+      ).toEqual([
+        [
+          'DERIVED_FROM',
+          'Derived from',
+          'The Data Asset is derived from the target'
+        ],
+        ['RELATED_TO', 'Related to', 'The Data Asset is related to the target'],
+        [
+          'REFERENCED_BY',
+          'Referenced by',
+          'The Data Asset is referenced by the target'
+        ],
+        ['REPLACES', 'Replaces', 'The Data Asset replaces the target'],
+        [
+          'REPLACED_BY',
+          'Replaced by',
+          'The Data Asset is replaced by the target'
+        ]
+      ])
+    })
+
     test.each([
       ['a catalogue user', [roles.catalogueUser]],
       ['a data steward', [roles.dataSteward]],

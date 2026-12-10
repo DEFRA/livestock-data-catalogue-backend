@@ -194,7 +194,7 @@ describe('#the database validators and unique indexes', () => {
     test('refuses the same category or jurisdiction twice', async () => {
       await expectRefused(
         'dataAssets',
-        dataAssetWith({ categoryCodes: ['CATTLE', 'CATTLE'] })
+        dataAssetWith({ categoryCodes: ['BOVINE', 'BOVINE'] })
       )
       await expectRefused(
         'dataAssets',
@@ -421,7 +421,7 @@ describe('#the database validators and unique indexes', () => {
             {
               memberName: 'categories',
               changeKindCode: 'ADDED',
-              code: 'CATTLE'
+              code: 'BOVINE'
             },
             {
               memberName: 'keywords',

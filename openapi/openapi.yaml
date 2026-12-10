@@ -5810,13 +5810,13 @@ paths:
                         attributes:
                           code: "DERIVED_FROM"
                           name: "Derived from"
-                          description: "Derived from the target"
+                          description: "The Data Asset is derived from the target"
                       - type: relationshipTypes
                         id: "REPLACED_BY"
                         attributes:
                           code: "REPLACED_BY"
                           name: "Replaced by"
-                          description: "Replaced by the target"
+                          description: "The Data Asset is replaced by the target"
                     meta:
                       total: 2
         '400':
@@ -6053,7 +6053,7 @@ components:
       description: Category codes, separated by commas. Unknown codes are ignored.
       schema:
         $ref: '#/components/schemas/CodeList'
-      example: MOVEMENT,CATTLE
+      example: MOVEMENT,BOVINE
     FilterOrganisation:
       name: filter[organisation]
       in: query
@@ -6741,7 +6741,7 @@ components:
                 - type: categories
                   id: MOVEMENT
                 - type: categories
-                  id: CATTLE
+                  id: BOVINE
             keywords:
               data:
                 - type: keywords
@@ -9156,7 +9156,7 @@ components:
             relationshipType:
               description: >-
                 How the data asset relates to the target (S16, Q20), for example
-                DERIVED_FROM: "Derived from the target".
+                DERIVED_FROM: "The Data Asset is derived from the target".
               type: object
               required:
                 - data

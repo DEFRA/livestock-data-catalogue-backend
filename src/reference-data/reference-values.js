@@ -106,8 +106,12 @@ export const referenceValues = Object.freeze({
     }
   ]),
 
-  // S13, proposed: the authoritative vocabulary is still to be confirmed, so
-  // no value has a vocabulary reference yet
+  // S13: the data architect's starting-records workbook of 8 December 2026
+  // gives these 15, in this order (LDATSPR-69). The authoritative
+  // vocabulary is still to be confirmed, so no value has a vocabulary
+  // reference yet. CATTLE, PIGS and SHEEP, seeded before the workbook,
+  // are removed by the one-off change `2026-12-remove-replaced-categories`
+  // (src/database/one-off-changes), as seeding never removes a value
   [collectionNames.categories]: frozenList([
     { code: 'ANIMAL_IDENTIFICATION', name: 'Animal Identification' },
     { code: 'MOVEMENT', name: 'Animal Movement' },
@@ -116,12 +120,14 @@ export const referenceValues = Object.freeze({
     { code: 'KEEPERS', name: 'Keepers' },
     { code: 'BREEDS', name: 'Breeds' },
     { code: 'SPECIES', name: 'Species' },
-    { code: 'CATTLE', name: 'Cattle' },
-    { code: 'PIGS', name: 'Pigs' },
-    { code: 'SHEEP', name: 'Sheep' },
+    { code: 'OVINE', name: 'Ovine' },
+    { code: 'PORCINE', name: 'Porcine' },
+    { code: 'CAPRINE', name: 'Caprine' },
+    { code: 'CERVINE', name: 'Cervine' },
     { code: 'REGISTRATION', name: 'Animal Registration' },
     { code: 'DEATH', name: 'Animal Death' },
-    { code: 'DISEASE', name: 'Disease' }
+    { code: 'DISEASE', name: 'Disease' },
+    { code: 'BOVINE', name: 'Bovine' }
   ]),
 
   // S15, proposed, using ISO 3166-2:GB codes
