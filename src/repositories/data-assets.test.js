@@ -119,9 +119,7 @@ describe('#data assets repository', () => {
           domainCode: 'ANIMAL',
           categoryCodes: ['BOVINE'],
           deliveryGroupId,
-          keywordIds: [keywordId],
-          // Never overrides what every new data asset starts with
-          publicationStateCode: 'PUBLISHED'
+          keywordIds: [keywordId]
         }
       },
       { userId: 'system', now: NOW, roleCode: 'SYSTEM' }
@@ -161,6 +159,42 @@ describe('#data assets repository', () => {
       .collection(collectionNames.dataAssetChanges)
       .deleteMany({ dataAssetId: stored._id })
   })
+
+  test.each([
+    'publicationStateCode',
+    'governanceAssignments',
+    'identifier',
+    'titleName',
+    'organisationId',
+    'systemCreatedByUserId',
+    'systemRevisionNumber',
+    '_id',
+    '$where'
+  ])(
+    'a starting record’s details can never set %s, which only the service or the rules set: a TypeError, and nothing saved',
+    async (field) => {
+      await expect(
+        addDataAsset(
+          database,
+          {
+            ...draft({ stewardPersonId: undefined }),
+            details: { domainCode: 'ANIMAL', [field]: 'X' }
+          },
+          { userId: 'system', now: NOW, roleCode: 'SYSTEM' }
+        )
+      ).rejects.toThrow(
+        new TypeError(
+          `A starting record can't set the data asset field ${field}`
+        )
+      )
+
+      expect(
+        await database.db
+          .collection(collectionNames.dataAssets)
+          .countDocuments()
+      ).toBe(0)
+    }
+  )
 
   test('only saves text as a title or description', async () => {
     await expect(isTitleNameInUse(database.db, { $gt: '' })).rejects.toThrow(

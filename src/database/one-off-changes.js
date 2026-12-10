@@ -1,3 +1,4 @@
+import { MILLISECONDS_IN_A_SECOND } from '#/common/constants/time.js'
 import { collectionNames } from '#/database/collection-names.js'
 import { addStartingRecords } from '#/database/changes/add-starting-records.js'
 import { removeReplacedCategories } from '#/database/changes/remove-replaced-categories.js'
@@ -13,16 +14,27 @@ import { primaryQueryOptions } from '#/repositories/query-options.js'
 // RULES:
 // - Never edit or remove a change once it has run in a shared environment:
 //   add a new one, with a new name.
-// - Each change must be safe to run again, in case start-up stops between
-//   running it and recording it.
+// - Each change must be safe to run again: start-up can stop between running
+//   it and recording it, and the set-up lock isn't renewed, so a slow run
+//   can overlap another instance's.
 // - A change that fails stops start-up, and runs again on the next start.
-// - Changes run in this order, and each only after the one before it.
+// - Changes run in this order. One that needs the current validators of
+//   collections declares them (`needsCurrentValidatorsOf`), and is skipped
+//   until MongoDB lets the service update them (BQ7).
+
+// All the changes together are expected to take well under the time the
+// set-up lock is held. Longer is a warning
+const SLOW_CHANGES_SECONDS = 30
+const SLOW_CHANGES_MILLISECONDS =
+  SLOW_CHANGES_SECONDS * MILLISECONDS_IN_A_SECOND
 
 /**
  * @typedef {object} OneOffChange
  * @property {string} name unique and never changed, such as
  *   `2026-12-remove-replaced-categories`
- * @property {(context: { db: import('mongodb').Db, logger: { info: Function, warn: Function }, now: Date }) => Promise<void>} run
+ * @property {ReadonlyArray<string>} [needsCurrentValidatorsOf] the
+ *   collections whose validators must be this release's before it runs
+ * @property {(context: { db: import('mongodb').Db, logger: { info: Function, warn: Function, error: Function }, now: Date }) => Promise<void>} run
  */
 
 /**
@@ -65,26 +77,68 @@ async function recordApplied(db, { name }, now) {
 /**
  * Runs each change whose name isn't recorded, in order, and records its
  * name when it has run. A change that fails stops the rest and is thrown,
- * unrecorded, so it runs again next time. Call it under the set-up lock.
- * @param {{ db: import('mongodb').Db, logger: { info: Function, warn: Function }, now: Date }} context
+ * unrecorded, so it runs again next time. A change that needs the current
+ * validators of collections MongoDB refused to update (`validatorFallbacks`,
+ * BQ7) is skipped, not recorded, and warned about once, so it runs on a
+ * later start. A skipped change doesn't stop the others, so a change that
+ * relies on an earlier one must check for it itself. Call it under the
+ * set-up lock.
+ *
+ * The lock is not renewed while the changes run, so it can expire if they
+ * take longer than about a minute: then another instance may start setting
+ * up, and a change can run twice at once. Each change being safe to run
+ * again is what guarantees nothing is added twice; the lock only narrows
+ * the window. How long each takes is logged, and a warning says when they
+ * all take more than 30 seconds.
+ * @param {{ db: import('mongodb').Db, logger: { info: Function, warn: Function }, now: Date, validatorFallbacks?: ReadonlyArray<{ name: string }> }} context
  * @param {ReadonlyArray<OneOffChange>} [changes]
+ * @param {{ clock?: () => number }} [options] the time in milliseconds, for tests
  */
-export async function applyOneOffChanges(context, changes = oneOffChanges) {
-  const { db, logger, now } = context
+export async function applyOneOffChanges(
+  context,
+  changes = oneOffChanges,
+  { clock = () => performance.now() } = {}
+) {
+  const { db, logger, now, validatorFallbacks = [] } = context
   const names = changes.map(({ name }) => name)
 
   if (new Set(names).size !== names.length) {
     throw new Error('Every one-off data change needs its own name')
   }
 
-  // In order: a change can rely on the ones before it
+  const refused = new Set(validatorFallbacks.map(({ name }) => name))
+  let elapsedTotal = 0
+
+  // One at a time, in order (`for await` is how a loop with an `await` in
+  // it is written here, as Sonar S9382 asks)
   for await (const change of changes) {
     if (await isApplied(db, change.name)) {
       continue
     }
 
-    await change.run(context)
+    const stale = (change.needsCurrentValidatorsOf ?? []).filter((name) =>
+      refused.has(name)
+    )
+    if (stale.length > 0) {
+      logger.warn(
+        `Skipped the one-off data change ${change.name}: MongoDB refused to update the validators of ${stale.join(', ')}, so it will be tried again on a later start`
+      )
+      continue
+    }
+
+    const started = clock()
+    await change.run({ db, logger, now })
     await recordApplied(db, change, now)
-    logger.info(`Applied the one-off data change ${change.name}`)
+    const elapsed = Math.round(clock() - started)
+    elapsedTotal += elapsed
+    logger.info(
+      `Applied the one-off data change ${change.name} in ${elapsed} ms`
+    )
+  }
+
+  if (elapsedTotal > SLOW_CHANGES_MILLISECONDS) {
+    logger.warn(
+      `The one-off data changes took ${elapsedTotal} ms, longer than the ${SLOW_CHANGES_SECONDS} seconds the set-up lock is expected to be held, and it is not renewed: another instance may have started setting up, so every change must be safe to run twice`
+    )
   }
 }

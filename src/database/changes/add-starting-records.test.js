@@ -459,7 +459,7 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
   })
 
   describe('running again', () => {
-    test('adds nothing, uses no identifier, and logs nothing', async () => {
+    test('adds nothing and uses no identifier, and says at info that each record already exists, with no warning', async () => {
       await run()
       const first = await counts()
       const firstDocuments = await all('dataAssets')
@@ -471,7 +471,16 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
       expect(await all('dataAssets')).toEqual(firstDocuments)
       const sequence = await db.collection('identifierSequences').findOne({})
       expect(sequence.lastIssuedNumber).toBe(0)
-      expect(log.info).not.toHaveBeenCalled()
+      expect(log.info.mock.calls.flat().sort()).toEqual([
+        'The starting data asset "Example Starting Data Asset" already exists: skipped',
+        'The starting data service "Example Service" already exists: linking to it',
+        'The starting delivery group "Example Delivery Group" already exists: linking to it',
+        'The starting information asset "Example Information Asset" already exists: linking to it',
+        'The starting keyword "Example Keyword" already exists: linking to it',
+        'The starting keyword "gwlad" already exists: linking to it',
+        'The starting organisation "Example Child Body" already exists: linking to it',
+        'The starting organisation "Example Parent Agency" already exists: linking to it'
+      ])
       expect(log.warn).not.toHaveBeenCalled()
     })
 
@@ -643,6 +652,193 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
       await expect(run({ records })).rejects.toThrow(
         'A starting record links to a parent that is not there: Example Parent Agency'
       )
+    })
+  })
+
+  describe('logging what exists', () => {
+    const created = (userId) => ({
+      systemCreatedDateTime: NOW,
+      systemCreatedByUserId: userId
+    })
+    const createdAndUpdated = (userId) => ({
+      ...created(userId),
+      systemUpdatedDateTime: NOW,
+      systemUpdatedByUserId: userId,
+      systemRevisionNumber: 1
+    })
+
+    test.each([
+      [
+        'an organisation',
+        'organisations',
+        {
+          name: 'EXAMPLE PARENT AGENCY',
+          organisationTypeCode: 'EXECUTIVE_AGENCY'
+        },
+        'organisation "Example Parent Agency"'
+      ],
+      [
+        'a data service',
+        'dataServices',
+        { titleName: 'example service' },
+        'data service "Example Service"'
+      ],
+      [
+        'an information asset',
+        'informationAssets',
+        {
+          name: 'example information asset',
+          securityClassificationCode: 'SECRET',
+          retentionPeriodDescription: 'Kept for 1 year'
+        },
+        'information asset "Example Information Asset"'
+      ]
+    ])(
+      'says at info that %s already exists and is linked to, and warns, without who added it, when a user added it',
+      async (_what, collectionName, fields, label) => {
+        await db.collection(collectionName).insertOne({
+          _id: newId(),
+          ...fields,
+          ...createdAndUpdated(USER_ID)
+        })
+        const log = logger()
+
+        await run({ log })
+
+        expect(log.info).toHaveBeenCalledWith(
+          `The starting ${label} already exists: linking to it`
+        )
+        expect(log.warn).toHaveBeenCalledTimes(1)
+        expect(log.warn).toHaveBeenCalledWith(
+          `The existing ${label} was added by a user, not seeded: linking to it`
+        )
+        expect(JSON.stringify(log.warn.mock.calls)).not.toContain(USER_ID)
+        expect(JSON.stringify(log.info.mock.calls)).not.toContain(USER_ID)
+      }
+    )
+
+    test('says a keyword a user added already exists, and warns', async () => {
+      await db.collection('keywords').insertOne({
+        _id: newId(),
+        name: 'EXAMPLE KEYWORD',
+        languageCode: 'en',
+        ...created(USER_ID)
+      })
+      const log = logger()
+
+      await run({ log })
+
+      expect(log.warn).toHaveBeenCalledWith(
+        'The existing keyword "Example Keyword" was added by a user, not seeded: linking to it'
+      )
+    })
+
+    test('says a data asset a user added is skipped, and warns', async () => {
+      await db.collection('dataAssets').insertOne({
+        _id: newId(),
+        identifier: 'DA11111',
+        titleName: 'example starting data asset',
+        description: 'Added by a user',
+        organisationId: newId(),
+        publicationStateCode: 'DRAFT',
+        systemSearchWords: [],
+        systemSearchTitleWords: [],
+        systemSearchKeywordWords: [],
+        ...createdAndUpdated(USER_ID)
+      })
+      const log = logger()
+
+      await run({ log })
+
+      expect(log.info).toHaveBeenCalledWith(
+        'The starting data asset "Example Starting Data Asset" already exists: skipped'
+      )
+      expect(log.warn).toHaveBeenCalledWith(
+        'The existing data asset "Example Starting Data Asset" was added by a user, not seeded: skipped'
+      )
+    })
+
+    test('does not warn about a record the service seeded', async () => {
+      await db.collection('dataServices').insertOne({
+        _id: newId(),
+        titleName: 'Example Service',
+        ...createdAndUpdated('system')
+      })
+      const log = logger()
+
+      await run({ log })
+
+      expect(log.warn).not.toHaveBeenCalled()
+    })
+
+    test('looks a keyword up once, in the repository, and again only when it already existed', async () => {
+      const findOne = vi.spyOn(Collection.prototype, 'findOne')
+
+      await run()
+      const keywordLookups = () =>
+        findOne.mock.contexts.filter(
+          (collection) => collection.collectionName === 'keywords'
+        ).length
+      const whenAdded = keywordLookups()
+      findOne.mockClear()
+      await run({ now: LATER })
+
+      // `findOrAddKeyword` looks for each of the 2 keywords once to add
+      // them, and a second time when it already exists, for who added it
+      expect(whenAdded).toBe(2)
+      expect(keywordLookups()).toBe(4)
+    })
+
+    test('fails, rather than link to nothing, when a keyword that existed has gone by the time it is read again', async () => {
+      await run()
+      const findOne = Collection.prototype.findOne
+      vi.spyOn(Collection.prototype, 'findOne').mockImplementation(
+        async function (...args) {
+          // The second read, which asks who created the keyword
+          const [, options] = args
+          if (
+            this.collectionName === 'keywords' &&
+            options?.projection?.systemCreatedByUserId === 1
+          ) {
+            return null
+          }
+          return findOne.apply(this, args)
+        }
+      )
+
+      await expect(run({ now: LATER })).rejects.toThrow(
+        'A starting record could not be added or found:'
+      )
+    })
+  })
+
+  describe('reading the seeded lists', () => {
+    test('reads every reference list the codes are checked against from the primary, right after seeding', async () => {
+      const find = vi.spyOn(Collection.prototype, 'find')
+
+      await run()
+
+      const reads = find.mock.calls
+        .map(([filter, options], position) => ({
+          filter,
+          options,
+          collection: find.mock.contexts[position].collectionName
+        }))
+        .filter(({ filter }) => filter?.code?.$in !== undefined)
+      expect(reads.map(({ collection }) => collection).sort()).toEqual([
+        'accessMethods',
+        'categories',
+        'dataAssetLifecycleStates',
+        'dataAssetTypes',
+        'distributionFormats',
+        'distributionTypes',
+        'domains',
+        'jurisdictions',
+        'organisationTypes'
+      ])
+      for (const { options } of reads) {
+        expect(options.readPreference).toBe('primary')
+      }
     })
   })
 

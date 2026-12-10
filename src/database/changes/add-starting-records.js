@@ -13,7 +13,7 @@ import {
   madeByRoles
 } from '#/reference-data/internal-codes.js'
 import { todayInLondon } from '#/repositories/business-dates.js'
-import { addDataAsset, isTitleNameInUse } from '#/repositories/data-assets.js'
+import { addDataAsset } from '#/repositories/data-assets.js'
 import { addDataService } from '#/repositories/data-services.js'
 import { addDeliveryGroup } from '#/repositories/delivery-groups.js'
 import { issueNextIdentifierPosition } from '#/repositories/identifier-sequences.js'
@@ -117,9 +117,11 @@ async function assertCodesExist(db, records) {
   }
 
   const lists = codesUsedBy(records)
+  // From the primary, like every other lookup in this change: the reference
+  // lists were seeded a moment ago, and a secondary may not have them yet
   const found = await Promise.all(
     lists.map(([collectionName, codes]) =>
-      findKnownCodes(db, collectionName, codes)
+      findKnownCodes(db, collectionName, codes, { fromPrimary: true })
     )
   )
   lists.forEach(([collectionName, codes], position) => {
@@ -137,19 +139,52 @@ async function assertCodesExist(db, records) {
   }
 }
 
-// The internal ID, as text, of the record of this kind with this name,
-// ignoring case, or `null`. From the primary, so a record added a moment
-// ago is found
-async function idOfNamed(db, collectionName, field, name) {
+// The internal ID, as text, and who created the record of this kind with
+// this name, ignoring case, or `null`. From the primary, so a record added a
+// moment ago is found
+async function findNamed(db, collectionName, field, name) {
   const document = await db.collection(collectionName).findOne(
     { [field]: name },
     caseInsensitiveQueryOptions({
-      projection: { _id: 1 },
+      projection: { _id: 1, systemCreatedByUserId: 1 },
       readPreference: ReadPreference.PRIMARY
     })
   )
 
-  return document === null ? null : idToText(document._id)
+  return document === null
+    ? null
+    : {
+        id: idToText(document._id),
+        createdByUserId: document.systemCreatedByUserId
+      }
+}
+
+// What each collection's records are called in the log
+const KINDS = Object.freeze({
+  [collectionNames.organisations]: 'organisation',
+  [collectionNames.deliveryGroups]: 'delivery group',
+  [collectionNames.dataServices]: 'data service',
+  [collectionNames.informationAssets]: 'information asset',
+  [collectionNames.keywords]: 'keyword',
+  [collectionNames.dataAssets]: 'data asset'
+})
+
+// A starting record that already exists is never changed: it's linked to
+// (or, for a data asset, skipped), and the log says so with the starting
+// record's public name, never who added it. A record a user added, not one
+// seeded by the service, is a warning, because it's the user's that is being
+// linked to
+function logExisting({ logger }, collectionName, name, existing) {
+  const kind = KINDS[collectionName]
+  const outcome =
+    collectionName === collectionNames.dataAssets ? 'skipped' : 'linking to it'
+
+  logger.info(`The starting ${kind} "${name}" already exists: ${outcome}`)
+  if (existing.createdByUserId !== SYSTEM_USER_ID) {
+    logger.warn(
+      `The existing ${kind} "${name}" was added by a user, not seeded: ${outcome}`
+    )
+  }
 }
 
 function countAdded({ added }, collectionName) {
@@ -161,9 +196,10 @@ function countAdded({ added }, collectionName) {
 // meanwhile, in which case the record that took it is used
 async function findOrAdd(context, collectionName, field, name, add) {
   const { db } = context
-  const existing = await idOfNamed(db, collectionName, field, name)
+  const existing = await findNamed(db, collectionName, field, name)
   if (existing !== null) {
-    return existing
+    logExisting(context, collectionName, name, existing)
+    return existing.id
   }
 
   const id = await add()
@@ -172,11 +208,12 @@ async function findOrAdd(context, collectionName, field, name, add) {
     return id
   }
 
-  const takenMeanwhile = await idOfNamed(db, collectionName, field, name)
+  const takenMeanwhile = await findNamed(db, collectionName, field, name)
   if (takenMeanwhile === null) {
     throw new Error(`A starting record could not be added or found: ${name}`)
   }
-  return takenMeanwhile
+  logExisting(context, collectionName, name, takenMeanwhile)
+  return takenMeanwhile.id
 }
 
 function systemChange({ now }) {
@@ -193,10 +230,21 @@ function idOrThrow(ids, name, kind) {
   return id
 }
 
+// Records of a kind that don't depend on each other are added together,
+// and their IDs kept by name
+async function addAll(records, nameOf, addOne) {
+  const ids = await Promise.all(records.map((record) => addOne(record)))
+  return new Map(
+    records.map((record, position) => [nameOf(record), ids[position]])
+  )
+}
+
 async function addOrganisations(context, records) {
   const ids = new Map()
 
-  // In order: a parent comes before its children
+  // One at a time, in order, because a parent must exist before its
+  // children link to it (`for await` is how a loop with an `await` in it
+  // is written here, as Sonar S9382 asks)
   for await (const record of records) {
     const { parentName, ...fields } = record
     const id = await findOrAdd(
@@ -224,108 +272,112 @@ async function addOrganisations(context, records) {
   return ids
 }
 
-async function addDeliveryGroups(context, records, organisationIds) {
-  const ids = new Map()
-
-  for await (const { organisationName, ...fields } of records) {
-    const id = await findOrAdd(
-      context,
-      collectionNames.deliveryGroups,
-      NAME_FIELD,
-      fields.name,
-      async () => {
-        const result = await addDeliveryGroup(
-          context.db,
-          {
-            ...fields,
-            organisationId: idOrThrow(
-              organisationIds,
-              organisationName,
-              'organisation'
-            )
-          },
-          systemChange(context)
-        )
-        return result.added ? result.deliveryGroup.id : null
-      }
-    )
-    ids.set(fields.name, id)
-  }
-
-  return ids
+function addDeliveryGroups(context, records, organisationIds) {
+  return addAll(
+    records,
+    ({ name }) => name,
+    ({ organisationName, ...fields }) =>
+      findOrAdd(
+        context,
+        collectionNames.deliveryGroups,
+        NAME_FIELD,
+        fields.name,
+        async () => {
+          const result = await addDeliveryGroup(
+            context.db,
+            {
+              ...fields,
+              organisationId: idOrThrow(
+                organisationIds,
+                organisationName,
+                'organisation'
+              )
+            },
+            systemChange(context)
+          )
+          return result.added ? result.deliveryGroup.id : null
+        }
+      )
+  )
 }
 
-async function addDataServices(context, records) {
-  const ids = new Map()
-
-  for await (const fields of records) {
-    const id = await findOrAdd(
-      context,
-      collectionNames.dataServices,
-      TITLE_FIELD,
-      fields.titleName,
-      async () => {
-        const result = await addDataService(
-          context.db,
-          fields,
-          systemChange(context)
-        )
-        return result.added ? result.dataService.id : null
-      }
-    )
-    ids.set(fields.titleName, id)
-  }
-
-  return ids
+function addDataServices(context, records) {
+  return addAll(
+    records,
+    ({ titleName }) => titleName,
+    (fields) =>
+      findOrAdd(
+        context,
+        collectionNames.dataServices,
+        TITLE_FIELD,
+        fields.titleName,
+        async () => {
+          const result = await addDataService(
+            context.db,
+            fields,
+            systemChange(context)
+          )
+          return result.added ? result.dataService.id : null
+        }
+      )
+  )
 }
 
 async function addInformationAssets(context, records) {
-  for await (const fields of records) {
-    await findOrAdd(
-      context,
-      collectionNames.informationAssets,
-      NAME_FIELD,
-      fields.name,
-      async () => {
-        const result = await addInformationAsset(
-          context.db,
-          fields,
-          systemChange(context)
-        )
-        return result.added ? result.informationAsset.id : null
-      }
+  await Promise.all(
+    records.map((fields) =>
+      findOrAdd(
+        context,
+        collectionNames.informationAssets,
+        NAME_FIELD,
+        fields.name,
+        async () => {
+          const result = await addInformationAsset(
+            context.db,
+            fields,
+            systemChange(context)
+          )
+          return result.added ? result.informationAsset.id : null
+        }
+      )
     )
-  }
+  )
 }
 
-// A keyword that exists keeps its own name and language: it's linked to
-async function addKeywords(context, records) {
-  const ids = new Map()
+// A keyword that exists keeps its own name and language: it's linked to.
+// `findOrAddKeyword` does the lookup; only when the keyword was already
+// there is it read again, for who added it, which it doesn't give
+async function addKeyword(context, { name, languageCode }) {
+  const { added, keyword } = await findOrAddKeyword(
+    context.db,
+    { name, languageCode },
+    systemChange(context)
+  )
 
-  for await (const { name, languageCode } of records) {
-    const existing = await idOfNamed(
-      context.db,
-      collectionNames.keywords,
-      NAME_FIELD,
-      name
-    )
-    if (existing !== null) {
-      ids.set(name, existing)
-      continue
-    }
-
-    const { added, keyword } = await findOrAddKeyword(
-      context.db,
-      { name, languageCode },
-      systemChange(context)
-    )
-    if (added) {
-      countAdded(context, collectionNames.keywords)
-    }
-    ids.set(name, keyword.id)
+  if (added) {
+    countAdded(context, collectionNames.keywords)
+    return keyword.id
   }
 
-  return ids
+  const existing = await findNamed(
+    context.db,
+    collectionNames.keywords,
+    NAME_FIELD,
+    name
+  )
+  if (existing === null) {
+    throw new Error(`A starting record could not be added or found: ${name}`)
+  }
+  logExisting(context, collectionNames.keywords, name, existing)
+  return keyword.id
+}
+
+function addKeywords(context, records) {
+  return addAll(
+    records,
+    ({ name }) => name,
+    (record) => addKeyword(context, record)
+  )
 }
 
 function distributionOf(distribution, dataServiceIds) {
@@ -348,7 +400,15 @@ function distributionOf(distribution, dataServiceIds) {
 async function addDataAssetRecord(context, spec, links) {
   const { db, logger, now } = context
 
-  if (await isTitleNameInUse(db, spec.titleName)) {
+  // Left as it is, whoever added it, and no identifier is used
+  const existing = await findNamed(
+    db,
+    collectionNames.dataAssets,
+    TITLE_FIELD,
+    spec.titleName
+  )
+  if (existing !== null) {
+    logExisting(context, collectionNames.dataAssets, spec.titleName, existing)
     return
   }
 
@@ -418,6 +478,21 @@ function logAdded(logger, added) {
   logger.info(`Added the starting records: ${counts.join(', ')}`)
 }
 
+// The collections the change writes to. It needs each one's validator to be
+// the current release's, because a stale one can refuse what it adds: the
+// data services validator before this release needed an endpoint, and the
+// change history's didn't know SYSTEM. If MongoDB refused to update any of
+// them (BQ7), the change is skipped and tried again on a later start
+const WRITTEN_COLLECTIONS = Object.freeze([
+  collectionNames.organisations,
+  collectionNames.deliveryGroups,
+  collectionNames.dataServices,
+  collectionNames.informationAssets,
+  collectionNames.keywords,
+  collectionNames.dataAssets,
+  collectionNames.dataAssetChanges
+])
+
 /**
  * The one-off change that adds a set of starting records, which is
  * `startingRecords` for the service. Anything else is for tests.
@@ -427,6 +502,7 @@ function logAdded(logger, added) {
 export function addStartingRecordsChange(records) {
   return Object.freeze({
     name: '2026-12-add-starting-records',
+    needsCurrentValidatorsOf: WRITTEN_COLLECTIONS,
 
     async run({ db, logger, now }) {
       await assertCodesExist(db, records)
@@ -448,6 +524,7 @@ export function addStartingRecordsChange(records) {
       await addInformationAssets(context, records.informationAssets)
       const keywordIds = await addKeywords(context, records.keywords)
 
+      // One at a time, in order: each takes the next identifier
       for await (const spec of records.dataAssets) {
         await addDataAssetRecord(context, spec, {
           organisationIds,

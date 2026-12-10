@@ -14,10 +14,12 @@ import {
 // database at a time
 export const SET_UP_LOCK_RESOURCE = 'catalogue-database-set-up'
 
-// Another instance holds the lock only while it sets up, which takes
-// seconds. A lock left by an instance that stopped expires after a minute,
-// and MongoDB removes expired documents within another minute, so the wait
-// is a little longer than both before start-up fails.
+// Another instance holds the lock only while it sets up, which usually
+// takes seconds: the one-off data changes can take longer, and the lock is
+// not renewed while they run (ADR 0008). A lock left by an instance that
+// stopped expires after a minute, and MongoDB removes expired documents
+// within another minute, so the wait is a little longer than both before
+// start-up fails.
 const DEFAULT_LOCK_WAIT = Object.freeze({
   attempts: 65,
   intervalMilliseconds: 2000
@@ -83,7 +85,10 @@ export async function setUpDatabase({
     await seedReferenceValues(db, { logger, now: now() })
     await ensureIdentifierSequence(db)
     // After the reference values and the sequence, which the changes use
-    await applyOneOffChanges({ db, logger, now: now() }, oneOffChanges)
+    await applyOneOffChanges(
+      { db, logger, now: now(), validatorFallbacks: fallbacks },
+      oneOffChanges
+    )
     logValidatorFallbacks(logger, fallbacks)
     logger.info('Database set up')
   } finally {

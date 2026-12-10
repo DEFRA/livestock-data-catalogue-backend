@@ -1,4 +1,3 @@
-import { directoryStatuses } from '#/clients/people-directory.js'
 import { collectionNames } from '#/database/collection-names.js'
 import { RELATIONSHIPS } from '#/domain/data-asset-relationships.js'
 import { DISTRIBUTIONS } from '#/domain/distributions.js'
@@ -19,10 +18,13 @@ export const NAME_NOT_AVAILABLE = 'Name not available'
 
 // Who made a change the service made itself (`madeByRoleCode` SYSTEM): no
 // one, so there is no name to read and no one to look up in Microsoft
-// Entra ID, however the entry's user ID looks
+// Entra ID, however the entry's user ID looks. `notApplicable` is only for
+// the change history (`meta.madeByDirectoryStatus`), not a status the
+// directory client gives, so it's defined here, not with those
+const MADE_BY_DIRECTORY_STATUS_NOT_APPLICABLE = 'notApplicable'
 const MADE_BY_THE_SERVICE = Object.freeze({
   name: null,
-  status: directoryStatuses.notApplicable
+  status: MADE_BY_DIRECTORY_STATUS_NOT_APPLICABLE
 })
 
 /** The code lists held in code, which `names.reference` also answers. */

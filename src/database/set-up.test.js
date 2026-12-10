@@ -234,9 +234,13 @@ describe('#setUpDatabase', () => {
 
     test('logs each one-off change it applies, and that the database is set up, with no warnings', () => {
       expect(setUpLogs.info).toEqual([
-        'Applied the one-off data change 2026-12-remove-replaced-categories',
+        expect.stringMatching(
+          /^Applied the one-off data change 2026-12-remove-replaced-categories in \d+ ms$/
+        ),
         'Added the starting records: 3 organisations, 1 deliveryGroups, 1 dataServices, 2 informationAssets, 21 keywords, 1 dataAssets',
-        'Applied the one-off data change 2026-12-add-starting-records',
+        expect.stringMatching(
+          /^Applied the one-off data change 2026-12-add-starting-records in \d+ ms$/
+        ),
         'Database set up'
       ])
       expect(setUpLogs.warn).toEqual([])
@@ -375,6 +379,79 @@ describe('#setUpDatabase', () => {
       expect(seen.lockHeld).toBe(1)
       expect(seen.categories).toBeGreaterThan(0)
       expect(seen.sequence).toBe(1)
+    })
+
+    test('when MongoDB refuses to update a validator the starting records need (BQ7), skips them, records only the category removal, still starts, and applies them on the next start without the refusal', async () => {
+      await setUp([])
+      const validatorOf = (name) =>
+        catalogueCollections.find((collection) => collection.name === name)
+          .validator.$jsonSchema
+      const oldDataServices = {
+        $jsonSchema: {
+          ...validatorOf('dataServices'),
+          required: [
+            ...validatorOf('dataServices').required,
+            'endpointReference'
+          ]
+        }
+      }
+      const changes = validatorOf('dataAssetChanges')
+      const oldChanges = {
+        $jsonSchema: {
+          ...changes,
+          properties: {
+            ...changes.properties,
+            madeByRoleCode: {
+              bsonType: 'string',
+              enum: ['CATALOGUE_ADMINISTRATOR', 'DATA_STEWARD']
+            }
+          }
+        }
+      }
+      await testDatabase.db.command({
+        collMod: 'dataServices',
+        validator: oldDataServices
+      })
+      await testDatabase.db.command({
+        collMod: 'dataAssetChanges',
+        validator: oldChanges
+      })
+      const command = testDatabase.db.command.bind(testDatabase.db)
+      vi.spyOn(testDatabase.db, 'command').mockImplementation((document) =>
+        document.collMod ? Promise.reject(refused()) : command(document)
+      )
+      const logger = silentLogger()
+
+      await setUp(undefined, logger)
+
+      const recordedNames = async () =>
+        (await testDatabase.db.collection('databaseChanges').find().toArray())
+          .map(({ name }) => name)
+          .sort()
+      expect(await recordedNames()).toEqual([
+        '2026-12-remove-replaced-categories'
+      ])
+      expect(
+        await testDatabase.db.collection('dataServices').countDocuments()
+      ).toBe(0)
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Skipped the one-off data change 2026-12-add-starting-records: MongoDB refused to update the validators of dataServices, dataAssetChanges, so it will be tried again on a later start'
+      )
+      expect(logger.info).toHaveBeenCalledWith('Database set up')
+
+      vi.restoreAllMocks()
+      await setUp(undefined)
+
+      expect(await recordedNames()).toEqual([
+        '2026-12-add-starting-records',
+        '2026-12-remove-replaced-categories'
+      ])
+      expect(
+        await testDatabase.db.collection('dataServices').countDocuments()
+      ).toBe(1)
+      expect(
+        await testDatabase.db.collection('dataAssets').countDocuments()
+      ).toBe(1)
     })
 
     test('a failing change stops set-up with its error, is not recorded, frees the lock and does not log that the database is set up', async () => {
@@ -619,7 +696,8 @@ describe('#setUpDatabase', () => {
       await setUpDatabase({
         db: testDatabase.db,
         locker: testDatabase.locker,
-        logger
+        logger,
+        oneOffChanges: []
       })
 
       const collections = await testDatabase.db
@@ -657,7 +735,8 @@ describe('#setUpDatabase', () => {
       await setUpDatabase({
         db: testDatabase.db,
         locker: testDatabase.locker,
-        logger
+        logger,
+        oneOffChanges: []
       })
 
       const [{ options }] = await testDatabase.db
@@ -688,13 +767,15 @@ describe('#setUpDatabase', () => {
       await setUpDatabase({
         db: testDatabase.db,
         locker: testDatabase.locker,
-        logger: silentLogger()
+        logger: silentLogger(),
+        oneOffChanges: []
       })
 
       await setUpDatabase({
         db: testDatabase.db,
         locker: testDatabase.locker,
-        logger
+        logger,
+        oneOffChanges: []
       })
 
       const [, message] = logger.warn.mock.calls[0]

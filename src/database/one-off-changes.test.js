@@ -59,8 +59,28 @@ describe('#one-off data changes (ADR 0008)', () => {
       .toArray()
   }
 
-  function apply(changes, { now = NOW, logger = silentLogger() } = {}) {
-    return applyOneOffChanges({ db, logger, now }, changes)
+  // A clock that gives each reading from a list, then the last one
+  function clockOf(...readings) {
+    let next = 0
+    return () => readings[Math.min(next++, readings.length - 1)]
+  }
+
+  function apply(
+    changes,
+    {
+      now = NOW,
+      logger = silentLogger(),
+      clock = () => 0,
+      validatorFallbacks = []
+    } = {}
+  ) {
+    return applyOneOffChanges(
+      { db, logger, now, validatorFallbacks },
+      changes,
+      {
+        clock
+      }
+    )
   }
 
   test('the changes in code, in order, are removing the replaced categories and adding the starting records', () => {
@@ -71,7 +91,22 @@ describe('#one-off data changes (ADR 0008)', () => {
     expect(Object.isFrozen(oneOffChanges)).toBe(true)
   })
 
-  test('runs each change that is not recorded, in order, and records its name with when it ran', async () => {
+  test('the starting records need the current validators of every collection they write to, and the category removal needs none', () => {
+    const [removal, starting] = oneOffChanges
+
+    expect(removal.needsCurrentValidatorsOf).toBeUndefined()
+    expect(starting.needsCurrentValidatorsOf).toEqual([
+      'organisations',
+      'deliveryGroups',
+      'dataServices',
+      'informationAssets',
+      'keywords',
+      'dataAssets',
+      'dataAssetChanges'
+    ])
+  })
+
+  test('runs each change that is not recorded, in order, and records its name with when it ran, logging how long each took', async () => {
     const order = []
     const first = change(
       '2026-01-first',
@@ -83,7 +118,11 @@ describe('#one-off data changes (ADR 0008)', () => {
     )
     const logger = silentLogger()
 
-    await apply([first, second], { logger })
+    // Read before and after each change
+    await apply([first, second], {
+      logger,
+      clock: clockOf(1000, 1120, 1120, 1620)
+    })
 
     expect(order).toEqual(['first', 'second'])
     expect(await recorded()).toEqual([
@@ -91,9 +130,91 @@ describe('#one-off data changes (ADR 0008)', () => {
       { name: '2026-01-second', appliedDateTime: NOW }
     ])
     expect(logger.info.mock.calls.flat()).toEqual([
-      'Applied the one-off data change 2026-01-first',
-      'Applied the one-off data change 2026-01-second'
+      'Applied the one-off data change 2026-01-first in 120 ms',
+      'Applied the one-off data change 2026-01-second in 500 ms'
     ])
+    expect(logger.warn).not.toHaveBeenCalled()
+  })
+
+  test('warns when all the changes together take more than 30 seconds, because the set-up lock is not renewed', async () => {
+    const logger = silentLogger()
+
+    await apply([change('2026-01-slow')], {
+      logger,
+      clock: clockOf(0, 30_001)
+    })
+
+    expect(logger.warn).toHaveBeenCalledTimes(1)
+    expect(logger.warn).toHaveBeenCalledWith(
+      'The one-off data changes took 30001 ms, longer than the 30 seconds the set-up lock is expected to be held, and it is not renewed: another instance may have started setting up, so every change must be safe to run twice'
+    )
+  })
+
+  test('does not warn at exactly 30 seconds', async () => {
+    const logger = silentLogger()
+
+    await apply([change('2026-01-slow')], { logger, clock: clockOf(0, 30_000) })
+
+    expect(logger.warn).not.toHaveBeenCalled()
+  })
+
+  describe('a change that needs the current validators of some collections (BQ7)', () => {
+    const needs = (name, collections) => ({
+      ...change(name),
+      needsCurrentValidatorsOf: collections
+    })
+
+    test('is skipped, not recorded, and warned about once, naming it and the collections, when MongoDB refused to update any of them', async () => {
+      const needing = needs('2026-01-needing', ['keywords', 'dataServices'])
+      const unneeding = change('2026-01-unneeding')
+      const logger = silentLogger()
+
+      await apply([needing, unneeding], {
+        logger,
+        validatorFallbacks: [
+          { name: 'dataServices', fallback: 'kept its existing validator' },
+          { name: 'organisations', fallback: 'created without its validator' }
+        ]
+      })
+
+      expect(needing.run).not.toHaveBeenCalled()
+      expect(unneeding.run).toHaveBeenCalledTimes(1)
+      expect(await recorded()).toEqual([
+        { name: '2026-01-unneeding', appliedDateTime: NOW }
+      ])
+      expect(logger.warn).toHaveBeenCalledTimes(1)
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Skipped the one-off data change 2026-01-needing: MongoDB refused to update the validators of dataServices, so it will be tried again on a later start'
+      )
+    })
+
+    test('runs on a later start, once no collection it needs is refused', async () => {
+      const needing = needs('2026-01-needing', ['dataServices'])
+      await apply([needing], {
+        validatorFallbacks: [
+          { name: 'dataServices', fallback: 'kept its existing validator' }
+        ]
+      })
+
+      await apply([needing], { now: LATER })
+
+      expect(needing.run).toHaveBeenCalledTimes(1)
+      expect(await recorded()).toEqual([
+        { name: '2026-01-needing', appliedDateTime: LATER }
+      ])
+    })
+
+    test('runs when only collections it does not need were refused', async () => {
+      const needing = needs('2026-01-needing', ['keywords'])
+
+      await apply([needing], {
+        validatorFallbacks: [
+          { name: 'dataServices', fallback: 'kept its existing validator' }
+        ]
+      })
+
+      expect(needing.run).toHaveBeenCalledTimes(1)
+    })
   })
 
   test('gives each change the database, the logger and the time', async () => {

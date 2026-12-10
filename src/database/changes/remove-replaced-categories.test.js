@@ -15,7 +15,7 @@ const NOW = new Date('2026-12-10T09:00:00.000Z')
 const ADMINISTRATOR_ID = 'eeeeeeee-5555-4555-8555-555555555555'
 
 function logger() {
-  return { info: vi.fn(), warn: vi.fn() }
+  return { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
 }
 
 describe('#the one-off change 2026-12-remove-replaced-categories', () => {
@@ -161,6 +161,37 @@ describe('#the one-off change 2026-12-remove-replaced-categories', () => {
     expect(await categoryCodes()).toEqual(['CATTLE'])
     expect(log.info).not.toHaveBeenCalled()
     vi.restoreAllMocks()
+  })
+
+  test('logs at error, naming the code, when a data asset starts using a category in the moment after it was removed', async () => {
+    await addCategory('CATTLE', 'Cattle')
+    const deleteOne = Collection.prototype.deleteOne
+    vi.spyOn(Collection.prototype, 'deleteOne').mockImplementation(
+      async function (...args) {
+        const result = await deleteOne.apply(this, args)
+        await addDataAssetIn(['MOVEMENT', 'CATTLE'])
+        return result
+      }
+    )
+    const log = logger()
+
+    await run(log)
+
+    expect(await categoryCodes()).toEqual([])
+    expect(log.error).toHaveBeenCalledTimes(1)
+    expect(log.error).toHaveBeenCalledWith(
+      'The category CATTLE was removed, but a data asset now uses it: add the category again'
+    )
+    vi.restoreAllMocks()
+  })
+
+  test('does not log an error when no data asset uses a category after it was removed', async () => {
+    await addCategory('PIGS', 'Pigs')
+    const log = logger()
+
+    await run(log)
+
+    expect(log.error).not.toHaveBeenCalled()
   })
 
   test('is safe to run again', async () => {
