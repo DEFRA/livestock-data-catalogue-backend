@@ -25,27 +25,27 @@ describe('#code lists held in code', () => {
       {
         code: 'DERIVED_FROM',
         name: 'Derived from',
-        description: 'Derived from the target'
+        description: 'The Data Asset is derived from the target'
       },
       {
         code: 'RELATED_TO',
         name: 'Related to',
-        description: 'Related to the target'
+        description: 'The Data Asset is related to the target'
       },
       {
         code: 'REFERENCED_BY',
         name: 'Referenced by',
-        description: 'Referenced by the target'
+        description: 'The Data Asset is referenced by the target'
       },
       {
         code: 'REPLACES',
         name: 'Replaces',
-        description: 'Replaces the target'
+        description: 'The Data Asset replaces the target'
       },
       {
         code: 'REPLACED_BY',
         name: 'Replaced by',
-        description: 'Replaced by the target'
+        description: 'The Data Asset is replaced by the target'
       }
     ])
   })

@@ -18,8 +18,8 @@ import {
   oneOf
 } from '#/database/validators/fields.js'
 
-// The 2 collections the service writes itself (data model, sections 3.11
-// and 3.12)
+// The 3 collections the service writes itself (data model, sections 3.11
+// and 3.12, and the one-off data changes, ADR 0008)
 
 // One member's change: its old and new values can be of any type (a code,
 // an ID, a date or text), so their types aren't checked
@@ -86,6 +86,17 @@ export const supportSchemas = Object.freeze({
       _id: id,
       name,
       lastIssuedNumber: { bsonType: 'int', minimum: BEFORE_FIRST_IDENTIFIER }
+    }
+  }),
+
+  // The one-off data changes that have run (ADR 0008): each is recorded by
+  // its name, once
+  [collectionNames.databaseChanges]: documentWith({
+    required: ['_id', 'name', 'appliedDateTime'],
+    properties: {
+      _id: id,
+      name,
+      appliedDateTime: date
     }
   })
 })

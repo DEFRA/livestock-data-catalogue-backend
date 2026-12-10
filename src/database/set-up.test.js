@@ -4,8 +4,10 @@ import { MongoServerError } from 'mongodb'
 import { connectToTestDatabase } from '#test/helpers/test-database.js'
 import { catalogueCollections } from '#/database/catalogue-collections.js'
 import { SET_UP_LOCK_RESOURCE, setUpDatabase } from '#/database/set-up.js'
+import { newId } from '#/repositories/ids.js'
 
 const QUICK_LOCK_WAIT = { attempts: 3, intervalMilliseconds: 10 }
+const DOCUMENT_VALIDATION_FAILURE = 121
 
 // Every index name in the data model, section 4, as it's written there, and
 // the one B9 added for "recently updated" sorted by title with the
@@ -65,7 +67,8 @@ const expectedIndexNames = {
   ],
   licences: ['idx_licences_code', 'idx_licences_name'],
   dataAssetChanges: ['idx_dataAssetChanges_dataAssetId_systemCreatedDateTime'],
-  identifierSequences: ['idx_identifierSequences_name']
+  identifierSequences: ['idx_identifierSequences_name'],
+  databaseChanges: ['idx_databaseChanges_name']
 }
 
 const validatorRefusedEvent = {
@@ -139,14 +142,14 @@ describe('#setUpDatabase', () => {
       await testDatabase.drop()
     })
 
-    test('creates the 7 core, 13 reference and 2 support collections', async () => {
+    test('creates the 7 core, 13 reference and 3 support collections', async () => {
       const names = (await testDatabase.db.listCollections().toArray())
         .map(({ name }) => name)
         .filter((name) => name !== 'mongo-locks')
         .sort()
 
       expect(names).toEqual(Object.keys(expectedIndexNames).sort())
-      expect(names).toHaveLength(22)
+      expect(names).toHaveLength(23)
     })
 
     test.each(
@@ -229,9 +232,30 @@ describe('#setUpDatabase', () => {
       )
     })
 
-    test('logs that the database is set up, with no warnings', () => {
-      expect(setUpLogs.info).toEqual(['Database set up'])
+    test('logs each one-off change it applies, and that the database is set up, with no warnings', () => {
+      expect(setUpLogs.info).toEqual([
+        expect.stringMatching(
+          /^Applied the one-off data change 2026-12-remove-replaced-categories in \d+ ms$/
+        ),
+        'Added the starting records: 3 organisations, 1 deliveryGroups, 1 dataServices, 2 informationAssets, 21 keywords, 1 dataAssets',
+        expect.stringMatching(
+          /^Applied the one-off data change 2026-12-add-starting-records in \d+ ms$/
+        ),
+        'Database set up'
+      ])
       expect(setUpLogs.warn).toEqual([])
+    })
+
+    test('records each one-off change once', async () => {
+      const recorded = await testDatabase.db
+        .collection('databaseChanges')
+        .find({}, { projection: { _id: 0, appliedDateTime: 0 } })
+        .toArray()
+
+      expect(recorded).toEqual([
+        { name: '2026-12-remove-replaced-categories' },
+        { name: '2026-12-add-starting-records' }
+      ])
     })
 
     test('changes nothing when it runs a second time', async () => {
@@ -268,6 +292,260 @@ describe('#setUpDatabase', () => {
       expect(options.validator).toEqual(
         catalogueCollections.find(({ name }) => name === 'keywords').validator
       )
+    })
+    test('LDATSPR-69: updates the data services validator of an existing database, so an endpoint is no longer needed', async () => {
+      const current = catalogueCollections.find(
+        ({ name }) => name === 'dataServices'
+      ).validator
+      const endpointNeeded = {
+        $jsonSchema: {
+          ...current.$jsonSchema,
+          required: [...current.$jsonSchema.required, 'endpointReference']
+        }
+      }
+      await testDatabase.db.command({
+        collMod: 'dataServices',
+        validator: endpointNeeded
+      })
+      const withNoEndpoint = {
+        _id: newId(),
+        titleName: 'Example service with no endpoint',
+        systemCreatedDateTime: new Date('2026-12-01T08:00:00.000Z'),
+        systemCreatedByUserId: 'system',
+        systemUpdatedDateTime: new Date('2026-12-01T08:00:00.000Z'),
+        systemUpdatedByUserId: 'system',
+        systemRevisionNumber: 1
+      }
+      await expect(
+        testDatabase.db.collection('dataServices').insertOne(withNoEndpoint)
+      ).rejects.toMatchObject({ code: DOCUMENT_VALIDATION_FAILURE })
+
+      await setUpDatabase({
+        db: testDatabase.db,
+        locker: testDatabase.locker,
+        logger: silentLogger()
+      })
+
+      await expect(
+        testDatabase.db.collection('dataServices').insertOne(withNoEndpoint)
+      ).resolves.toMatchObject({ acknowledged: true })
+      await testDatabase.db.collection('dataServices').deleteMany({})
+    })
+  })
+
+  describe('one-off data changes (ADR 0008)', () => {
+    let testDatabase
+
+    beforeEach(async () => {
+      testDatabase = await newTestDatabase()
+    })
+
+    afterEach(async () => {
+      vi.restoreAllMocks()
+      await testDatabase.drop()
+    })
+
+    function setUp(oneOffChanges, logger = silentLogger()) {
+      return setUpDatabase({
+        db: testDatabase.db,
+        locker: testDatabase.locker,
+        logger,
+        oneOffChanges
+      })
+    }
+
+    test('applies them under the set-up lock, after the reference values and the identifier sequence are seeded', async () => {
+      let seen
+      const lock = vi.spyOn(testDatabase.locker, 'lock')
+      const example = {
+        name: '2026-01-example',
+        run: async ({ db }) => {
+          seen = {
+            lockTaken: lock.mock.calls.length,
+            lockHeld: await db
+              .collection('mongo-locks')
+              .countDocuments({ action: SET_UP_LOCK_RESOURCE }),
+            categories: await db.collection('categories').countDocuments(),
+            sequence: await db
+              .collection('identifierSequences')
+              .countDocuments()
+          }
+        }
+      }
+
+      await setUp([example])
+
+      expect(seen.lockTaken).toBe(1)
+      expect(seen.lockHeld).toBe(1)
+      expect(seen.categories).toBeGreaterThan(0)
+      expect(seen.sequence).toBe(1)
+    })
+
+    test('when MongoDB refuses to update a validator the starting records need (BQ7), skips them, records only the category removal, still starts, and applies them on the next start without the refusal', async () => {
+      await setUp([])
+      const validatorOf = (name) =>
+        catalogueCollections.find((collection) => collection.name === name)
+          .validator.$jsonSchema
+      const oldDataServices = {
+        $jsonSchema: {
+          ...validatorOf('dataServices'),
+          required: [
+            ...validatorOf('dataServices').required,
+            'endpointReference'
+          ]
+        }
+      }
+      const changes = validatorOf('dataAssetChanges')
+      const oldChanges = {
+        $jsonSchema: {
+          ...changes,
+          properties: {
+            ...changes.properties,
+            madeByRoleCode: {
+              bsonType: 'string',
+              enum: ['CATALOGUE_ADMINISTRATOR', 'DATA_STEWARD']
+            }
+          }
+        }
+      }
+      await testDatabase.db.command({
+        collMod: 'dataServices',
+        validator: oldDataServices
+      })
+      await testDatabase.db.command({
+        collMod: 'dataAssetChanges',
+        validator: oldChanges
+      })
+      const command = testDatabase.db.command.bind(testDatabase.db)
+      vi.spyOn(testDatabase.db, 'command').mockImplementation((document) =>
+        document.collMod ? Promise.reject(refused()) : command(document)
+      )
+      const logger = silentLogger()
+
+      await setUp(undefined, logger)
+
+      const recordedNames = async () =>
+        (await testDatabase.db.collection('databaseChanges').find().toArray())
+          .map(({ name }) => name)
+          .sort()
+      expect(await recordedNames()).toEqual([
+        '2026-12-remove-replaced-categories'
+      ])
+      expect(
+        await testDatabase.db.collection('dataServices').countDocuments()
+      ).toBe(0)
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Skipped the one-off data change 2026-12-add-starting-records: MongoDB refused to update the validators of dataServices, dataAssetChanges, so it will be tried again on a later start'
+      )
+      expect(logger.info).toHaveBeenCalledWith('Database set up')
+
+      vi.restoreAllMocks()
+      await setUp(undefined)
+
+      expect(await recordedNames()).toEqual([
+        '2026-12-add-starting-records',
+        '2026-12-remove-replaced-categories'
+      ])
+      expect(
+        await testDatabase.db.collection('dataServices').countDocuments()
+      ).toBe(1)
+      expect(
+        await testDatabase.db.collection('dataAssets').countDocuments()
+      ).toBe(1)
+    })
+
+    test('a failing change stops set-up with its error, is not recorded, frees the lock and does not log that the database is set up', async () => {
+      const failure = new Error('Example failure')
+      const logger = silentLogger()
+
+      await expect(
+        setUp(
+          [
+            { name: '2026-01-failing', run: vi.fn().mockRejectedValue(failure) }
+          ],
+          logger
+        )
+      ).rejects.toBe(failure)
+
+      expect(
+        await testDatabase.db.collection('databaseChanges').countDocuments()
+      ).toBe(0)
+      expect(
+        await testDatabase.db
+          .collection('mongo-locks')
+          .countDocuments({ action: SET_UP_LOCK_RESOURCE })
+      ).toBe(0)
+      expect(logger.info).not.toHaveBeenCalledWith('Database set up')
+    })
+
+    test('starting twice with the service’s own changes adds nothing the second time', async () => {
+      await setUpDatabase({
+        db: testDatabase.db,
+        locker: testDatabase.locker,
+        logger: silentLogger()
+      })
+      const counts = async () =>
+        Object.fromEntries(
+          await Promise.all(
+            [
+              'organisations',
+              'deliveryGroups',
+              'dataServices',
+              'informationAssets',
+              'keywords',
+              'dataAssets',
+              'dataAssetChanges',
+              'databaseChanges'
+            ].map(async (name) => [
+              name,
+              await testDatabase.db.collection(name).countDocuments()
+            ])
+          )
+        )
+      const first = await counts()
+      const logger = silentLogger()
+
+      await setUpDatabase({
+        db: testDatabase.db,
+        locker: testDatabase.locker,
+        logger
+      })
+
+      expect(await counts()).toEqual(first)
+      expect(first).toEqual({
+        organisations: 3,
+        deliveryGroups: 1,
+        dataServices: 1,
+        informationAssets: 2,
+        keywords: 21,
+        dataAssets: 1,
+        dataAssetChanges: 1,
+        databaseChanges: 2
+      })
+      expect(logger.info.mock.calls.flat()).toEqual(['Database set up'])
+    })
+
+    test('a data asset deleted by a user is not added back on the next start', async () => {
+      await setUpDatabase({
+        db: testDatabase.db,
+        locker: testDatabase.locker,
+        logger: silentLogger()
+      })
+      const { _id } = await testDatabase.db.collection('dataAssets').findOne({})
+      await testDatabase.db.collection('dataAssets').deleteOne({ _id })
+      await testDatabase.db
+        .collection('dataAssetChanges')
+        .deleteMany({ dataAssetId: _id })
+
+      await setUpDatabase({
+        db: testDatabase.db,
+        locker: testDatabase.locker,
+        logger: silentLogger()
+      })
+
+      expect(
+        await testDatabase.db.collection('dataAssets').countDocuments()
+      ).toBe(0)
     })
   })
 
@@ -311,7 +589,7 @@ describe('#setUpDatabase', () => {
         lockWait: { attempts: 50, intervalMilliseconds: 10 }
       })
 
-      expect(await testDatabase.db.listCollections().toArray()).toHaveLength(23)
+      expect(await testDatabase.db.listCollections().toArray()).toHaveLength(24)
     })
 
     test('stops start-up, changing nothing, when another instance keeps the lock', async () => {
@@ -418,13 +696,14 @@ describe('#setUpDatabase', () => {
       await setUpDatabase({
         db: testDatabase.db,
         locker: testDatabase.locker,
-        logger
+        logger,
+        oneOffChanges: []
       })
 
       const collections = await testDatabase.db
         .listCollections({ name: { $ne: 'mongo-locks' } })
         .toArray()
-      expect(collections).toHaveLength(22)
+      expect(collections).toHaveLength(23)
       expect(collections.every(({ options }) => !options.validator)).toBe(true)
       expect(
         (await testDatabase.db.collection('dataAssets').indexes()).map(
@@ -456,7 +735,8 @@ describe('#setUpDatabase', () => {
       await setUpDatabase({
         db: testDatabase.db,
         locker: testDatabase.locker,
-        logger
+        logger,
+        oneOffChanges: []
       })
 
       const [{ options }] = await testDatabase.db
@@ -487,13 +767,15 @@ describe('#setUpDatabase', () => {
       await setUpDatabase({
         db: testDatabase.db,
         locker: testDatabase.locker,
-        logger: silentLogger()
+        logger: silentLogger(),
+        oneOffChanges: []
       })
 
       await setUpDatabase({
         db: testDatabase.db,
         locker: testDatabase.locker,
-        logger
+        logger,
+        oneOffChanges: []
       })
 
       const [, message] = logger.warn.mock.calls[0]

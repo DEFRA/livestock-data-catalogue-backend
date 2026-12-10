@@ -31,7 +31,7 @@ If a word you need isn't here, or you need a second meaning, add it here first.
 - **Category**: a subject a data asset is about, such as MOVEMENT, from a controlled list (S13). API: `categories`.
 - **Jurisdiction**: a place whose laws or rules govern a data asset, by its ISO 3166-2:GB code, such as GB-ENG for England (S15). API: `jurisdictions`.
 - **Update Frequency**: how often a data asset's data is updated, such as DAILY (S12). A code list. API: `updateFrequencies`.
-- **Relationship Type**: how a data asset relates to the target of a Data Asset Relationship, such as DERIVED_FROM, "Derived from the target" (S16). A code list. API: `relationshipTypes`.
+- **Relationship Type**: how a data asset relates to the target of a Data Asset Relationship, such as DERIVED_FROM, "The Data Asset is derived from the target" (S16). A code list. API: `relationshipTypes`.
 - **Governance Role** (Data Asset Governance Role): a role a person can hold for a data asset: DATA_OWNER or DATA_STEWARD (S17). API: `dataAssetGovernanceRoles`.
 - **Distribution Type**: what kind of distribution it is, such as API or EVENT_STREAM (S19). API: `distributionTypes`.
 - **Access Method**: how a distribution is accessed, such as REST_API or DOWNLOAD (S20). API: `accessMethods`.
@@ -64,6 +64,9 @@ If a word you need isn't here, or you need a second meaning, add it here first.
 - **Material change**: a change to a mandatory or publication-checked member, a governance assignment or custodian, the publication or lifecycle state, or a distribution (Q28). It's written to the change history, and it sends a published data asset back to Draft. The OpenAPI document marks each material member with `x-material: true`.
 - **Return to Draft**: what a material change does to a published data asset: it becomes a draft again, hidden from catalogue users until it's published again (S11, Q41). API: `meta.returnedToDraft`.
 - **Change history**: the list of a data asset's material changes and actions, each with who made it, the role they acted in, when, and the old and new values (CAT-NFR-025, Q43). API: `dataAssetChanges`. MongoDB: `dataAssetChanges`.
+- **SYSTEM** (change made by): the role of a change history entry the service made itself, such as when it added a starting record. There is no user, so its `madeByName` is `null` and its `meta.madeByDirectoryStatus` is `notApplicable`. A user can never act as `SYSTEM`. API: `madeByRoleCode`.
+- **One-off data change**: a named change to the data that the service applies once, at start-up, and records in `databaseChanges`, such as adding the starting records (ADR 0008). Never edited once it has run in a shared environment.
+- **Starting record**: a record the data architect gave us to start the catalogue with, such as an organisation or a sample data asset (LDATSPR-68). Added by a one-off data change, only if no record of its kind has the same name, ignoring case.
 - **Revision**: the number of a record's saved version, 1 when it's created and 1 more on each saved change. The API sends it as the `ETag`, and every change must send it back in `If-Match` (ADR 0003). MongoDB: `systemRevisionNumber`.
 - **Metadata Date**: the date the data asset's catalogue entry last changed, set by the service (S06, Q30). Not the same as the Modification Date, which is when the data itself last changed.
 

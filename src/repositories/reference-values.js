@@ -8,6 +8,7 @@ import { isDuplicateKey } from '#/repositories/duplicate-keys.js'
 import { newId } from '#/repositories/ids.js'
 import {
   caseInsensitiveQueryOptions,
+  primaryQueryOptions,
   queryOptions,
   sortedByTitleOptions
 } from '#/repositories/query-options.js'
@@ -172,15 +173,17 @@ export async function referenceValueExists(db, collectionName, code) {
  * @param {string} collectionName one of the 13 reference collections
  * @param {string[]} codes each a code, exactly as typed, at most 50, or
  *   at most `maxCodes`
- * @param {{ maxCodes?: number }} [options] up to 1,000, the most a list
- *   sends, for a data asset's categories or jurisdictions
+ * @param {{ maxCodes?: number, fromPrimary?: boolean }} [options] `maxCodes`
+ *   up to 1,000, the most a list sends, for a data asset's categories or
+ *   jurisdictions; `fromPrimary` reads from the primary, for a list that
+ *   was seeded a moment ago
  * @returns {Promise<string[]>} in no particular order
  */
 export async function findKnownCodes(
   db,
   collectionName,
   codes,
-  { maxCodes = MAX_FILTER_VALUES } = {}
+  { maxCodes = MAX_FILTER_VALUES, fromPrimary = false } = {}
 ) {
   fieldNamesOf(collectionName)
 
@@ -199,11 +202,12 @@ export async function findKnownCodes(
     return []
   }
 
+  const options = fromPrimary ? primaryQueryOptions : queryOptions
   const values = await db
     .collection(collectionName)
     .find(
       { code: { $in: unique } },
-      queryOptions({ projection: { _id: 0, code: 1 }, limit: unique.length })
+      options({ projection: { _id: 0, code: 1 }, limit: unique.length })
     )
     .toArray()
 

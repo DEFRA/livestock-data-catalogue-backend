@@ -16,10 +16,14 @@ export const changeTypes = Object.freeze({
 })
 export const changeTypeCodes = Object.freeze(Object.values(changeTypes))
 
-// The role a user acted in when they made a change (A9, CAT-NFR-025)
+// The role a user acted in when they made a change (A9, CAT-NFR-025), or
+// SYSTEM when the service made the change itself, such as when it added a
+// starting record: there is no user. A user can never act as SYSTEM:
+// `roleActedIn` only gives the first 2
 export const madeByRoles = Object.freeze({
   catalogueAdministrator: 'CATALOGUE_ADMINISTRATOR',
-  dataSteward: 'DATA_STEWARD'
+  dataSteward: 'DATA_STEWARD',
+  system: 'SYSTEM'
 })
 export const madeByRoleCodes = Object.freeze(Object.values(madeByRoles))
 

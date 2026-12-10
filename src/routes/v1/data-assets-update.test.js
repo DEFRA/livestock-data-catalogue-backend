@@ -178,7 +178,7 @@ describe('#data assets: change a data asset’s details', () => {
       acceptanceDate: day('2026-02-01'),
       modificationDate: day('2026-10-30'),
       validFromDate: day('2026-01-05'),
-      categoryCodes: ['MOVEMENT', 'CATTLE'],
+      categoryCodes: ['MOVEMENT', 'BOVINE'],
       keywordIds: [idFromText(records.cattle)],
       jurisdictionCodes: ['GB-ENG'],
       informationAssetId: idFromText(records.informationAsset),
@@ -1092,12 +1092,12 @@ describe('#data assets: change a data asset’s details', () => {
     test('S13: Assign several Categories; the same Category is assigned once', async () => {
       const { body } = await updated(DRAFT, {
         relationships: {
-          categories: links('categories', ['CATTLE', 'MOVEMENT', 'CATTLE'])
+          categories: links('categories', ['BOVINE', 'MOVEMENT', 'BOVINE'])
         }
       })
 
       expect(body.data.relationships.categories).toEqual(
-        links('categories', ['CATTLE', 'MOVEMENT'])
+        links('categories', ['BOVINE', 'MOVEMENT'])
       )
     })
 
@@ -1114,7 +1114,7 @@ describe('#data assets: change a data asset’s details', () => {
     test('S13 and S15: Reject an unknown Category and Jurisdiction: 404 UNKNOWN_CODE, pointing at each', async () => {
       const response = await refused(DRAFT, {
         relationships: {
-          categories: links('categories', ['CATTLE', 'WEATHER']),
+          categories: links('categories', ['BOVINE', 'WEATHER']),
           jurisdictions: links('jurisdictions', ['FR', 'GB-ENG'])
         }
       })
@@ -1405,7 +1405,7 @@ describe('#data assets: change a data asset’s details', () => {
           creationDate: '2026-01-05'
         },
         relationships: {
-          categories: links('categories', ['CATTLE', 'MOVEMENT']),
+          categories: links('categories', ['BOVINE', 'MOVEMENT']),
           domain: link('domains', 'ANIMAL'),
           deliveryGroup: link('deliveryGroups', null)
         }
@@ -1433,7 +1433,7 @@ describe('#data assets: change a data asset’s details', () => {
         relationships: {
           domain: link('domains', 'HOLDING'),
           creator: link('people', personIds.steward),
-          categories: links('categories', ['MOVEMENT', 'SHEEP']),
+          categories: links('categories', ['MOVEMENT', 'OVINE']),
           keywords: links('keywords', [records.sheep])
         }
       })
@@ -1470,9 +1470,9 @@ describe('#data assets: change a data asset’s details', () => {
           {
             memberName: 'categories',
             changeKindCode: 'REMOVED',
-            code: 'CATTLE'
+            code: 'BOVINE'
           },
-          { memberName: 'categories', changeKindCode: 'ADDED', code: 'SHEEP' },
+          { memberName: 'categories', changeKindCode: 'ADDED', code: 'OVINE' },
           {
             memberName: 'keywords',
             changeKindCode: 'REMOVED',

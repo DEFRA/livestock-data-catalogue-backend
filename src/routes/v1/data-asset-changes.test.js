@@ -384,6 +384,26 @@ describe('#data assets: change history (CAT-NFR-025, Q28, Q43)', () => {
       expect(entry.meta.madeByDirectoryStatus).toBe('notFound')
     })
 
+    test('LDATSPR-68: a change the service made itself, as SYSTEM, has no name, is not applicable, and never reads Microsoft Entra ID or records anyone as provided', async () => {
+      await insertEntry(identifiers.readyDraft, {
+        changeTypeCode: 'CREATED',
+        madeByRoleCode: 'SYSTEM',
+        systemCreatedByUserId: 'system'
+      })
+      stub.graphCalls.length = 0
+      lines = captureStdout()
+
+      const response = await readChanges(identifiers.readyDraft)
+      const [entry] = bodyOf(response).data
+
+      expect(response.statusCode).toBe(200)
+      expect(entry.attributes.madeByRoleCode).toBe('SYSTEM')
+      expect(entry.attributes.madeByName).toBeNull()
+      expect(entry.meta.madeByDirectoryStatus).toBe('notApplicable')
+      expect(stub.graphCalls).toEqual([])
+      expect(JSON.stringify(auditEventsIn(lines))).not.toContain('system')
+    })
+
     describe('when nothing has changed, nothing is read from Microsoft Entra ID or recorded as provided', () => {
       beforeEach(async () => {
         await insertEntry(identifiers.readyDraft, {

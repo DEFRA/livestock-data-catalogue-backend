@@ -32,13 +32,13 @@ const TITLE_NAME_POINTER = '/data/attributes/titleName'
 // can add one; catalogue administrators can too (rules, section 2)
 const DATA_SERVICE_ROLES = MANAGER_ROLES
 
-// Its title and endpoint address are both needed to save (Q33, A10). The
-// endpoint is an `https` or `http` address (BQ24). Service Type is dropped
-// (Q33), so it's an unknown member
+// Only its title is needed to save (A10; the endpoint is optional from the
+// logical model V0.11, LDATSPR-69). A given endpoint is an `https` or `http`
+// address (BQ24). Service Type is dropped (Q33), so it's an unknown member
 const NEW_DATA_SERVICE = newResourceDocument({
   titleName: requestFields.name.required(),
   description: requestFields.text,
-  endpointReference: requestFields.webAddress.required()
+  endpointReference: requestFields.webAddress
 })
 
 // One line, and one audit event, for each data service added, with only
@@ -84,7 +84,11 @@ const createRoute = {
 
     const result = await addDataService(
       request.db,
-      { titleName, endpointReference, ...(description && { description }) },
+      {
+        titleName,
+        ...(endpointReference && { endpointReference }),
+        ...(description && { description })
+      },
       { userId: request.auth.credentials.user.id, now: new Date() }
     )
 
@@ -116,7 +120,7 @@ const createRoute = {
  * The data services API (API, sections 6.3 and 6.5; S24). Data stewards
  * and catalogue administrators list data services, to choose the one that
  * delivers a distribution, and add one: its title, unique ignoring case,
- * its endpoint address and, optionally, a description. Data services are
- * never changed or removed in Phase 1 (BQ5).
+ * and, optionally, its endpoint address and a description. Data services
+ * are never changed or removed in Phase 1 (BQ5).
  */
 export const dataServiceRoutes = [listRoute, createRoute]

@@ -10,16 +10,22 @@ import {
 import { createdAndUpdatedAttributes } from '#/repositories/system-attributes.js'
 
 // Data services deliver distributions, such as an API (data model, section
-// 3.5; S24). A data steward adds one with its title and endpoint address,
-// both needed to save (Q33, A10). Titles are unique ignoring case, which
+// 3.5; S24). A data steward adds one with its title, which is needed to
+// save, and, optionally, an endpoint address and a description (the
+// endpoint is optional in the logical model V0.11, LDATSPR-69; it was
+// mandatory from Q33 to then). Titles are unique ignoring case, which
 // the unique index enforces. They're never changed or removed in Phase 1
 // (BQ5). Distributions link to them by internal ID. Service Type is
 // dropped (Q33).
 
 const TITLE_NAME = 'titleName'
 const DESCRIPTION = 'description'
-const REQUIRED_FIELDS = Object.freeze([TITLE_NAME, 'endpointReference'])
-const FIELDS = Object.freeze([...REQUIRED_FIELDS, DESCRIPTION])
+const REQUIRED_FIELDS = Object.freeze([TITLE_NAME])
+const FIELDS = Object.freeze([
+  ...REQUIRED_FIELDS,
+  'endpointReference',
+  DESCRIPTION
+])
 
 // What the API shows: never who created or changed it
 const SHOWN_FIELDS = shownFieldsProjection([...FIELDS, ...SHOWN_SYSTEM_FIELDS])
@@ -45,7 +51,7 @@ function assertStorable(fields) {
     )
   ) {
     throw new TypeError(
-      'A data service is a title, an endpoint address and, optionally, a description, as text'
+      'A data service is a title and, optionally, an endpoint address and a description, as text'
     )
   }
 }
@@ -73,7 +79,7 @@ export async function listDataServices(db, { skip, limit }) {
  * unique index decides when 2 people add the same title at once. Any other
  * failure is thrown.
  * @param {import('mongodb').Db} db
- * @param {{ titleName: string, endpointReference: string, description?: string }} fields
+ * @param {{ titleName: string, endpointReference?: string, description?: string }} fields
  * @param {{ userId: string, now: Date }} change who adds it, and when
  * @returns {Promise<{ added: true, dataService: object } | { added: false }>}
  */

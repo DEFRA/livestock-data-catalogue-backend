@@ -1,5 +1,5 @@
 import { LockManager } from 'mongo-locks'
-import { MongoServerError, UUID } from 'mongodb'
+import { Collection, MongoServerError, UUID } from 'mongodb'
 
 import { connectToTestDatabase } from '#test/helpers/test-database.js'
 import { collectionNames } from '#/database/collection-names.js'
@@ -30,7 +30,8 @@ describe('#reference values repository', () => {
       db,
       locker: new LockManager(db.collection('mongo-locks')),
       logger: { info: vi.fn(), warn: vi.fn() },
-      now: () => SET_UP_AT
+      now: () => SET_UP_AT,
+      oneOffChanges: []
     })
   })
 
@@ -292,6 +293,17 @@ describe('#reference values repository', () => {
       ])
 
       expect(known.sort()).toEqual(['ANIMAL', 'AQUA'])
+    })
+
+    test('reads from the primary only when asked, such as right after seeding', async () => {
+      const find = vi.spyOn(Collection.prototype, 'find')
+
+      await findKnownCodes(db, domains, ['ANIMAL'])
+      await findKnownCodes(db, domains, ['ANIMAL'], { fromPrimary: true })
+
+      expect(find.mock.calls[0][1].readPreference).toBeUndefined()
+      expect(find.mock.calls[1][1].readPreference).toBe('primary')
+      find.mockRestore()
     })
 
     test('gives none for no codes, without asking MongoDB', async () => {

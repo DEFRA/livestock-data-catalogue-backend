@@ -102,7 +102,8 @@ export async function changeNamesFor(request, entries, action) {
   })
 
   // Every list and collection these entries need was read, so only a code
-  // or record that isn't there, which can't be removed, has no name
+  // or record that isn't there has no name: such as a replaced category
+  // removed by a one-off data change (ADR 0008), which an old entry names
   return {
     reference: (listName, code) => references.get(listName).get(code) ?? code,
     record: (collectionName, id) =>

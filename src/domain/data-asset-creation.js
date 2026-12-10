@@ -13,13 +13,14 @@ export const INITIAL_REVIEW_FREQUENCY_MONTHS = 12
  * A new data asset's fields: the title, description and owning
  * organisation it was created with, in Draft, reviewed every 12 months,
  * with today's Metadata Date, and the data steward who created it as its
- * first Data Steward from today, with no end date. Its identifier and IDs
- * are added when it's saved.
+ * first Data Steward from today, with no end date. With no steward, such as
+ * a starting record the service adds itself, it has no governance
+ * assignments. Its identifier and IDs are added when it's saved.
  * @param {object} draft
  * @param {string} draft.titleName
  * @param {string} draft.description
  * @param {string} draft.organisationId the owning organisation's internal ID
- * @param {string} draft.stewardPersonId the creator's registered person's
+ * @param {string} [draft.stewardPersonId] the creator's registered person's
  *   internal ID
  * @param {Date} draft.today the date in London
  * @returns {object}
@@ -38,12 +39,15 @@ export function newDataAsset({
     publicationStateCode: publicationStates.draft,
     metadataDate: today,
     reviewFrequencyMonthQuantity: INITIAL_REVIEW_FREQUENCY_MONTHS,
-    governanceAssignments: [
-      {
-        personId: stewardPersonId,
-        governanceRoleCode: governanceRoles.dataSteward,
-        effectiveFromDate: today
-      }
-    ]
+    governanceAssignments:
+      stewardPersonId === undefined
+        ? []
+        : [
+            {
+              personId: stewardPersonId,
+              governanceRoleCode: governanceRoles.dataSteward,
+              effectiveFromDate: today
+            }
+          ]
   }
 }

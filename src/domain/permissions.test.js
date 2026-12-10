@@ -326,6 +326,19 @@ describe('#permissions', () => {
     ])('%s acts as %s', (_scenario, user, action, roleCode) => {
       expect(roleActedIn(user, action)).toBe(roleCode)
     })
+
+    test('no user can ever act as SYSTEM, which only the service itself uses', () => {
+      for (const user of [
+        catalogueUser,
+        steward,
+        administrator,
+        administratorAndSteward
+      ]) {
+        for (const action of [{}, { creating: true }]) {
+          expect(roleActedIn(user, action)).not.toBe('SYSTEM')
+        }
+      }
+    })
   })
 
   describe('A4: people shown by role', () => {

@@ -1662,6 +1662,51 @@ paths:
                         number: 1
                         size: 10
                         totalPages: 1
+                madeByTheService:
+                  summary: An entry the service made itself, as for a starting record
+                  description: >-
+                    `madeByRoleCode` is `SYSTEM`: there is no user, so `madeByName` is
+                    `null` and `madeByDirectoryStatus` is `notApplicable`. Microsoft Entra ID
+                    is never asked about it.
+                  value:
+                    data:
+                      - type: dataAssetChanges
+                        id: 00000000-0000-4000-8000-000000001005
+                        attributes:
+                          changeTypeCode: CREATED
+                          madeByRoleCode: SYSTEM
+                          madeByName: null
+                          attributeChanges:
+                            - attributeName: titleName
+                              previousValue: null
+                              newValue: Example Starting Data Asset
+                            - attributeName: description
+                              previousValue: null
+                              newValue: An example data asset the service added itself
+                            - attributeName: organisation
+                              previousValue: null
+                              newValue: Example Agency
+                          itemChanges: []
+                        relationships:
+                          dataAsset:
+                            data:
+                              type: dataAssets
+                              id: DA11111
+                        meta:
+                          systemCreatedDateTime: '2026-12-10T09:00:00.000Z'
+                          madeByDirectoryStatus: notApplicable
+                    links:
+                      self: /v1/data-assets/DA11111/changes?page%5Bnumber%5D=1&page%5Bsize%5D=10
+                      first: /v1/data-assets/DA11111/changes?page%5Bnumber%5D=1&page%5Bsize%5D=10
+                      prev: null
+                      next: null
+                      last: /v1/data-assets/DA11111/changes?page%5Bnumber%5D=1&page%5Bsize%5D=10
+                    meta:
+                      total: 1
+                      page:
+                        number: 1
+                        size: 10
+                        totalPages: 1
         '304':
           description: >-
             The data asset is still at the revision sent in `If-None-Match`, so the
@@ -3188,6 +3233,14 @@ paths:
                           systemCreatedDateTime: '2026-10-01T09:00:00.000Z'
                           systemUpdatedDateTime: '2026-10-01T09:00:00.000Z'
                           systemRevisionNumber: 1
+                      - type: dataServices
+                        id: 00000000-0000-4000-8000-000000000502
+                        attributes:
+                          titleName: Example Reporting Service
+                        meta:
+                          systemCreatedDateTime: '2026-10-01T09:00:00.000Z'
+                          systemUpdatedDateTime: '2026-10-01T09:00:00.000Z'
+                          systemRevisionNumber: 1
                     links:
                       self: /v1/data-services?page%5Bnumber%5D=1&page%5Bsize%5D=10
                       first: /v1/data-services?page%5Bnumber%5D=1&page%5Bsize%5D=10
@@ -3195,7 +3248,7 @@ paths:
                       next: null
                       last: /v1/data-services?page%5Bnumber%5D=1&page%5Bsize%5D=10
                     meta:
-                      total: 1
+                      total: 2
                       page:
                         number: 1
                         size: 10
@@ -3216,9 +3269,11 @@ paths:
       operationId: createDataService
       summary: Add a data service
       description: >-
-        Adds a data service: its title and endpoint address, both needed to save, and
-        optionally a description (S24, Q33, A10). A data service has no address of its
-        own, so a 201 has no `Location` header.
+        Adds a data service: its title, which is needed to save, and optionally an
+        endpoint address and a description (S24, A10). The endpoint is optional from
+        the logical model V0.11 (LDATSPR-69); one that is sent must be an `https` or
+        `http` address. A data service has no address of its own, so a 201 has no
+        `Location` header.
       tags:
         - Supporting records
       x-roles:
@@ -3240,6 +3295,13 @@ paths:
                       titleName: Example Movements Service
                       description: An example service that publishes movement events
                       endpointReference: https://api.example.gov.uk/movements-service
+              addWithNoEndpoint:
+                summary: Add a data service with no endpoint
+                value:
+                  data:
+                    type: dataServices
+                    attributes:
+                      titleName: Example Reporting Service
       responses:
         '201':
           description: The new data service.
@@ -3258,6 +3320,18 @@ paths:
                         titleName: Example Movements Service
                         description: An example service that publishes movement events
                         endpointReference: https://api.example.gov.uk/movements-service
+                      meta:
+                        systemCreatedDateTime: '2026-10-01T09:00:00.000Z'
+                        systemUpdatedDateTime: '2026-10-01T09:00:00.000Z'
+                        systemRevisionNumber: 1
+                addedWithNoEndpoint:
+                  summary: Added, with no endpoint
+                  value:
+                    data:
+                      type: dataServices
+                      id: 00000000-0000-4000-8000-000000000502
+                      attributes:
+                        titleName: Example Reporting Service
                       meta:
                         systemCreatedDateTime: '2026-10-01T09:00:00.000Z'
                         systemUpdatedDateTime: '2026-10-01T09:00:00.000Z'
@@ -5810,13 +5884,13 @@ paths:
                         attributes:
                           code: "DERIVED_FROM"
                           name: "Derived from"
-                          description: "Derived from the target"
+                          description: "The Data Asset is derived from the target"
                       - type: relationshipTypes
                         id: "REPLACED_BY"
                         attributes:
                           code: "REPLACED_BY"
                           name: "Replaced by"
-                          description: "Replaced by the target"
+                          description: "The Data Asset is replaced by the target"
                     meta:
                       total: 2
         '400':
@@ -6053,7 +6127,7 @@ components:
       description: Category codes, separated by commas. Unknown codes are ignored.
       schema:
         $ref: '#/components/schemas/CodeList'
-      example: MOVEMENT,CATTLE
+      example: MOVEMENT,BOVINE
     FilterOrganisation:
       name: filter[organisation]
       in: query
@@ -6741,7 +6815,7 @@ components:
                 - type: categories
                   id: MOVEMENT
                 - type: categories
-                  id: CATTLE
+                  id: BOVINE
             keywords:
               data:
                 - type: keywords
@@ -7145,6 +7219,19 @@ components:
         - found
         - notFound
         - unavailable
+    MadeByDirectoryStatus:
+      description: >-
+        Whether the name of whoever made a change could be read from Microsoft Entra
+        ID: `found`; `notFound` (they've left, or their account was removed);
+        `unavailable` (Entra ID couldn't be reached); or `notApplicable`, for a change
+        the service made itself (`madeByRoleCode: SYSTEM`), which has no user to look
+        up.
+      type: string
+      enum:
+        - found
+        - notFound
+        - unavailable
+        - notApplicable
     # JSON:API building blocks
     SelfLinks:
       description: The resource's own address. Only on resources that have a GET address.
@@ -8592,16 +8679,22 @@ components:
             madeByRoleCode:
               description: >-
                 The role the user acted in. A user with both roles acts as a catalogue
-                administrator, except when creating a data asset.
+                administrator, except when creating a data asset. `SYSTEM` means the
+                service made the change itself, such as when it added a starting record;
+                there is no user, so `madeByName` is `null` and
+                `meta.madeByDirectoryStatus` is `notApplicable`. A user can never act as
+                `SYSTEM`.
               type: string
               enum:
                 - CATALOGUE_ADMINISTRATOR
                 - DATA_STEWARD
+                - SYSTEM
             madeByName:
               description: >-
                 The name of the person who made the change, read from Microsoft Entra
                 ID when the history is shown. `null` when it can't be read: see
-                `meta.madeByDirectoryStatus`. Never stored.
+                `meta.madeByDirectoryStatus`, and always for a change made by `SYSTEM`,
+                which is never looked up. Never stored.
               type:
                 - string
                 - 'null'
@@ -8644,7 +8737,7 @@ components:
               description: When the change was saved.
               $ref: '#/components/schemas/DateTime'
             madeByDirectoryStatus:
-              $ref: '#/components/schemas/DirectoryStatus'
+              $ref: '#/components/schemas/MadeByDirectoryStatus'
     AttributeChange:
       description: >-
         One changed member, with its values as the history page shows them: a code or
@@ -9156,7 +9249,7 @@ components:
             relationshipType:
               description: >-
                 How the data asset relates to the target (S16, Q20), for example
-                DERIVED_FROM: "Derived from the target".
+                DERIVED_FROM: "The Data Asset is derived from the target".
               type: object
               required:
                 - data
@@ -9841,7 +9934,6 @@ components:
           type: object
           required:
             - titleName
-            - endpointReference
           additionalProperties: false
           properties:
             titleName:
@@ -9857,7 +9949,8 @@ components:
             endpointReference:
               description: >-
                 Where the data service is reached. `https` or `http`, at most 2,048
-                characters. Needed to save (Q33, A10).
+                characters. Optional (LDATSPR-69): the member is left out when the data
+                service has none.
               $ref: '#/components/schemas/WebAddress'
         meta:
           $ref: '#/components/schemas/SystemMeta'

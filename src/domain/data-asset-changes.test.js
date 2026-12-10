@@ -51,7 +51,7 @@ function stored(fields = {}) {
     lifecycleStateCode: 'ACTIVE',
     updateFrequencyCode: 'DAILY',
     reviewFrequencyMonthQuantity: 12,
-    categoryCodes: ['MOVEMENT', 'CATTLE'],
+    categoryCodes: ['MOVEMENT', 'BOVINE'],
     keywordIds: [CATTLE_ID, SHEEP_ID],
     jurisdictionCodes: ['GB-ENG'],
     governanceAssignments: [
@@ -107,7 +107,7 @@ describe('#changesToDataAsset', () => {
       changesToDataAsset(stored(), {
         titleName: 'Example Animal Movements',
         creationDate: day('2026-01-05'),
-        categoryCodes: ['CATTLE', 'MOVEMENT'],
+        categoryCodes: ['BOVINE', 'MOVEMENT'],
         keywordIds: [SHEEP_ID, CATTLE_ID, SHEEP_ID],
         deliveryGroupId: null
       })
@@ -124,11 +124,11 @@ describe('#changesToDataAsset', () => {
   test('S13, S14, S15: a repeated code or keyword is saved once', () => {
     expect(
       changesToDataAsset(stored(), {
-        categoryCodes: ['MOVEMENT', 'SHEEP', 'MOVEMENT'],
+        categoryCodes: ['MOVEMENT', 'OVINE', 'MOVEMENT'],
         keywordIds: [GOATS_ID, GOATS_ID]
       }).set
     ).toEqual({
-      categoryCodes: ['MOVEMENT', 'SHEEP'],
+      categoryCodes: ['MOVEMENT', 'OVINE'],
       keywordIds: [GOATS_ID]
     })
   })
@@ -330,7 +330,7 @@ describe('#historyChanges (A9)', () => {
   test('records each category and jurisdiction removed or added by its code, and each keyword by its ID and name', () => {
     const changes = {
       set: {
-        categoryCodes: ['MOVEMENT', 'SHEEP'],
+        categoryCodes: ['MOVEMENT', 'OVINE'],
         keywordIds: [CATTLE_ID, GOATS_ID]
       },
       unset: ['jurisdictionCodes']
@@ -343,8 +343,8 @@ describe('#historyChanges (A9)', () => {
     expect(historyChanges(stored(), changes, { keywordNames })).toEqual({
       attributeChanges: [],
       itemChanges: [
-        { memberName: 'categories', changeKindCode: 'REMOVED', code: 'CATTLE' },
-        { memberName: 'categories', changeKindCode: 'ADDED', code: 'SHEEP' },
+        { memberName: 'categories', changeKindCode: 'REMOVED', code: 'BOVINE' },
+        { memberName: 'categories', changeKindCode: 'ADDED', code: 'OVINE' },
         {
           memberName: 'keywords',
           changeKindCode: 'REMOVED',

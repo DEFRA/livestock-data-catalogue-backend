@@ -36,7 +36,8 @@ describe('#the database validators and unique indexes', () => {
     await setUpDatabase({
       db: testDatabase.db,
       locker,
-      logger: { info: vi.fn(), warn: vi.fn() }
+      logger: { info: vi.fn(), warn: vi.fn() },
+      oneOffChanges: []
     })
   })
 
@@ -194,7 +195,7 @@ describe('#the database validators and unique indexes', () => {
     test('refuses the same category or jurisdiction twice', async () => {
       await expectRefused(
         'dataAssets',
-        dataAssetWith({ categoryCodes: ['CATTLE', 'CATTLE'] })
+        dataAssetWith({ categoryCodes: ['BOVINE', 'BOVINE'] })
       )
       await expectRefused(
         'dataAssets',
@@ -386,6 +387,16 @@ describe('#the database validators and unique indexes', () => {
       })
     })
 
+    test('accepts a change history entry made by the service itself, as SYSTEM', async () => {
+      await expect(
+        insert('dataAssetChanges', {
+          ...validDocument('dataAssetChanges'),
+          madeByRoleCode: 'SYSTEM',
+          systemCreatedByUserId: 'system'
+        })
+      ).resolves.toMatchObject({ acknowledged: true })
+    })
+
     test('refuses a change history entry made in a role the catalogue does not have', async () => {
       await expectRefused('dataAssetChanges', {
         ...validDocument('dataAssetChanges'),
@@ -421,7 +432,7 @@ describe('#the database validators and unique indexes', () => {
             {
               memberName: 'categories',
               changeKindCode: 'ADDED',
-              code: 'CATTLE'
+              code: 'BOVINE'
             },
             {
               memberName: 'keywords',
@@ -488,6 +499,22 @@ describe('#the database validators and unique indexes', () => {
       await expectRefused('identifierSequences', {
         ...validDocument('identifierSequences'),
         lastIssuedNumber: -2
+      })
+    })
+  })
+
+  describe('data services', () => {
+    test('LDATSPR-69: accepts one with no endpoint, and refuses an endpoint that is not text', async () => {
+      const { endpointReference: _omitted, ...withoutEndpoint } =
+        validDocument('dataServices')
+
+      await expect(
+        insert('dataServices', withoutEndpoint)
+      ).resolves.toBeTruthy()
+      await expectRefused('dataServices', {
+        ...validDocument('dataServices'),
+        titleName: 'Another service',
+        endpointReference: WRONG_TYPE
       })
     })
   })

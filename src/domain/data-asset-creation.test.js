@@ -28,4 +28,23 @@ describe('#a new data asset', () => {
       ]
     })
   })
+
+  test('LDATSPR-68: with no steward, as for a starting record the service adds itself, it has no governance assignments and everything else is the same', () => {
+    expect(
+      newDataAsset({
+        titleName: 'Example Animal Movements',
+        description: 'Example movements between holdings',
+        organisationId: '00000000-0000-4000-8000-000000000101',
+        today: TODAY
+      })
+    ).toEqual({
+      titleName: 'Example Animal Movements',
+      description: 'Example movements between holdings',
+      organisationId: '00000000-0000-4000-8000-000000000101',
+      publicationStateCode: 'DRAFT',
+      metadataDate: TODAY,
+      reviewFrequencyMonthQuantity: 12,
+      governanceAssignments: []
+    })
+  })
 })

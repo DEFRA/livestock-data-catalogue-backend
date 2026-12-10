@@ -57,7 +57,7 @@ function dataAsset() {
     deletionDate: day('2027-12-31'),
     deliveryGroupId: newId(),
     informationAssetId: newId(),
-    categoryCodes: ['MOVEMENT', 'CATTLE'],
+    categoryCodes: ['MOVEMENT', 'BOVINE'],
     keywordIds: [newId(), newId()],
     jurisdictionCodes: ['GB-ENG'],
     relationships: [
@@ -204,7 +204,7 @@ const builders = {
       { attributeName: 'creationDate', newValue: day('2026-01-05') }
     ],
     itemChanges: [
-      { memberName: 'categories', changeKindCode: 'ADDED', code: 'CATTLE' }
+      { memberName: 'categories', changeKindCode: 'ADDED', code: 'BOVINE' }
     ],
     ...created
   }),
@@ -212,6 +212,11 @@ const builders = {
     _id: newId(),
     name: 'exampleSequence',
     lastIssuedNumber: -1
+  }),
+  [collectionNames.databaseChanges]: () => ({
+    _id: newId(),
+    name: '2026-01-example-change',
+    appliedDateTime: SAVED_AT
   })
 }
 

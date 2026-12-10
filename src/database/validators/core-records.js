@@ -76,12 +76,7 @@ export const coreRecordSchemas = Object.freeze({
   }),
 
   [collectionNames.dataServices]: documentWith({
-    required: [
-      '_id',
-      'titleName',
-      'endpointReference',
-      ...createdAndUpdatedAttributeNames
-    ],
+    required: ['_id', 'titleName', ...createdAndUpdatedAttributeNames],
     properties: {
       _id: id,
       titleName: name,
