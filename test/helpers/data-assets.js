@@ -94,10 +94,15 @@ async function clearStartingRecords(db) {
 /**
  * Starts the service with test-signed tokens, ECS logs and audit events
  * on stdout, high rate limits, and the Microsoft Graph stand-in. The
- * starting records it adds at start-up are removed.
+ * starting records it adds at start-up are removed, unless
+ * `keepStartingRecords` is true.
  * @param {Record<string, string>} [environment] settings to change
+ * @param {{ keepStartingRecords?: boolean }} [options]
  */
-export async function startDataAssetServer(environment = {}) {
+export async function startDataAssetServer(
+  environment = {},
+  { keepStartingRecords = false } = {}
+) {
   vi.resetModules()
   for (const [name, value] of Object.entries({
     ...entraEnv,
@@ -119,7 +124,9 @@ export async function startDataAssetServer(environment = {}) {
   const { createServer } = await import('#/server.js')
   const server = await createServer()
   await server.initialize()
-  await clearStartingRecords(server.db)
+  if (!keepStartingRecords) {
+    await clearStartingRecords(server.db)
+  }
   return { server, stub }
 }
 
