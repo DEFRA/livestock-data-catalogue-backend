@@ -63,9 +63,10 @@ describe('#one-off data changes (ADR 0008)', () => {
     return applyOneOffChanges({ db, logger, now }, changes)
   }
 
-  test('the changes in code, in order, are removing the replaced categories', () => {
+  test('the changes in code, in order, are removing the replaced categories and adding the starting records', () => {
     expect(oneOffChanges.map(({ name }) => name)).toEqual([
-      '2026-12-remove-replaced-categories'
+      '2026-12-remove-replaced-categories',
+      '2026-12-add-starting-records'
     ])
     expect(Object.isFrozen(oneOffChanges)).toBe(true)
   })

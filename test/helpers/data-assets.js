@@ -6,7 +6,10 @@ import { randomUUID } from 'node:crypto'
 
 import { roles } from '#/common/constants/roles.js'
 import { collectionNames } from '#/database/collection-names.js'
-import { DATA_ASSET_IDENTIFIER_SEQUENCE } from '#/database/identifier-sequence.js'
+import {
+  BEFORE_FIRST_IDENTIFIER,
+  DATA_ASSET_IDENTIFIER_SEQUENCE
+} from '#/database/identifier-sequence.js'
 import { idFromText, newId } from '#/repositories/ids.js'
 import { entraEnv, signAccessToken } from '#test/helpers/access-tokens.js'
 import { validDocument } from '#test/helpers/catalogue-documents.js'
@@ -64,9 +67,34 @@ const REGISTERED = Object.freeze([
   'administrator'
 ])
 
+// The records the service adds at start-up (src/database/starting-records.js)
+// are removed, so each test file starts with an empty catalogue, as its tests
+// assume, and the first identifier issued is DA11111. The one-off changes
+// stay recorded, so they never come back
+async function clearStartingRecords(db) {
+  await Promise.all(
+    [
+      collectionNames.organisations,
+      collectionNames.deliveryGroups,
+      collectionNames.dataServices,
+      collectionNames.informationAssets,
+      collectionNames.keywords,
+      collectionNames.dataAssets,
+      collectionNames.dataAssetChanges
+    ].map((name) => db.collection(name).deleteMany({}))
+  )
+  await db
+    .collection(collectionNames.identifierSequences)
+    .updateOne(
+      { name: DATA_ASSET_IDENTIFIER_SEQUENCE },
+      { $set: { lastIssuedNumber: BEFORE_FIRST_IDENTIFIER } }
+    )
+}
+
 /**
  * Starts the service with test-signed tokens, ECS logs and audit events
- * on stdout, high rate limits, and the Microsoft Graph stand-in.
+ * on stdout, high rate limits, and the Microsoft Graph stand-in. The
+ * starting records it adds at start-up are removed.
  * @param {Record<string, string>} [environment] settings to change
  */
 export async function startDataAssetServer(environment = {}) {
@@ -91,6 +119,7 @@ export async function startDataAssetServer(environment = {}) {
   const { createServer } = await import('#/server.js')
   const server = await createServer()
   await server.initialize()
+  await clearStartingRecords(server.db)
   return { server, stub }
 }
 

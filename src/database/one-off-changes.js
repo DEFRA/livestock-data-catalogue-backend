@@ -1,4 +1,5 @@
 import { collectionNames } from '#/database/collection-names.js'
+import { addStartingRecords } from '#/database/changes/add-starting-records.js'
 import { removeReplacedCategories } from '#/database/changes/remove-replaced-categories.js'
 import { isDuplicateKeyOn } from '#/repositories/duplicate-keys.js'
 import { newId } from '#/repositories/ids.js'
@@ -28,7 +29,10 @@ import { primaryQueryOptions } from '#/repositories/query-options.js'
  * The changes, in order, oldest first.
  * @type {ReadonlyArray<OneOffChange>}
  */
-export const oneOffChanges = Object.freeze([removeReplacedCategories])
+export const oneOffChanges = Object.freeze([
+  removeReplacedCategories,
+  addStartingRecords
+])
 
 function databaseChanges(db) {
   return db.collection(collectionNames.databaseChanges)

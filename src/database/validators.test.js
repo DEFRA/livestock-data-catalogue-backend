@@ -36,7 +36,8 @@ describe('#the database validators and unique indexes', () => {
     await setUpDatabase({
       db: testDatabase.db,
       locker,
-      logger: { info: vi.fn(), warn: vi.fn() }
+      logger: { info: vi.fn(), warn: vi.fn() },
+      oneOffChanges: []
     })
   })
 

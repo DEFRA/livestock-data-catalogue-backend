@@ -235,6 +235,8 @@ describe('#setUpDatabase', () => {
     test('logs each one-off change it applies, and that the database is set up, with no warnings', () => {
       expect(setUpLogs.info).toEqual([
         'Applied the one-off data change 2026-12-remove-replaced-categories',
+        'Added the starting records: 3 organisations, 1 deliveryGroups, 1 dataServices, 2 informationAssets, 21 keywords, 1 dataAssets',
+        'Applied the one-off data change 2026-12-add-starting-records',
         'Database set up'
       ])
       expect(setUpLogs.warn).toEqual([])
@@ -246,7 +248,10 @@ describe('#setUpDatabase', () => {
         .find({}, { projection: { _id: 0, appliedDateTime: 0 } })
         .toArray()
 
-      expect(recorded).toEqual([{ name: '2026-12-remove-replaced-categories' }])
+      expect(recorded).toEqual([
+        { name: '2026-12-remove-replaced-categories' },
+        { name: '2026-12-add-starting-records' }
+      ])
     })
 
     test('changes nothing when it runs a second time', async () => {
@@ -396,12 +401,31 @@ describe('#setUpDatabase', () => {
       expect(logger.info).not.toHaveBeenCalledWith('Database set up')
     })
 
-    test('starting twice with the service’s own changes applies each once, and nothing the second time', async () => {
+    test('starting twice with the service’s own changes adds nothing the second time', async () => {
       await setUpDatabase({
         db: testDatabase.db,
         locker: testDatabase.locker,
         logger: silentLogger()
       })
+      const counts = async () =>
+        Object.fromEntries(
+          await Promise.all(
+            [
+              'organisations',
+              'deliveryGroups',
+              'dataServices',
+              'informationAssets',
+              'keywords',
+              'dataAssets',
+              'dataAssetChanges',
+              'databaseChanges'
+            ].map(async (name) => [
+              name,
+              await testDatabase.db.collection(name).countDocuments()
+            ])
+          )
+        )
+      const first = await counts()
       const logger = silentLogger()
 
       await setUpDatabase({
@@ -410,10 +434,41 @@ describe('#setUpDatabase', () => {
         logger
       })
 
-      expect(
-        await testDatabase.db.collection('databaseChanges').countDocuments()
-      ).toBe(1)
+      expect(await counts()).toEqual(first)
+      expect(first).toEqual({
+        organisations: 3,
+        deliveryGroups: 1,
+        dataServices: 1,
+        informationAssets: 2,
+        keywords: 21,
+        dataAssets: 1,
+        dataAssetChanges: 1,
+        databaseChanges: 2
+      })
       expect(logger.info.mock.calls.flat()).toEqual(['Database set up'])
+    })
+
+    test('a data asset deleted by a user is not added back on the next start', async () => {
+      await setUpDatabase({
+        db: testDatabase.db,
+        locker: testDatabase.locker,
+        logger: silentLogger()
+      })
+      const { _id } = await testDatabase.db.collection('dataAssets').findOne({})
+      await testDatabase.db.collection('dataAssets').deleteOne({ _id })
+      await testDatabase.db
+        .collection('dataAssetChanges')
+        .deleteMany({ dataAssetId: _id })
+
+      await setUpDatabase({
+        db: testDatabase.db,
+        locker: testDatabase.locker,
+        logger: silentLogger()
+      })
+
+      expect(
+        await testDatabase.db.collection('dataAssets').countDocuments()
+      ).toBe(0)
     })
   })
 

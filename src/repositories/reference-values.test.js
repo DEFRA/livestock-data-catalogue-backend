@@ -30,7 +30,8 @@ describe('#reference values repository', () => {
       db,
       locker: new LockManager(db.collection('mongo-locks')),
       logger: { info: vi.fn(), warn: vi.fn() },
-      now: () => SET_UP_AT
+      now: () => SET_UP_AT,
+      oneOffChanges: []
     })
   })
 

@@ -60,7 +60,8 @@ describe('#seeding the reference lists and the identifier sequence', () => {
       db: testDatabase.db,
       locker,
       logger,
-      now: () => now
+      now: () => now,
+      oneOffChanges: []
     })
   }
 

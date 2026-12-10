@@ -48,7 +48,8 @@ describe('#data assets repository', () => {
     await setUpDatabase({
       db,
       locker: new LockManager(db.collection('mongo-locks')),
-      logger: { info: vi.fn(), warn: vi.fn() }
+      logger: { info: vi.fn(), warn: vi.fn() },
+      oneOffChanges: []
     })
     database = {
       db,
@@ -100,6 +101,65 @@ describe('#data assets repository', () => {
       })
     ).rejects.toThrow(TypeError)
     expect(() => dataAssetLockName('DA1111L')).toThrow(TypeError)
+  })
+
+  test('LDATSPR-68: adds a draft the service makes itself, with no steward, its own details and search words, and one CREATED entry made by SYSTEM', async () => {
+    const deliveryGroupId = newId()
+    const keywordId = newId()
+
+    const result = await addDataAsset(
+      database,
+      {
+        ...draft({
+          titleName: 'Example Starting Record',
+          stewardPersonId: undefined
+        }),
+        keywordNames: ['Example keyword'],
+        details: {
+          domainCode: 'ANIMAL',
+          categoryCodes: ['BOVINE'],
+          deliveryGroupId,
+          keywordIds: [keywordId],
+          // Never overrides what every new data asset starts with
+          publicationStateCode: 'PUBLISHED'
+        }
+      },
+      { userId: 'system', now: NOW, roleCode: 'SYSTEM' }
+    )
+
+    expect(result.added).toBe(true)
+    const stored = await database.db
+      .collection(collectionNames.dataAssets)
+      .findOne({ identifier: 'DA11111' })
+    expect(stored).toMatchObject({
+      titleName: 'Example Starting Record',
+      publicationStateCode: 'DRAFT',
+      domainCode: 'ANIMAL',
+      categoryCodes: ['BOVINE'],
+      deliveryGroupId,
+      keywordIds: [keywordId],
+      governanceAssignments: [],
+      metadataDate: TODAY,
+      reviewFrequencyMonthQuantity: 12,
+      systemCreatedByUserId: 'system',
+      systemRevisionNumber: 1
+    })
+    expect(stored.systemSearchKeywordWords).toEqual(['example', 'keyword'])
+    const history = await database.db
+      .collection(collectionNames.dataAssetChanges)
+      .find({ dataAssetId: stored._id })
+      .toArray()
+    expect(history).toEqual([
+      expect.objectContaining({
+        changeTypeCode: 'CREATED',
+        madeByRoleCode: 'SYSTEM',
+        systemCreatedByUserId: 'system',
+        itemChanges: []
+      })
+    ])
+    await database.db
+      .collection(collectionNames.dataAssetChanges)
+      .deleteMany({ dataAssetId: stored._id })
   })
 
   test('only saves text as a title or description', async () => {

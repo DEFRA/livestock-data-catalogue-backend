@@ -202,9 +202,15 @@ export async function findDataAssetsLinkingTo(
   return { total, linking: documents.map(toDataAsset) }
 }
 
-// The new data asset's document and its CREATED entry, with internal IDs
+// The new data asset's document and its CREATED entry, with internal IDs.
+// `details` are the other fields of a data asset the service adds itself
+// (a starting record), in stored form: they come first, so they can never
+// change what every new data asset starts with
 function newDocumentAndEntry(draft, { userId, now, roleCode }) {
-  const { governanceAssignments, ...fields } = newDataAsset(draft)
+  const { governanceAssignments, ...fields } = {
+    ...draft.details,
+    ...newDataAsset(draft)
+  }
   const assignments = governanceAssignments.map((assignment) => ({
     _id: newId(),
     ...assignment,
@@ -218,7 +224,7 @@ function newDocumentAndEntry(draft, { userId, now, roleCode }) {
     organisationId: idFromText(fields.organisationId),
     governanceAssignments: assignments,
     ...createdAndUpdatedAttributes({ userId, now }),
-    ...searchWordsOf(fields)
+    ...searchWordsOf({ ...fields, keywordNames: draft.keywordNames })
   }
   const changes = creationChanges({
     ...document,
@@ -246,8 +252,11 @@ function newDocumentAndEntry(draft, { userId, now, roleCode }) {
  * commit's outcome is unknown, it looks whether the data asset was saved,
  * and only answers that it was if it finds it.
  * @param {{ db: import('mongodb').Db, client: import('mongodb').MongoClient, transactionsSupported: boolean, logger: object }} database
- * @param {{ identifier: string, titleName: string, description: string, organisationId: string, stewardPersonId: string, today: Date }} draft
- *   internal IDs as text
+ * @param {{ identifier: string, titleName: string, description: string, organisationId: string, stewardPersonId?: string, today: Date, details?: object, keywordNames?: string[] }} draft
+ *   internal IDs as text. With no `stewardPersonId` the data asset has no
+ *   governance assignments. `details` and `keywordNames` are only for a
+ *   starting record the service adds itself: its other fields, in stored
+ *   form, and its keywords' names, for its search words
  * @param {{ userId: string, now: Date, roleCode: string }} change who
  *   creates it, when, and the role they act in
  * @returns {Promise<{ added: true, dataAsset: object, entry: object } | { added: false }>}
