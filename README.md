@@ -148,6 +148,8 @@ ncu --interactive --format group
 
 A second `overrides` entry pins the `cross-spawn` that `eslint` uses to 7.1.0. Remove it on or after 5 December 2026, when 7.1.0 is older than the 7-day `min-release-age`: delete the entry, run `npm install`, check that `package-lock.json` still has `cross-spawn` 7.1.0 or later, and review any newer version it picks (no install or `prepare` scripts).
 
+A third `overrides` entry (`"mongodb-memory-server-core": { "mongodb": "$mongodb" }`) makes the in-memory MongoDB that the tests start use this service's `mongodb` driver (7.9.1), because `vitest-mongodb` (1.0.3, the latest) brings a 6.x driver that `npm audit` reports as critical (GHSA-qmhq-mh7j-xr7c, fixed from 7.8.0), and no release of it or of `mongodb-memory-server` 11.x uses a fixed driver. It only affects the test tooling. **Follow-up (LDATSPR-68):** remove it when `vitest-mongodb` or `mongodb-memory-server` 12 can be adopted. `mongodb-memory-server` 12.0.0 was published on 8 December 2026, so it passes the 7-day `min-release-age` on 15 December 2026. Then delete the entry, run `npm install`, check that `npm audit --audit-level=critical` still passes and that `.vite/mongo-memory-server.js` still starts the replica set.
+
 ### Formatting
 
 #### Windows prettier issue
