@@ -44,7 +44,8 @@ const {
   informationAssets,
   keywords,
   dataAssetChanges,
-  identifierSequences
+  identifierSequences,
+  databaseChanges
 } = collectionNames
 
 export const catalogueIndexes = Object.freeze({
@@ -108,5 +109,7 @@ export const catalogueIndexes = Object.freeze({
   ],
   [identifierSequences]: [
     index(identifierSequences, { name: ascending }, unique)
-  ]
+  ],
+  // A one-off data change is recorded once, by its name
+  [databaseChanges]: [index(databaseChanges, { name: ascending }, unique)]
 })

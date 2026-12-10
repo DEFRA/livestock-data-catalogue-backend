@@ -212,6 +212,11 @@ const builders = {
     _id: newId(),
     name: 'exampleSequence',
     lastIssuedNumber: -1
+  }),
+  [collectionNames.databaseChanges]: () => ({
+    _id: newId(),
+    name: '2026-01-example-change',
+    appliedDateTime: SAVED_AT
   })
 }
 

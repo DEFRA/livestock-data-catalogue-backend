@@ -23,7 +23,8 @@ export const collectionNames = Object.freeze({
   authenticationMethods: 'authenticationMethods',
   licences: 'licences',
   dataAssetChanges: 'dataAssetChanges',
-  identifierSequences: 'identifierSequences'
+  identifierSequences: 'identifierSequences',
+  databaseChanges: 'databaseChanges'
 })
 
 // The 7 core collections, written through the API
@@ -55,9 +56,10 @@ export const referenceCollectionNames = Object.freeze([
   collectionNames.licences
 ])
 
-// The 2 support collections the service writes itself: the change history
-// and the identifier sequence
+// The 3 support collections the service writes itself: the change history,
+// the identifier sequence and the one-off data changes already applied
 export const supportCollectionNames = Object.freeze([
   collectionNames.dataAssetChanges,
-  collectionNames.identifierSequences
+  collectionNames.identifierSequences,
+  collectionNames.databaseChanges
 ])

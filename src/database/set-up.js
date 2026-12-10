@@ -2,6 +2,10 @@ import { freeLock, waitForLock } from '#/common/helpers/mongo-lock.js'
 import { catalogueCollections } from '#/database/catalogue-collections.js'
 import { ensureCollections, ensureIndexes } from '#/database/collections.js'
 import {
+  applyOneOffChanges,
+  oneOffChanges as defaultOneOffChanges
+} from '#/database/one-off-changes.js'
+import {
   ensureIdentifierSequence,
   seedReferenceValues
 } from '#/database/seed.js'
@@ -45,21 +49,26 @@ function logValidatorFallbacks(logger, fallbacks) {
  * Sets up the catalogue's database at start-up, under a lock so only one
  * instance does it at a time: creates the collections with their
  * validators, and their indexes, then seeds the reference lists and the
- * identifier sequence. Every step can run again safely, so a second run
- * changes nothing (BD10; data model, section 7).
+ * identifier sequence, then applies the one-off data changes that haven't
+ * been applied (ADR 0008). Every step can run again safely, so a second run
+ * changes nothing (BD10; data model, section 7). A one-off change that
+ * fails stops set-up, and runs again next time.
  * @param {object} setUp
  * @param {import('mongodb').Db} setUp.db
  * @param {import('mongo-locks').LockManager} setUp.locker
  * @param {{ info: Function, warn: Function }} setUp.logger
  * @param {() => Date} [setUp.now] the clock, for when seeded values are created
  * @param {{ attempts: number, intervalMilliseconds: number }} [setUp.lockWait]
+ * @param {ReadonlyArray<import('#/database/one-off-changes.js').OneOffChange>} [setUp.oneOffChanges]
+ *   the changes to apply, in order: the service's own, unless a test gives others
  */
 export async function setUpDatabase({
   db,
   locker,
   logger,
   now = () => new Date(),
-  lockWait = DEFAULT_LOCK_WAIT
+  lockWait = DEFAULT_LOCK_WAIT,
+  oneOffChanges = defaultOneOffChanges
 }) {
   const lock = await waitForLock(locker, SET_UP_LOCK_RESOURCE, {
     ...lockWait,
@@ -73,6 +82,8 @@ export async function setUpDatabase({
     await ensureIndexes(db, catalogueCollections)
     await seedReferenceValues(db, { logger, now: now() })
     await ensureIdentifierSequence(db)
+    // After the reference values and the sequence, which the changes use
+    await applyOneOffChanges({ db, logger, now: now() }, oneOffChanges)
     logValidatorFallbacks(logger, fallbacks)
     logger.info('Database set up')
   } finally {

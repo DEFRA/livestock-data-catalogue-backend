@@ -67,7 +67,8 @@ const expectedIndexNames = {
   ],
   licences: ['idx_licences_code', 'idx_licences_name'],
   dataAssetChanges: ['idx_dataAssetChanges_dataAssetId_systemCreatedDateTime'],
-  identifierSequences: ['idx_identifierSequences_name']
+  identifierSequences: ['idx_identifierSequences_name'],
+  databaseChanges: ['idx_databaseChanges_name']
 }
 
 const validatorRefusedEvent = {
@@ -141,14 +142,14 @@ describe('#setUpDatabase', () => {
       await testDatabase.drop()
     })
 
-    test('creates the 7 core, 13 reference and 2 support collections', async () => {
+    test('creates the 7 core, 13 reference and 3 support collections', async () => {
       const names = (await testDatabase.db.listCollections().toArray())
         .map(({ name }) => name)
         .filter((name) => name !== 'mongo-locks')
         .sort()
 
       expect(names).toEqual(Object.keys(expectedIndexNames).sort())
-      expect(names).toHaveLength(22)
+      expect(names).toHaveLength(23)
     })
 
     test.each(
@@ -231,9 +232,21 @@ describe('#setUpDatabase', () => {
       )
     })
 
-    test('logs that the database is set up, with no warnings', () => {
-      expect(setUpLogs.info).toEqual(['Database set up'])
+    test('logs each one-off change it applies, and that the database is set up, with no warnings', () => {
+      expect(setUpLogs.info).toEqual([
+        'Applied the one-off data change 2026-12-remove-replaced-categories',
+        'Database set up'
+      ])
       expect(setUpLogs.warn).toEqual([])
+    })
+
+    test('records each one-off change once', async () => {
+      const recorded = await testDatabase.db
+        .collection('databaseChanges')
+        .find({}, { projection: { _id: 0, appliedDateTime: 0 } })
+        .toArray()
+
+      expect(recorded).toEqual([{ name: '2026-12-remove-replaced-categories' }])
     })
 
     test('changes nothing when it runs a second time', async () => {
@@ -311,6 +324,99 @@ describe('#setUpDatabase', () => {
     })
   })
 
+  describe('one-off data changes (ADR 0008)', () => {
+    let testDatabase
+
+    beforeEach(async () => {
+      testDatabase = await newTestDatabase()
+    })
+
+    afterEach(async () => {
+      vi.restoreAllMocks()
+      await testDatabase.drop()
+    })
+
+    function setUp(oneOffChanges, logger = silentLogger()) {
+      return setUpDatabase({
+        db: testDatabase.db,
+        locker: testDatabase.locker,
+        logger,
+        oneOffChanges
+      })
+    }
+
+    test('applies them under the set-up lock, after the reference values and the identifier sequence are seeded', async () => {
+      let seen
+      const lock = vi.spyOn(testDatabase.locker, 'lock')
+      const example = {
+        name: '2026-01-example',
+        run: async ({ db }) => {
+          seen = {
+            lockTaken: lock.mock.calls.length,
+            lockHeld: await db
+              .collection('mongo-locks')
+              .countDocuments({ action: SET_UP_LOCK_RESOURCE }),
+            categories: await db.collection('categories').countDocuments(),
+            sequence: await db
+              .collection('identifierSequences')
+              .countDocuments()
+          }
+        }
+      }
+
+      await setUp([example])
+
+      expect(seen.lockTaken).toBe(1)
+      expect(seen.lockHeld).toBe(1)
+      expect(seen.categories).toBeGreaterThan(0)
+      expect(seen.sequence).toBe(1)
+    })
+
+    test('a failing change stops set-up with its error, is not recorded, frees the lock and does not log that the database is set up', async () => {
+      const failure = new Error('Example failure')
+      const logger = silentLogger()
+
+      await expect(
+        setUp(
+          [
+            { name: '2026-01-failing', run: vi.fn().mockRejectedValue(failure) }
+          ],
+          logger
+        )
+      ).rejects.toBe(failure)
+
+      expect(
+        await testDatabase.db.collection('databaseChanges').countDocuments()
+      ).toBe(0)
+      expect(
+        await testDatabase.db
+          .collection('mongo-locks')
+          .countDocuments({ action: SET_UP_LOCK_RESOURCE })
+      ).toBe(0)
+      expect(logger.info).not.toHaveBeenCalledWith('Database set up')
+    })
+
+    test('starting twice with the service’s own changes applies each once, and nothing the second time', async () => {
+      await setUpDatabase({
+        db: testDatabase.db,
+        locker: testDatabase.locker,
+        logger: silentLogger()
+      })
+      const logger = silentLogger()
+
+      await setUpDatabase({
+        db: testDatabase.db,
+        locker: testDatabase.locker,
+        logger
+      })
+
+      expect(
+        await testDatabase.db.collection('databaseChanges').countDocuments()
+      ).toBe(1)
+      expect(logger.info.mock.calls.flat()).toEqual(['Database set up'])
+    })
+  })
+
   describe('the set-up lock', () => {
     let testDatabase
 
@@ -351,7 +457,7 @@ describe('#setUpDatabase', () => {
         lockWait: { attempts: 50, intervalMilliseconds: 10 }
       })
 
-      expect(await testDatabase.db.listCollections().toArray()).toHaveLength(23)
+      expect(await testDatabase.db.listCollections().toArray()).toHaveLength(24)
     })
 
     test('stops start-up, changing nothing, when another instance keeps the lock', async () => {
@@ -464,7 +570,7 @@ describe('#setUpDatabase', () => {
       const collections = await testDatabase.db
         .listCollections({ name: { $ne: 'mongo-locks' } })
         .toArray()
-      expect(collections).toHaveLength(22)
+      expect(collections).toHaveLength(23)
       expect(collections.every(({ options }) => !options.validator)).toBe(true)
       expect(
         (await testDatabase.db.collection('dataAssets').indexes()).map(

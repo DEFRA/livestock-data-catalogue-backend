@@ -26,7 +26,7 @@ const schemas = {
 
 /**
  * Every collection the service sets up, with its validator and indexes: the
- * 7 core, the 13 reference and the 2 support collections (data model,
+ * 7 core, the 13 reference and the 3 support collections (data model,
  * sections 2, 4 and 5).
  * @type {ReadonlyArray<CatalogueCollection>}
  */
