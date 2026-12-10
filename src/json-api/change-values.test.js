@@ -275,6 +275,34 @@ describe('#change history values (A9)', () => {
     ])
   })
 
+  test('LDATSPR-68: a change the service made itself, as SYSTEM, has no name and is not applicable, and is never looked up', () => {
+    const user = vi.fn(NAMES.user)
+    const systemEntry = entry({
+      madeByRoleCode: 'SYSTEM',
+      // Even an ID that looks like a user's is never looked up
+      systemCreatedByUserId: USER_ID
+    })
+
+    expect(shownChange(systemEntry, { ...NAMES, user }).madeBy).toEqual({
+      name: null,
+      status: 'notApplicable'
+    })
+    expect(user).not.toHaveBeenCalled()
+    expect(namesNeededBy([systemEntry]).entraObjectIds).toEqual(new Set())
+  })
+
+  test('a change a user made is still looked up, whatever role they acted in', () => {
+    const user = vi.fn(NAMES.user)
+
+    expect(
+      shownChange(entry({ madeByRoleCode: 'DATA_STEWARD' }), {
+        ...NAMES,
+        user
+      }).madeBy
+    ).toEqual({ name: 'Example Administrator', status: 'found' })
+    expect(user).toHaveBeenCalledWith(USER_ID)
+  })
+
   test('the names a page needs are exactly those showing it asks for', () => {
     const needs = namesNeededBy([
       entry({

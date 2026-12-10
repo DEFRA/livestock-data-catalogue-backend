@@ -7166,6 +7166,19 @@ components:
         - found
         - notFound
         - unavailable
+    MadeByDirectoryStatus:
+      description: >-
+        Whether the name of whoever made a change could be read from Microsoft Entra
+        ID: `found`; `notFound` (they've left, or their account was removed);
+        `unavailable` (Entra ID couldn't be reached); or `notApplicable`, for a change
+        the service made itself (`madeByRoleCode: SYSTEM`), which has no user to look
+        up.
+      type: string
+      enum:
+        - found
+        - notFound
+        - unavailable
+        - notApplicable
     # JSON:API building blocks
     SelfLinks:
       description: The resource's own address. Only on resources that have a GET address.
@@ -8613,16 +8626,22 @@ components:
             madeByRoleCode:
               description: >-
                 The role the user acted in. A user with both roles acts as a catalogue
-                administrator, except when creating a data asset.
+                administrator, except when creating a data asset. `SYSTEM` means the
+                service made the change itself, such as when it added a starting record;
+                there is no user, so `madeByName` is `null` and
+                `meta.madeByDirectoryStatus` is `notApplicable`. A user can never act as
+                `SYSTEM`.
               type: string
               enum:
                 - CATALOGUE_ADMINISTRATOR
                 - DATA_STEWARD
+                - SYSTEM
             madeByName:
               description: >-
                 The name of the person who made the change, read from Microsoft Entra
                 ID when the history is shown. `null` when it can't be read: see
-                `meta.madeByDirectoryStatus`. Never stored.
+                `meta.madeByDirectoryStatus`, and always for a change made by `SYSTEM`,
+                which is never looked up. Never stored.
               type:
                 - string
                 - 'null'
@@ -8665,7 +8684,7 @@ components:
               description: When the change was saved.
               $ref: '#/components/schemas/DateTime'
             madeByDirectoryStatus:
-              $ref: '#/components/schemas/DirectoryStatus'
+              $ref: '#/components/schemas/MadeByDirectoryStatus'
     AttributeChange:
       description: >-
         One changed member, with its values as the history page shows them: a code or

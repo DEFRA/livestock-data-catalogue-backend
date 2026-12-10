@@ -386,6 +386,16 @@ describe('#the database validators and unique indexes', () => {
       })
     })
 
+    test('accepts a change history entry made by the service itself, as SYSTEM', async () => {
+      await expect(
+        insert('dataAssetChanges', {
+          ...validDocument('dataAssetChanges'),
+          madeByRoleCode: 'SYSTEM',
+          systemCreatedByUserId: 'system'
+        })
+      ).resolves.toMatchObject({ acknowledged: true })
+    })
+
     test('refuses a change history entry made in a role the catalogue does not have', async () => {
       await expectRefused('dataAssetChanges', {
         ...validDocument('dataAssetChanges'),

@@ -1,7 +1,9 @@
+import { directoryStatuses } from '#/clients/people-directory.js'
 import { collectionNames } from '#/database/collection-names.js'
 import { RELATIONSHIPS } from '#/domain/data-asset-relationships.js'
 import { DISTRIBUTIONS } from '#/domain/distributions.js'
 import { ASSIGNMENTS, CUSTODIANS } from '#/domain/governance.js'
+import { madeByRoles } from '#/reference-data/internal-codes.js'
 import { businessDateToText } from '#/repositories/business-dates.js'
 
 // How a change history entry is shown (A9): its stored codes and internal
@@ -14,6 +16,14 @@ import { businessDateToText } from '#/repositories/business-dates.js'
 
 /** What's shown for a name that can't be read. */
 export const NAME_NOT_AVAILABLE = 'Name not available'
+
+// Who made a change the service made itself (`madeByRoleCode` SYSTEM): no
+// one, so there is no name to read and no one to look up in Microsoft
+// Entra ID, however the entry's user ID looks
+const MADE_BY_THE_SERVICE = Object.freeze({
+  name: null,
+  status: directoryStatuses.notApplicable
+})
 
 /** The code lists held in code, which `names.reference` also answers. */
 export const codeListNames = Object.freeze({
@@ -142,7 +152,7 @@ function shownItemChange(item, names) {
 
 /**
  * A change history entry's values as the history page shows them (A9).
- * @param {{ attributeChanges: object[], itemChanges: object[], systemCreatedByUserId: string }} entry
+ * @param {{ attributeChanges: object[], itemChanges: object[], madeByRoleCode?: string, systemCreatedByUserId: string }} entry
  *   as stored, with internal IDs as text
  * @param {ChangeNames} names
  * @returns {{ attributeChanges: object[], itemChanges: object[], madeBy: { name: string | null, status: string } }}
@@ -153,7 +163,10 @@ export function shownChange(entry, names) {
       shownAttributeChange(change, names)
     ),
     itemChanges: entry.itemChanges.map((item) => shownItemChange(item, names)),
-    madeBy: names.user(entry.systemCreatedByUserId)
+    madeBy:
+      entry.madeByRoleCode === madeByRoles.system
+        ? MADE_BY_THE_SERVICE
+        : names.user(entry.systemCreatedByUserId)
   }
 }
 

@@ -12,7 +12,9 @@ import { inGroups } from '#/common/helpers/in-groups.js'
 export const directoryStatuses = Object.freeze({
   found: 'found',
   notFound: 'notFound',
-  unavailable: 'unavailable'
+  unavailable: 'unavailable',
+  // A change history entry the service made itself has no user to look up
+  notApplicable: 'notApplicable'
 })
 
 /** The most users a directory search gives (API, section 6.3). */
