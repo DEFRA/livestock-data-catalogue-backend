@@ -4,8 +4,10 @@ import { MongoServerError } from 'mongodb'
 import { connectToTestDatabase } from '#test/helpers/test-database.js'
 import { catalogueCollections } from '#/database/catalogue-collections.js'
 import { SET_UP_LOCK_RESOURCE, setUpDatabase } from '#/database/set-up.js'
+import { newId } from '#/repositories/ids.js'
 
 const QUICK_LOCK_WAIT = { attempts: 3, intervalMilliseconds: 10 }
+const DOCUMENT_VALIDATION_FAILURE = 121
 
 // Every index name in the data model, section 4, as it's written there, and
 // the one B9 added for "recently updated" sorted by title with the
@@ -268,6 +270,44 @@ describe('#setUpDatabase', () => {
       expect(options.validator).toEqual(
         catalogueCollections.find(({ name }) => name === 'keywords').validator
       )
+    })
+    test('LDATSPR-69: updates the data services validator of an existing database, so an endpoint is no longer needed', async () => {
+      const current = catalogueCollections.find(
+        ({ name }) => name === 'dataServices'
+      ).validator
+      const endpointNeeded = {
+        $jsonSchema: {
+          ...current.$jsonSchema,
+          required: [...current.$jsonSchema.required, 'endpointReference']
+        }
+      }
+      await testDatabase.db.command({
+        collMod: 'dataServices',
+        validator: endpointNeeded
+      })
+      const withNoEndpoint = {
+        _id: newId(),
+        titleName: 'Example service with no endpoint',
+        systemCreatedDateTime: new Date('2026-12-01T08:00:00.000Z'),
+        systemCreatedByUserId: 'system',
+        systemUpdatedDateTime: new Date('2026-12-01T08:00:00.000Z'),
+        systemUpdatedByUserId: 'system',
+        systemRevisionNumber: 1
+      }
+      await expect(
+        testDatabase.db.collection('dataServices').insertOne(withNoEndpoint)
+      ).rejects.toMatchObject({ code: DOCUMENT_VALIDATION_FAILURE })
+
+      await setUpDatabase({
+        db: testDatabase.db,
+        locker: testDatabase.locker,
+        logger: silentLogger()
+      })
+
+      await expect(
+        testDatabase.db.collection('dataServices').insertOne(withNoEndpoint)
+      ).resolves.toMatchObject({ acknowledged: true })
+      await testDatabase.db.collection('dataServices').deleteMany({})
     })
   })
 

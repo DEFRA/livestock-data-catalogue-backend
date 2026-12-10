@@ -492,6 +492,22 @@ describe('#the database validators and unique indexes', () => {
     })
   })
 
+  describe('data services', () => {
+    test('LDATSPR-69: accepts one with no endpoint, and refuses an endpoint that is not text', async () => {
+      const { endpointReference: _omitted, ...withoutEndpoint } =
+        validDocument('dataServices')
+
+      await expect(
+        insert('dataServices', withoutEndpoint)
+      ).resolves.toBeTruthy()
+      await expectRefused('dataServices', {
+        ...validDocument('dataServices'),
+        titleName: 'Another service',
+        endpointReference: WRONG_TYPE
+      })
+    })
+  })
+
   describe('unique indexes', () => {
     // A second good document that differs from the first in every unique
     // field other than the one under test

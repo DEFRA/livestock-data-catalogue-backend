@@ -3216,9 +3216,11 @@ paths:
       operationId: createDataService
       summary: Add a data service
       description: >-
-        Adds a data service: its title and endpoint address, both needed to save, and
-        optionally a description (S24, Q33, A10). A data service has no address of its
-        own, so a 201 has no `Location` header.
+        Adds a data service: its title, which is needed to save, and optionally an
+        endpoint address and a description (S24, A10). The endpoint is optional from
+        the logical model V0.11 (LDATSPR-69); one that is sent must be an `https` or
+        `http` address. A data service has no address of its own, so a 201 has no
+        `Location` header.
       tags:
         - Supporting records
       x-roles:
@@ -3240,6 +3242,13 @@ paths:
                       titleName: Example Movements Service
                       description: An example service that publishes movement events
                       endpointReference: https://api.example.gov.uk/movements-service
+              addWithNoEndpoint:
+                summary: Add a data service with no endpoint
+                value:
+                  data:
+                    type: dataServices
+                    attributes:
+                      titleName: Example Reporting Service
       responses:
         '201':
           description: The new data service.
@@ -3258,6 +3267,18 @@ paths:
                         titleName: Example Movements Service
                         description: An example service that publishes movement events
                         endpointReference: https://api.example.gov.uk/movements-service
+                      meta:
+                        systemCreatedDateTime: '2026-10-01T09:00:00.000Z'
+                        systemUpdatedDateTime: '2026-10-01T09:00:00.000Z'
+                        systemRevisionNumber: 1
+                addedWithNoEndpoint:
+                  summary: Added, with no endpoint
+                  value:
+                    data:
+                      type: dataServices
+                      id: 00000000-0000-4000-8000-000000000502
+                      attributes:
+                        titleName: Example Reporting Service
                       meta:
                         systemCreatedDateTime: '2026-10-01T09:00:00.000Z'
                         systemUpdatedDateTime: '2026-10-01T09:00:00.000Z'
@@ -9841,7 +9862,6 @@ components:
           type: object
           required:
             - titleName
-            - endpointReference
           additionalProperties: false
           properties:
             titleName:
@@ -9857,7 +9877,8 @@ components:
             endpointReference:
               description: >-
                 Where the data service is reached. `https` or `http`, at most 2,048
-                characters. Needed to save (Q33, A10).
+                characters. Optional (LDATSPR-69): the member is left out when the data
+                service has none.
               $ref: '#/components/schemas/WebAddress'
         meta:
           $ref: '#/components/schemas/SystemMeta'

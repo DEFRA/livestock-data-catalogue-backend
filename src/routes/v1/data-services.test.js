@@ -139,6 +139,38 @@ describe('#data services (S24)', () => {
       expect(document).not.toHaveProperty('description')
     })
 
+    test('LDATSPR-69: its endpoint is optional: one with only a title is saved, with no endpoint shown or stored, and is listed', async () => {
+      const response = await create(
+        dataServiceDocument({ attributes: { titleName: TITLE } })
+      )
+
+      expect(response.statusCode).toBe(201)
+      await expectResponseToMatchOpenApi(response, CREATE)
+      expect(bodyOf(response).data.attributes).toEqual({ titleName: TITLE })
+      const [document] = await stored()
+      expect(document).not.toHaveProperty('endpointReference')
+
+      const listed = await send({ ...LIST, url: ADDRESS, as: users.steward })
+      expect(listed.statusCode).toBe(200)
+      await expectResponseToMatchOpenApi(listed, LIST)
+      expect(bodyOf(listed).data.map(({ attributes }) => attributes)).toEqual([
+        { titleName: TITLE }
+      ])
+    })
+
+    test('a blank endpoint counts as none', async () => {
+      const response = await create(
+        dataServiceDocument({
+          attributes: { titleName: TITLE, endpointReference: '   ' }
+        })
+      )
+
+      expect(response.statusCode).toBe(201)
+      expect(bodyOf(response).data.attributes).toEqual({ titleName: TITLE })
+      const [document] = await stored()
+      expect(document).not.toHaveProperty('endpointReference')
+    })
+
     test('BQ24: an http endpoint is saved', async () => {
       const response = await create(
         dataServiceDocument({
@@ -216,28 +248,27 @@ describe('#data services (S24)', () => {
   })
 
   describe('a data service that can’t be recorded', () => {
-    test('A10: its title and endpoint are both needed to save: 400 REQUIRED for each, at once', async () => {
+    test('A10: its title is needed to save: 400 REQUIRED, and nothing is saved', async () => {
       const response = await refused(
         dataServiceDocument({ attributes: { description: DESCRIPTION } })
       )
 
       expect(response.statusCode).toBe(400)
       expect(errorsOf(response)).toEqual([
-        ['REQUIRED', '/data/attributes/titleName'],
-        ['REQUIRED', ENDPOINT_POINTER]
+        ['REQUIRED', '/data/attributes/titleName']
       ])
       expect(await stored()).toHaveLength(0)
     })
 
-    test('a blank title or endpoint is missing: 400 REQUIRED', async () => {
+    test('a blank title is missing: 400 REQUIRED', async () => {
       const response = await refused(
         dataServiceDocument({
-          attributes: { titleName: '  ', endpointReference: ' ' }
+          attributes: { titleName: '  ', endpointReference: ENDPOINT }
         })
       )
 
       expect(response.statusCode).toBe(400)
-      expect(codesOf(response)).toEqual(['REQUIRED', 'REQUIRED'])
+      expect(codesOf(response)).toEqual(['REQUIRED'])
     })
 
     test.each([

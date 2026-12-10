@@ -81,6 +81,19 @@ describe('#data services repository', () => {
     expect(dataService).not.toHaveProperty('description')
   })
 
+  test('LDATSPR-69: adds one with no endpoint, and lists it', async () => {
+    const { added, dataService } = await addDataService(
+      db,
+      { titleName: 'Example service' },
+      ADDED_BY
+    )
+
+    expect(added).toBe(true)
+    expect(dataService).not.toHaveProperty('endpointReference')
+    const { dataServices } = await listDataServices(db, { skip: 0, limit: 10 })
+    expect(dataServices).toEqual([dataService])
+  })
+
   test('doesn’t add one whose title is in use, ignoring case', async () => {
     await addDataService(db, fields('Example service'), ADDED_BY)
 
@@ -104,7 +117,7 @@ describe('#data services repository', () => {
     [fields(['Example'])],
     [{ ...fields('Example'), $where: 'x' }],
     [{ ...fields('Example'), serviceType: 'REST API' }],
-    [{ titleName: 'Example' }]
+    [{ endpointReference: ENDPOINT }]
   ])('refuses %j, which the route never sends', async (value) => {
     await expect(addDataService(db, value, ADDED_BY)).rejects.toThrow(TypeError)
   })
