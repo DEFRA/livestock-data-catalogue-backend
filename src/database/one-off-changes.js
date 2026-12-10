@@ -1,4 +1,5 @@
 import { MILLISECONDS_IN_A_SECOND } from '#/common/constants/time.js'
+import { inOrder } from '#/common/helpers/in-order.js'
 import { collectionNames } from '#/database/collection-names.js'
 import { addStartingRecords } from '#/database/changes/add-starting-records.js'
 import { removeReplacedCategories } from '#/database/changes/remove-replaced-categories.js'
@@ -74,6 +75,33 @@ async function recordApplied(db, { name }, now) {
   }
 }
 
+// Applies one change if it's due, and says how long it took in milliseconds:
+// 0 for one that was already applied, or that is skipped because MongoDB
+// refused to update a validator it needs (BQ7), which is warned about and
+// not recorded, so it runs on a later start
+async function applyIfDue(change, { db, logger, now, refused, clock }) {
+  if (await isApplied(db, change.name)) {
+    return 0
+  }
+
+  const stale = (change.needsCurrentValidatorsOf ?? []).filter((name) =>
+    refused.has(name)
+  )
+  if (stale.length > 0) {
+    logger.warn(
+      `Skipped the one-off data change ${change.name}: MongoDB refused to update the validators of ${stale.join(', ')}, so it will be tried again on a later start`
+    )
+    return 0
+  }
+
+  const started = clock()
+  await change.run({ db, logger, now })
+  await recordApplied(db, change, now)
+  const elapsed = Math.round(clock() - started)
+  logger.info(`Applied the one-off data change ${change.name} in ${elapsed} ms`)
+  return elapsed
+}
+
 /**
  * Runs each change whose name isn't recorded, in order, and records its
  * name when it has run. A change that fails stops the rest and is thrown,
@@ -107,34 +135,12 @@ export async function applyOneOffChanges(
   }
 
   const refused = new Set(validatorFallbacks.map(({ name }) => name))
-  let elapsedTotal = 0
 
-  // One at a time, in order (`for await` is how a loop with an `await` in
-  // it is written here, as Sonar S9382 asks)
-  for await (const change of changes) {
-    if (await isApplied(db, change.name)) {
-      continue
-    }
-
-    const stale = (change.needsCurrentValidatorsOf ?? []).filter((name) =>
-      refused.has(name)
-    )
-    if (stale.length > 0) {
-      logger.warn(
-        `Skipped the one-off data change ${change.name}: MongoDB refused to update the validators of ${stale.join(', ')}, so it will be tried again on a later start`
-      )
-      continue
-    }
-
-    const started = clock()
-    await change.run({ db, logger, now })
-    await recordApplied(db, change, now)
-    const elapsed = Math.round(clock() - started)
-    elapsedTotal += elapsed
-    logger.info(
-      `Applied the one-off data change ${change.name} in ${elapsed} ms`
-    )
-  }
+  // One at a time, in order
+  const elapsed = await inOrder(changes, (change) =>
+    applyIfDue(change, { db, logger, now, refused, clock })
+  )
+  const elapsedTotal = elapsed.reduce((total, each) => total + each, 0)
 
   if (elapsedTotal > SLOW_CHANGES_MILLISECONDS) {
     logger.warn(

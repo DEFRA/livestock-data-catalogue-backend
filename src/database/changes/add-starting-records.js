@@ -1,5 +1,6 @@
 import { ReadPreference } from 'mongodb'
 
+import { inOrder } from '#/common/helpers/in-order.js'
 import { collectionNames } from '#/database/collection-names.js'
 import { startingRecords } from '#/database/starting-records.js'
 import { identifierAt } from '#/domain/identifiers.js'
@@ -243,9 +244,8 @@ async function addOrganisations(context, records) {
   const ids = new Map()
 
   // One at a time, in order, because a parent must exist before its
-  // children link to it (`for await` is how a loop with an `await` in it
-  // is written here, as Sonar S9382 asks)
-  for await (const record of records) {
+  // children link to it
+  await inOrder(records, async (record) => {
     const { parentName, ...fields } = record
     const id = await findOrAdd(
       context,
@@ -267,7 +267,7 @@ async function addOrganisations(context, records) {
       }
     )
     ids.set(record.name, id)
-  }
+  })
 
   return ids
 }
@@ -525,14 +525,14 @@ export function addStartingRecordsChange(records) {
       const keywordIds = await addKeywords(context, records.keywords)
 
       // One at a time, in order: each takes the next identifier
-      for await (const spec of records.dataAssets) {
-        await addDataAssetRecord(context, spec, {
+      await inOrder(records.dataAssets, (spec) =>
+        addDataAssetRecord(context, spec, {
           organisationIds,
           deliveryGroupIds,
           dataServiceIds,
           keywordIds
         })
-      }
+      )
 
       logAdded(logger, context.added)
     }

@@ -842,6 +842,47 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
     })
   })
 
+  describe('in order', () => {
+    test('issues identifiers to the data assets in the order they are listed, and adds each parent organisation before its children', async () => {
+      const [first] = madeUp.dataAssets
+      const records = addStartingRecordsChange({
+        ...madeUp,
+        dataAssets: [
+          first,
+          { ...first, titleName: 'Example Second Starting Data Asset' },
+          { ...first, titleName: 'Example Third Starting Data Asset' }
+        ]
+      })
+
+      await run({ records })
+
+      const dataAssets = await db
+        .collection('dataAssets')
+        .find({})
+        .sort({ identifier: 1 })
+        .toArray()
+      expect(
+        dataAssets.map(({ identifier, titleName }) => [identifier, titleName])
+      ).toEqual([
+        ['DA11111', 'Example Starting Data Asset'],
+        ['DA11112', 'Example Second Starting Data Asset'],
+        ['DA11113', 'Example Third Starting Data Asset']
+      ])
+      const organisations = await db
+        .collection('organisations')
+        .find({})
+        .sort({ systemCreatedDateTime: 1, _id: 1 })
+        .toArray()
+      const parent = organisations.find(
+        ({ name }) => name === 'Example Parent Agency'
+      )
+      const child = organisations.find(
+        ({ name }) => name === 'Example Child Body'
+      )
+      expect(child.parentOrganisationId).toEqual(parent._id)
+    })
+  })
+
   describe('a code that is not in the seeded lists', () => {
     test.each([
       [
