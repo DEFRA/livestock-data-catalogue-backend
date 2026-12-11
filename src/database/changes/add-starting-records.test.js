@@ -349,7 +349,7 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
   })
 
   describe('never changes a record that exists, and links to it', () => {
-    test('an organisation, delivery group, data service, information asset and keyword with the same name in a different case are kept unchanged, and linked to', async () => {
+    test('an organisation, delivery group, data service and keyword with the same name in a different case are kept unchanged, and linked to', async () => {
       const existing = {
         organisations: {
           _id: newId(),
@@ -377,17 +377,6 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
           systemUpdatedDateTime: NOW,
           systemUpdatedByUserId: USER_ID,
           systemRevisionNumber: 2
-        },
-        informationAssets: {
-          _id: newId(),
-          name: 'example information asset',
-          securityClassificationCode: 'SECRET',
-          retentionPeriodDescription: 'Kept for 1 year',
-          systemCreatedDateTime: NOW,
-          systemCreatedByUserId: USER_ID,
-          systemUpdatedDateTime: NOW,
-          systemUpdatedByUserId: USER_ID,
-          systemRevisionNumber: 1
         }
       }
       for (const [collectionName, document] of Object.entries(existing)) {
@@ -408,26 +397,30 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
       expect(child.parentOrganisationId).toEqual(existing.organisations._id)
       const [dataAsset] = await all('dataAssets')
       expect(dataAsset.keywordIds[0]).toEqual(existing.keywords._id)
-      expect(dataAsset.informationAssetId).toEqual(
-        existing.informationAssets._id
-      )
       expect(dataAsset.distributions[0].dataServiceId).toEqual(
         existing.dataServices._id
       )
     })
 
-    test('an information asset a user added, with the same name in a different case, is kept unchanged, the data asset links to it, and the log warns', async () => {
-      const added = {
+    // The starting record's classification and retention period decide how
+    // the data is handled, so only a record with the same ones is linked to
+    function userAddedInformationAsset(values) {
+      return {
         _id: newId(),
         name: 'example INFORMATION asset',
-        securityClassificationCode: 'SECRET',
-        retentionPeriodDescription: 'Kept for 1 year',
+        securityClassificationCode: 'OFFICIAL',
+        retentionPeriodDescription: 'Kept for 5 years',
+        ...values,
         systemCreatedDateTime: NOW,
         systemCreatedByUserId: USER_ID,
         systemUpdatedDateTime: NOW,
         systemUpdatedByUserId: USER_ID,
         systemRevisionNumber: 2
       }
+    }
+
+    test('an information asset a user added, with the same name in a different case and the same classification and retention period, is kept unchanged, the data asset links to it, and the log warns', async () => {
+      const added = userAddedInformationAsset()
       await db.collection('informationAssets').insertOne(added)
       const log = logger()
 
@@ -440,6 +433,39 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
         'The existing information asset "Example Information Asset" was added by a user, not seeded: linking to it'
       )
     })
+
+    test.each([
+      ['classification', { securityClassificationCode: 'SECRET' }],
+      ['retention period', { retentionPeriodDescription: 'Kept for 1 year' }]
+    ])(
+      'an information asset a user added with the same name and a different %s is kept unchanged and not linked to, the log warns without saying who added it or its values, and the data asset is still added',
+      async (_difference, values) => {
+        const added = userAddedInformationAsset(values)
+        await db.collection('informationAssets').insertOne(added)
+        const log = logger()
+
+        await run({ log })
+
+        expect(await all('informationAssets')).toEqual([added])
+        const [dataAsset] = await all('dataAssets')
+        expect(dataAsset).not.toHaveProperty('informationAssetId')
+        expect(dataAsset.validFromDate).toEqual(
+          new Date('2026-12-11T00:00:00.000Z')
+        )
+        expect(dataAsset.custodians).toHaveLength(1)
+        expect(log.warn).toHaveBeenCalledTimes(1)
+        expect(log.warn).toHaveBeenCalledWith(
+          'The existing information asset "Example Information Asset" has a different security classification or retention period from the starting record: the starting data asset is not linked to it'
+        )
+        const logged = JSON.stringify([
+          log.info.mock.calls,
+          log.warn.mock.calls
+        ])
+        expect(logged).not.toContain(USER_ID)
+        expect(logged).not.toContain('SECRET')
+        expect(logged).not.toContain('Kept for 1 year')
+      }
+    )
 
     test('a delivery group a user added is kept, and the data asset links to it', async () => {
       const child = {
@@ -606,7 +632,7 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
         {
           name: 'example information asset',
           securityClassificationCode: 'OFFICIAL',
-          retentionPeriodDescription: 'Kept for 2 years',
+          retentionPeriodDescription: 'Kept for 5 years',
           ...createdAndUpdated
         }
       ],
@@ -696,7 +722,7 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
       })
 
       await expect(run({ records })).rejects.toThrow(
-        'A starting record links to a parent that is not there: Example Parent Agency'
+        'A starting record links to a missing parent: Example Parent Agency'
       )
     })
 
@@ -722,10 +748,10 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
       })
 
       await expect(run({ records: unknownInformationAsset })).rejects.toThrow(
-        'A starting record links to a information asset that is not there: No Such Asset'
+        'A starting record links to a missing information asset: No Such Asset'
       )
       await expect(run({ records: unknownCustodian })).rejects.toThrow(
-        'A starting record links to a organisation that is not there: No Such Body'
+        'A starting record links to a missing organisation: No Such Body'
       )
       expect(await all('dataAssets')).toEqual([])
     })
@@ -764,8 +790,8 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
         'informationAssets',
         {
           name: 'example information asset',
-          securityClassificationCode: 'SECRET',
-          retentionPeriodDescription: 'Kept for 1 year'
+          securityClassificationCode: 'OFFICIAL',
+          retentionPeriodDescription: 'Kept for 5 years'
         },
         'information asset "Example Information Asset"'
       ]
