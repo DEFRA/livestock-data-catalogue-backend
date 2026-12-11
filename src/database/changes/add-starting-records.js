@@ -13,10 +13,17 @@ import {
   keywordLanguageCodes,
   madeByRoles
 } from '#/reference-data/internal-codes.js'
-import { todayInLondon } from '#/repositories/business-dates.js'
+import {
+  businessDateFromText,
+  todayInLondon
+} from '#/repositories/business-dates.js'
 import { addDataAsset } from '#/repositories/data-assets.js'
 import { addDataService } from '#/repositories/data-services.js'
 import { addDeliveryGroup } from '#/repositories/delivery-groups.js'
+import {
+  newGovernanceItemId,
+  toStoredCustodian
+} from '#/repositories/governance-updates.js'
 import { issueNextIdentifierPosition } from '#/repositories/identifier-sequences.js'
 import { idFromText, idToText, newId } from '#/repositories/ids.js'
 import { addInformationAsset } from '#/repositories/information-assets.js'
@@ -323,9 +330,11 @@ function addDataServices(context, records) {
   )
 }
 
-async function addInformationAssets(context, records) {
-  await Promise.all(
-    records.map((fields) =>
+function addInformationAssets(context, records) {
+  return addAll(
+    records,
+    ({ name }) => name,
+    (fields) =>
       findOrAdd(
         context,
         collectionNames.informationAssets,
@@ -340,7 +349,6 @@ async function addInformationAssets(context, records) {
           return result.added ? result.informationAsset.id : null
         }
       )
-    )
   )
 }
 
@@ -392,6 +400,21 @@ function distributionOf(distribution, dataServiceIds) {
   }
 }
 
+// A custodian as the API stores one (`toStoredCustodian`): its own `_id`,
+// the organisation's internal ID and the effective from date as the API
+// stores a business date. It has no end date and isn't withdrawn (SQ2)
+function custodianOf({ organisationName, effectiveFromDate }, organisationIds) {
+  return toStoredCustodian({
+    id: newGovernanceItemId(),
+    organisationId: idOrThrow(
+      organisationIds,
+      organisationName,
+      'organisation'
+    ),
+    effectiveFromDate: businessDateFromText(effectiveFromDate)
+  })
+}
+
 // A Draft with no governance assignments, because there is no person to
 // assign, through the same repository as the API, so its identifier comes
 // from the sequence, its search words and defaults are made as the API
@@ -422,6 +445,9 @@ async function addDataAssetRecord(context, spec, links) {
     description,
     organisationName,
     deliveryGroupName,
+    informationAssetName,
+    validFromDate,
+    custodians,
     keywordNames,
     distributions,
     ...details
@@ -450,6 +476,17 @@ async function addDataAssetRecord(context, spec, links) {
         ...details,
         deliveryGroupId: idFromText(
           idOrThrow(links.deliveryGroupIds, deliveryGroupName, 'delivery group')
+        ),
+        informationAssetId: idFromText(
+          idOrThrow(
+            links.informationAssetIds,
+            informationAssetName,
+            'information asset'
+          )
+        ),
+        validFromDate: businessDateFromText(validFromDate),
+        custodians: custodians.map((custodian) =>
+          custodianOf(custodian, links.organisationIds)
         ),
         keywordIds: keywordNames.map((name) =>
           idFromText(idOrThrow(links.keywordIds, name, 'keyword'))
@@ -521,7 +558,10 @@ export function addStartingRecordsChange(records) {
         context,
         records.dataServices
       )
-      await addInformationAssets(context, records.informationAssets)
+      const informationAssetIds = await addInformationAssets(
+        context,
+        records.informationAssets
+      )
       const keywordIds = await addKeywords(context, records.keywords)
 
       // One at a time, in order: each takes the next identifier
@@ -530,6 +570,7 @@ export function addStartingRecordsChange(records) {
           organisationIds,
           deliveryGroupIds,
           dataServiceIds,
+          informationAssetIds,
           keywordIds
         })
       )

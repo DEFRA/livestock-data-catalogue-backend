@@ -1,5 +1,6 @@
 // The catalogue's starting records, exactly as the data architect's
-// workbook of 8 December 2026 gives them (LDATSPR-68; his questions are on
+// workbook of 8 December 2026 gives them, with his answers in workbook v0.2
+// of 11 December 2026 (LDATSPR-68; his questions and answers are on
 // LDATSPR-69). This is public organisational metadata with no personal
 // data, so it may be committed: the one exception to "made-up examples
 // only", which still holds for every test.
@@ -11,6 +12,9 @@
 // added by a user is linked to as well as one seeded here. Every code must
 // exist in the seeded lists: a test proves it, and the change fails with a
 // clear error if one doesn't.
+//
+// Business dates are given as YYYY-MM-DD text, which the change turns into
+// the stored form with the helper the API uses (business-dates.js).
 
 function deepFreeze(value) {
   if (value !== null && typeof value === 'object') {
@@ -25,6 +29,11 @@ const LIVESTOCK_INFORMATION = 'Livestock Information Ltd'
 const DDTS = 'Digital, Data and Technology Services'
 const DELIVERY_GROUP = 'Livestock Outcome Delivery Group'
 const IDENTIFIER_SERVICE = 'Livestock Unique Identifier Service'
+const UNIQUE_IDENTIFIERS = 'Livestock Unique Identifiers'
+
+// The day the data architect answered LDATSPR-69 (workbook v0.2): the
+// sample data asset is valid from it, and its custodian is effective from it
+const WORKBOOK_V0_2_DATE = '2026-12-11'
 
 export const startingRecords = deepFreeze({
   // A parent comes before its children
@@ -61,10 +70,17 @@ export const startingRecords = deepFreeze({
     }
   ],
 
-  // "Livestock Unique Identifiers" is not here: the workbook gives it no
-  // classification or retention period, and both are needed to save an
-  // information asset (LDATSPR-69, SQ1)
   informationAssets: [
+    // The data architect gave its classification and retention period in
+    // workbook v0.2 (LDATSPR-69, SQ1)
+    {
+      name: UNIQUE_IDENTIFIERS,
+      securityClassificationCode: 'OFFICIAL',
+      retentionPeriodDescription: '10 years after animal deceased'
+    },
+    // Workbook v0.2 drops the next 2 without saying why. They stay in the
+    // starting records until the data architect confirms they aren't
+    // wanted (decision of 11 December 2026; LDATSPR-69)
     {
       name: 'Livestock Traceability Records',
       securityClassificationCode: 'OFFICIAL',
@@ -102,9 +118,11 @@ export const startingRecords = deepFreeze({
     { name: 'Sheep', languageCode: 'en' }
   ],
 
-  // Added as a Draft with no governance assignments, because there is no
-  // person to assign (LDATSPR-69, SQ2, SQ3): no information asset, custodian,
-  // relationship or dates other than the defaults of any new data asset
+  // Added as a Draft (LDATSPR-69, SQ3) with no governance assignments,
+  // because there is no person to assign. It has no relationship, and no
+  // dates other than its valid from date, the custodian's effective from
+  // date and the defaults of any new data asset. Its custodian has no end
+  // date and isn't withdrawn (SQ2)
   dataAssets: [
     {
       titleName: IDENTIFIER_SERVICE,
@@ -124,6 +142,11 @@ export const startingRecords = deepFreeze({
       categoryCodes: ['BOVINE', 'OVINE'],
       keywordNames: ['Identifiers', 'Cattle', 'Sheep'],
       jurisdictionCodes: ['GB-GBN'],
+      informationAssetName: UNIQUE_IDENTIFIERS,
+      validFromDate: WORKBOOK_V0_2_DATE,
+      custodians: [
+        { organisationName: DDTS, effectiveFromDate: WORKBOOK_V0_2_DATE }
+      ],
       distributions: [
         {
           name: 'Livestock Unique Identifier Service API',

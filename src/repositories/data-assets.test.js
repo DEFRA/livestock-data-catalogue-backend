@@ -160,6 +160,49 @@ describe('#data assets repository', () => {
       .deleteMany({ dataAssetId: stored._id })
   })
 
+  test('LDATSPR-69: a starting record’s details can give an information asset, a valid from date and custodians, in stored form', async () => {
+    const informationAssetId = newId()
+    const organisationId = newId()
+    const custodianId = newId()
+    const validFromDate = new Date('2026-12-11T00:00:00.000Z')
+
+    await addDataAsset(
+      database,
+      {
+        ...draft({
+          titleName: 'Example Starting Record',
+          stewardPersonId: undefined
+        }),
+        details: {
+          informationAssetId,
+          validFromDate,
+          custodians: [
+            {
+              _id: custodianId,
+              organisationId,
+              effectiveFromDate: validFromDate
+            }
+          ]
+        }
+      },
+      { userId: 'system', now: NOW, roleCode: 'SYSTEM' }
+    )
+
+    const stored = await database.db
+      .collection(collectionNames.dataAssets)
+      .findOne({ identifier: 'DA11111' })
+    expect(stored).toMatchObject({
+      informationAssetId,
+      validFromDate,
+      custodians: [
+        { _id: custodianId, organisationId, effectiveFromDate: validFromDate }
+      ]
+    })
+    await database.db
+      .collection(collectionNames.dataAssetChanges)
+      .deleteMany({ dataAssetId: stored._id })
+  })
+
   test.each([
     'publicationStateCode',
     'governanceAssignments',

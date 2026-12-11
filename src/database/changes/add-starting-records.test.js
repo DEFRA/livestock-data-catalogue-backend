@@ -64,6 +64,14 @@ const madeUp = Object.freeze({
       categoryCodes: ['BOVINE', 'OVINE'],
       keywordNames: ['Example Keyword', 'gwlad'],
       jurisdictionCodes: ['GB-GBN'],
+      informationAssetName: 'Example Information Asset',
+      validFromDate: '2026-12-11',
+      custodians: [
+        {
+          organisationName: 'Example Child Body',
+          effectiveFromDate: '2026-12-12'
+        }
+      ],
       distributions: [
         {
           name: 'Example API',
@@ -243,6 +251,7 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
       const [service] = await all('dataServices')
       const keyword = await named('keywords', 'name', 'Example Keyword')
       const welsh = await named('keywords', 'name', 'gwlad')
+      const information = (await all('informationAssets'))[0]
       const [dataAsset] = await all('dataAssets')
       expect(dataAsset).toEqual({
         _id: expect.anything(),
@@ -255,6 +264,15 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
         provenanceDescription: 'Made-up provenance',
         spatialCoverageDescription: 'Made-up region',
         deliveryGroupId: group._id,
+        informationAssetId: information._id,
+        validFromDate: new Date('2026-12-11T00:00:00.000Z'),
+        custodians: [
+          {
+            _id: expect.anything(),
+            organisationId: child._id,
+            effectiveFromDate: new Date('2026-12-12T00:00:00.000Z')
+          }
+        ],
         dataAssetTypeCode: 'MASTER_DATA',
         domainCode: 'ANIMAL',
         lifecycleStateCode: 'ACTIVE',
@@ -390,8 +408,36 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
       expect(child.parentOrganisationId).toEqual(existing.organisations._id)
       const [dataAsset] = await all('dataAssets')
       expect(dataAsset.keywordIds[0]).toEqual(existing.keywords._id)
+      expect(dataAsset.informationAssetId).toEqual(
+        existing.informationAssets._id
+      )
       expect(dataAsset.distributions[0].dataServiceId).toEqual(
         existing.dataServices._id
+      )
+    })
+
+    test('an information asset a user added, with the same name in a different case, is kept unchanged, the data asset links to it, and the log warns', async () => {
+      const added = {
+        _id: newId(),
+        name: 'example INFORMATION asset',
+        securityClassificationCode: 'SECRET',
+        retentionPeriodDescription: 'Kept for 1 year',
+        systemCreatedDateTime: NOW,
+        systemCreatedByUserId: USER_ID,
+        systemUpdatedDateTime: NOW,
+        systemUpdatedByUserId: USER_ID,
+        systemRevisionNumber: 2
+      }
+      await db.collection('informationAssets').insertOne(added)
+      const log = logger()
+
+      await run({ log })
+
+      expect(await all('informationAssets')).toEqual([added])
+      const [dataAsset] = await all('dataAssets')
+      expect(dataAsset.informationAssetId).toEqual(added._id)
+      expect(log.warn).toHaveBeenCalledWith(
+        'The existing information asset "Example Information Asset" was added by a user, not seeded: linking to it'
       )
     })
 
@@ -652,6 +698,36 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
       await expect(run({ records })).rejects.toThrow(
         'A starting record links to a parent that is not there: Example Parent Agency'
       )
+    })
+
+    test('fails with a clear error when the data asset links to an information asset or custodian organisation that is not there', async () => {
+      const [spec] = madeUp.dataAssets
+      const unknownInformationAsset = addStartingRecordsChange({
+        ...madeUp,
+        dataAssets: [{ ...spec, informationAssetName: 'No Such Asset' }]
+      })
+      const unknownCustodian = addStartingRecordsChange({
+        ...madeUp,
+        dataAssets: [
+          {
+            ...spec,
+            custodians: [
+              {
+                organisationName: 'No Such Body',
+                effectiveFromDate: '2026-12-11'
+              }
+            ]
+          }
+        ]
+      })
+
+      await expect(run({ records: unknownInformationAsset })).rejects.toThrow(
+        'A starting record links to a information asset that is not there: No Such Asset'
+      )
+      await expect(run({ records: unknownCustodian })).rejects.toThrow(
+        'A starting record links to a organisation that is not there: No Such Body'
+      )
+      expect(await all('dataAssets')).toEqual([])
     })
   })
 
@@ -963,7 +1039,7 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
         organisations: 3,
         deliveryGroups: 1,
         dataServices: 1,
-        informationAssets: 2,
+        informationAssets: 3,
         keywords: 21,
         dataAssets: 1,
         dataAssetChanges: 1
@@ -982,8 +1058,7 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
         domainCode: 'ANIMAL',
         lifecycleStateCode: 'ACTIVE'
       })
-      expect(dataAsset).not.toHaveProperty('informationAssetId')
-      expect(dataAsset).not.toHaveProperty('custodians')
+      expect(dataAsset).toHaveProperty('informationAssetId')
       expect(dataAsset).not.toHaveProperty('relationships')
       const keywords = await db
         .collection('keywords')
@@ -1013,7 +1088,48 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
       expect(service).not.toHaveProperty('endpointReference')
       expect(
         (await all('informationAssets')).map(({ name }) => name).sort()
-      ).toEqual(['Animal Disease Records', 'Livestock Traceability Records'])
+      ).toEqual([
+        'Animal Disease Records',
+        'Livestock Traceability Records',
+        'Livestock Unique Identifiers'
+      ])
+      const unique = await named(
+        'informationAssets',
+        'name',
+        'Livestock Unique Identifiers'
+      )
+      expect(unique).toMatchObject({
+        securityClassificationCode: 'OFFICIAL',
+        retentionPeriodDescription: '10 years after animal deceased',
+        systemCreatedByUserId: 'system'
+      })
+      expect(dataAsset.informationAssetId).toEqual(unique._id)
+      const ddts = await named(
+        'organisations',
+        'name',
+        'Digital, Data and Technology Services'
+      )
+      expect(dataAsset.validFromDate).toEqual(
+        new Date('2026-12-11T00:00:00.000Z')
+      )
+      expect(dataAsset.custodians).toEqual([
+        {
+          _id: expect.anything(),
+          organisationId: ddts._id,
+          effectiveFromDate: new Date('2026-12-11T00:00:00.000Z')
+        }
+      ])
+    })
+
+    test('are added once: starting twice adds nothing the second time', async () => {
+      await run({ records: addStartingRecords })
+      const first = await counts()
+      const firstDataAssets = await all('dataAssets')
+
+      await run({ records: addStartingRecords, now: LATER })
+
+      expect(await counts()).toEqual(first)
+      expect(await all('dataAssets')).toEqual(firstDataAssets)
     })
   })
 })
