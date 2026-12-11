@@ -581,11 +581,11 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
   })
 
   describe('when something else happens meanwhile', () => {
-    function duplicateKey() {
+    function duplicateKey(field = 'titleName') {
       return new MongoServerError({
         message: 'Example duplicate key',
         code: 11000,
-        keyPattern: { titleName: 1 }
+        keyPattern: { [field]: 1 }
       })
     }
 
@@ -701,6 +701,55 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
         'A starting record could not be added or found: Example Service'
       )
       expect(await all('dataAssets')).toEqual([])
+    })
+
+    test('an information asset that is refused as in use but cannot be found is a failure, not a silent gap', async () => {
+      const insertOne = Collection.prototype.insertOne
+      vi.spyOn(Collection.prototype, 'insertOne').mockImplementation(
+        async function (document, options) {
+          if (this.collectionName === 'informationAssets') {
+            throw duplicateKey('name')
+          }
+          return insertOne.call(this, document, options)
+        }
+      )
+
+      await expect(run()).rejects.toThrow(
+        'A starting record could not be added or found: Example Information Asset'
+      )
+      expect(await all('dataAssets')).toEqual([])
+    })
+
+    test('an information asset another instance added meanwhile with a different classification is kept, not linked to, and the data asset is still added', async () => {
+      const competing = {
+        _id: newId(),
+        name: 'example information asset',
+        securityClassificationCode: 'SECRET',
+        retentionPeriodDescription: 'Kept for 5 years',
+        ...createdAndUpdated
+      }
+      const insertOne = Collection.prototype.insertOne
+      let added = false
+      vi.spyOn(Collection.prototype, 'insertOne').mockImplementation(
+        async function (document, options) {
+          if (this.collectionName === 'informationAssets' && !added) {
+            added = true
+            await insertOne.call(this, competing)
+          }
+          return insertOne.call(this, document, options)
+        }
+      )
+      const log = logger()
+
+      await run({ log })
+
+      expect(await all('informationAssets')).toEqual([competing])
+      const [dataAsset] = await all('dataAssets')
+      expect(dataAsset).not.toHaveProperty('informationAssetId')
+      expect(dataAsset.custodians).toHaveLength(1)
+      expect(log.warn).toHaveBeenCalledWith(
+        'The existing information asset "Example Information Asset" has a different security classification or retention period from the starting record: the starting data asset is not linked to it'
+      )
     })
 
     test('fails when no data asset identifier is left, adding no data asset', async () => {
