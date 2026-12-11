@@ -72,8 +72,9 @@ describe('#the starting data asset, with no Data Steward (LDATSPR-68)', () => {
     await stopDataAssetServer(server)
   })
 
-  function read(as = users.administrator) {
-    return send({ ...READ, url: `/v1/data-assets/${IDENTIFIER}`, as })
+  function read(as = users.administrator, include) {
+    const query = include ? `?include=${include}` : ''
+    return send({ ...READ, url: `/v1/data-assets/${IDENTIFIER}${query}`, as })
   }
 
   function patch(as, ifMatch, members) {
@@ -99,6 +100,67 @@ describe('#the starting data asset, with no Data Steward (LDATSPR-68)', () => {
     )
     expect(data.relationships.publicationState.data.id).toBe('DRAFT')
     expect(data.relationships).not.toHaveProperty('governanceAssignments')
+  })
+
+  test('is linked to the information asset "Livestock Unique Identifiers", which has OFFICIAL and its retention period (SQ1)', async () => {
+    const { data } = bodyOf(await read())
+    const information = await server.db
+      .collection(collectionNames.informationAssets)
+      .findOne({ name: 'Livestock Unique Identifiers' })
+
+    expect(data.relationships.informationAsset.data).toEqual({
+      type: 'informationAssets',
+      id: information._id.toHexString()
+    })
+    expect(information).toMatchObject({
+      securityClassificationCode: 'OFFICIAL',
+      retentionPeriodDescription: '10 years after animal deceased'
+    })
+  })
+
+  test('has one custodian, Digital, Data and Technology Services, effective from 11 December 2026 with no end, which is current (SQ2)', async () => {
+    const response = await read(users.administrator, 'custodians')
+    const body = bodyOf(response)
+    const ddts = await server.db
+      .collection(collectionNames.organisations)
+      .findOne({ name: 'Digital, Data and Technology Services' })
+
+    expect(response.statusCode).toBe(200)
+    await expectResponseToMatchOpenApi(response, READ)
+    expect(body.data.relationships.custodians.data).toHaveLength(1)
+    expect(body.included).toEqual([
+      expect.objectContaining({
+        type: 'dataAssetCustodians',
+        attributes: {
+          effectiveFromDate: '2026-12-11',
+          withdrawnFlag: false
+        },
+        relationships: {
+          organisation: {
+            data: { type: 'organisations', id: ddts._id.toHexString() }
+          }
+        }
+      })
+    ])
+    const checks = await send({
+      ...publicationOperations.readChecks,
+      url: addressOf(IDENTIFIER, 'publication-checks'),
+      as: users.administrator
+    })
+    const { attributes } = bodyOf(checks).data
+    expect(JSON.stringify(attributes.recommendations)).not.toContain(
+      'DATA_CUSTODIAN_RECOMMENDED'
+    )
+    expect(JSON.stringify(attributes.outstandingChecks)).not.toContain(
+      'INFORMATION_ASSET_REQUIRED'
+    )
+  })
+
+  test('is valid from 11 December 2026, and is still a Draft (SQ3)', async () => {
+    const { data } = bodyOf(await read())
+
+    expect(data.attributes.validFromDate).toBe('2026-12-11')
+    expect(data.relationships.publicationState.data.id).toBe('DRAFT')
   })
 
   test('a catalogue administrator can manage it: it is theirs to change, publish, assign and delete', async () => {

@@ -64,6 +64,14 @@ const madeUp = Object.freeze({
       categoryCodes: ['BOVINE', 'OVINE'],
       keywordNames: ['Example Keyword', 'gwlad'],
       jurisdictionCodes: ['GB-GBN'],
+      informationAssetName: 'Example Information Asset',
+      validFromDate: '2026-12-11',
+      custodians: [
+        {
+          organisationName: 'Example Child Body',
+          effectiveFromDate: '2026-12-12'
+        }
+      ],
       distributions: [
         {
           name: 'Example API',
@@ -243,6 +251,7 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
       const [service] = await all('dataServices')
       const keyword = await named('keywords', 'name', 'Example Keyword')
       const welsh = await named('keywords', 'name', 'gwlad')
+      const information = (await all('informationAssets'))[0]
       const [dataAsset] = await all('dataAssets')
       expect(dataAsset).toEqual({
         _id: expect.anything(),
@@ -255,6 +264,15 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
         provenanceDescription: 'Made-up provenance',
         spatialCoverageDescription: 'Made-up region',
         deliveryGroupId: group._id,
+        informationAssetId: information._id,
+        validFromDate: new Date('2026-12-11T00:00:00.000Z'),
+        custodians: [
+          {
+            _id: expect.anything(),
+            organisationId: child._id,
+            effectiveFromDate: new Date('2026-12-12T00:00:00.000Z')
+          }
+        ],
         dataAssetTypeCode: 'MASTER_DATA',
         domainCode: 'ANIMAL',
         lifecycleStateCode: 'ACTIVE',
@@ -331,7 +349,7 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
   })
 
   describe('never changes a record that exists, and links to it', () => {
-    test('an organisation, delivery group, data service, information asset and keyword with the same name in a different case are kept unchanged, and linked to', async () => {
+    test('an organisation, delivery group, data service and keyword with the same name in a different case are kept unchanged, and linked to', async () => {
       const existing = {
         organisations: {
           _id: newId(),
@@ -359,17 +377,6 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
           systemUpdatedDateTime: NOW,
           systemUpdatedByUserId: USER_ID,
           systemRevisionNumber: 2
-        },
-        informationAssets: {
-          _id: newId(),
-          name: 'example information asset',
-          securityClassificationCode: 'SECRET',
-          retentionPeriodDescription: 'Kept for 1 year',
-          systemCreatedDateTime: NOW,
-          systemCreatedByUserId: USER_ID,
-          systemUpdatedDateTime: NOW,
-          systemUpdatedByUserId: USER_ID,
-          systemRevisionNumber: 1
         }
       }
       for (const [collectionName, document] of Object.entries(existing)) {
@@ -394,6 +401,71 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
         existing.dataServices._id
       )
     })
+
+    // The starting record's classification and retention period decide how
+    // the data is handled, so only a record with the same ones is linked to
+    function userAddedInformationAsset(values) {
+      return {
+        _id: newId(),
+        name: 'example INFORMATION asset',
+        securityClassificationCode: 'OFFICIAL',
+        retentionPeriodDescription: 'Kept for 5 years',
+        ...values,
+        systemCreatedDateTime: NOW,
+        systemCreatedByUserId: USER_ID,
+        systemUpdatedDateTime: NOW,
+        systemUpdatedByUserId: USER_ID,
+        systemRevisionNumber: 2
+      }
+    }
+
+    test('an information asset a user added, with the same name in a different case and the same classification and retention period, is kept unchanged, the data asset links to it, and the log warns', async () => {
+      const added = userAddedInformationAsset()
+      await db.collection('informationAssets').insertOne(added)
+      const log = logger()
+
+      await run({ log })
+
+      expect(await all('informationAssets')).toEqual([added])
+      const [dataAsset] = await all('dataAssets')
+      expect(dataAsset.informationAssetId).toEqual(added._id)
+      expect(log.warn).toHaveBeenCalledWith(
+        'The existing information asset "Example Information Asset" was added by a user, not seeded: linking to it'
+      )
+    })
+
+    test.each([
+      ['classification', { securityClassificationCode: 'SECRET' }],
+      ['retention period', { retentionPeriodDescription: 'Kept for 1 year' }]
+    ])(
+      'an information asset a user added with the same name and a different %s is kept unchanged and not linked to, the log warns without saying who added it or its values, and the data asset is still added',
+      async (_difference, values) => {
+        const added = userAddedInformationAsset(values)
+        await db.collection('informationAssets').insertOne(added)
+        const log = logger()
+
+        await run({ log })
+
+        expect(await all('informationAssets')).toEqual([added])
+        const [dataAsset] = await all('dataAssets')
+        expect(dataAsset).not.toHaveProperty('informationAssetId')
+        expect(dataAsset.validFromDate).toEqual(
+          new Date('2026-12-11T00:00:00.000Z')
+        )
+        expect(dataAsset.custodians).toHaveLength(1)
+        expect(log.warn).toHaveBeenCalledTimes(1)
+        expect(log.warn).toHaveBeenCalledWith(
+          'The existing information asset "Example Information Asset" has a different security classification or retention period from the starting record: the starting data asset is not linked to it'
+        )
+        const logged = JSON.stringify([
+          log.info.mock.calls,
+          log.warn.mock.calls
+        ])
+        expect(logged).not.toContain(USER_ID)
+        expect(logged).not.toContain('SECRET')
+        expect(logged).not.toContain('Kept for 1 year')
+      }
+    )
 
     test('a delivery group a user added is kept, and the data asset links to it', async () => {
       const child = {
@@ -509,11 +581,11 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
   })
 
   describe('when something else happens meanwhile', () => {
-    function duplicateKey() {
+    function duplicateKey(field = 'titleName') {
       return new MongoServerError({
         message: 'Example duplicate key',
         code: 11000,
-        keyPattern: { titleName: 1 }
+        keyPattern: { [field]: 1 }
       })
     }
 
@@ -560,7 +632,7 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
         {
           name: 'example information asset',
           securityClassificationCode: 'OFFICIAL',
-          retentionPeriodDescription: 'Kept for 2 years',
+          retentionPeriodDescription: 'Kept for 5 years',
           ...createdAndUpdated
         }
       ],
@@ -631,6 +703,55 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
       expect(await all('dataAssets')).toEqual([])
     })
 
+    test('an information asset that is refused as in use but cannot be found is a failure, not a silent gap', async () => {
+      const insertOne = Collection.prototype.insertOne
+      vi.spyOn(Collection.prototype, 'insertOne').mockImplementation(
+        async function (document, options) {
+          if (this.collectionName === 'informationAssets') {
+            throw duplicateKey('name')
+          }
+          return insertOne.call(this, document, options)
+        }
+      )
+
+      await expect(run()).rejects.toThrow(
+        'A starting record could not be added or found: Example Information Asset'
+      )
+      expect(await all('dataAssets')).toEqual([])
+    })
+
+    test('an information asset another instance added meanwhile with a different classification is kept, not linked to, and the data asset is still added', async () => {
+      const competing = {
+        _id: newId(),
+        name: 'example information asset',
+        securityClassificationCode: 'SECRET',
+        retentionPeriodDescription: 'Kept for 5 years',
+        ...createdAndUpdated
+      }
+      const insertOne = Collection.prototype.insertOne
+      let added = false
+      vi.spyOn(Collection.prototype, 'insertOne').mockImplementation(
+        async function (document, options) {
+          if (this.collectionName === 'informationAssets' && !added) {
+            added = true
+            await insertOne.call(this, competing)
+          }
+          return insertOne.call(this, document, options)
+        }
+      )
+      const log = logger()
+
+      await run({ log })
+
+      expect(await all('informationAssets')).toEqual([competing])
+      const [dataAsset] = await all('dataAssets')
+      expect(dataAsset).not.toHaveProperty('informationAssetId')
+      expect(dataAsset.custodians).toHaveLength(1)
+      expect(log.warn).toHaveBeenCalledWith(
+        'The existing information asset "Example Information Asset" has a different security classification or retention period from the starting record: the starting data asset is not linked to it'
+      )
+    })
+
     test('fails when no data asset identifier is left, adding no data asset', async () => {
       await db
         .collection('identifierSequences')
@@ -650,8 +771,38 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
       })
 
       await expect(run({ records })).rejects.toThrow(
-        'A starting record links to a parent that is not there: Example Parent Agency'
+        'A starting record links to a missing parent: Example Parent Agency'
       )
+    })
+
+    test('fails with a clear error when the data asset links to an information asset or custodian organisation that is not there', async () => {
+      const [spec] = madeUp.dataAssets
+      const unknownInformationAsset = addStartingRecordsChange({
+        ...madeUp,
+        dataAssets: [{ ...spec, informationAssetName: 'No Such Asset' }]
+      })
+      const unknownCustodian = addStartingRecordsChange({
+        ...madeUp,
+        dataAssets: [
+          {
+            ...spec,
+            custodians: [
+              {
+                organisationName: 'No Such Body',
+                effectiveFromDate: '2026-12-11'
+              }
+            ]
+          }
+        ]
+      })
+
+      await expect(run({ records: unknownInformationAsset })).rejects.toThrow(
+        'A starting record links to a missing information asset: No Such Asset'
+      )
+      await expect(run({ records: unknownCustodian })).rejects.toThrow(
+        'A starting record links to a missing organisation: No Such Body'
+      )
+      expect(await all('dataAssets')).toEqual([])
     })
   })
 
@@ -688,8 +839,8 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
         'informationAssets',
         {
           name: 'example information asset',
-          securityClassificationCode: 'SECRET',
-          retentionPeriodDescription: 'Kept for 1 year'
+          securityClassificationCode: 'OFFICIAL',
+          retentionPeriodDescription: 'Kept for 5 years'
         },
         'information asset "Example Information Asset"'
       ]
@@ -963,7 +1114,7 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
         organisations: 3,
         deliveryGroups: 1,
         dataServices: 1,
-        informationAssets: 2,
+        informationAssets: 3,
         keywords: 21,
         dataAssets: 1,
         dataAssetChanges: 1
@@ -982,8 +1133,7 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
         domainCode: 'ANIMAL',
         lifecycleStateCode: 'ACTIVE'
       })
-      expect(dataAsset).not.toHaveProperty('informationAssetId')
-      expect(dataAsset).not.toHaveProperty('custodians')
+      expect(dataAsset).toHaveProperty('informationAssetId')
       expect(dataAsset).not.toHaveProperty('relationships')
       const keywords = await db
         .collection('keywords')
@@ -1013,7 +1163,48 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
       expect(service).not.toHaveProperty('endpointReference')
       expect(
         (await all('informationAssets')).map(({ name }) => name).sort()
-      ).toEqual(['Animal Disease Records', 'Livestock Traceability Records'])
+      ).toEqual([
+        'Animal Disease Records',
+        'Livestock Traceability Records',
+        'Livestock Unique Identifiers'
+      ])
+      const unique = await named(
+        'informationAssets',
+        'name',
+        'Livestock Unique Identifiers'
+      )
+      expect(unique).toMatchObject({
+        securityClassificationCode: 'OFFICIAL',
+        retentionPeriodDescription: '10 years after animal deceased',
+        systemCreatedByUserId: 'system'
+      })
+      expect(dataAsset.informationAssetId).toEqual(unique._id)
+      const ddts = await named(
+        'organisations',
+        'name',
+        'Digital, Data and Technology Services'
+      )
+      expect(dataAsset.validFromDate).toEqual(
+        new Date('2026-12-11T00:00:00.000Z')
+      )
+      expect(dataAsset.custodians).toEqual([
+        {
+          _id: expect.anything(),
+          organisationId: ddts._id,
+          effectiveFromDate: new Date('2026-12-11T00:00:00.000Z')
+        }
+      ])
+    })
+
+    test('are added once: starting twice adds nothing the second time', async () => {
+      await run({ records: addStartingRecords })
+      const first = await counts()
+      const firstDataAssets = await all('dataAssets')
+
+      await run({ records: addStartingRecords, now: LATER })
+
+      expect(await counts()).toEqual(first)
+      expect(await all('dataAssets')).toEqual(firstDataAssets)
     })
   })
 })

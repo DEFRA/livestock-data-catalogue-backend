@@ -237,7 +237,7 @@ describe('#setUpDatabase', () => {
         expect.stringMatching(
           /^Applied the one-off data change 2026-12-remove-replaced-categories in \d+ ms$/
         ),
-        'Added the starting records: 3 organisations, 1 deliveryGroups, 1 dataServices, 2 informationAssets, 21 keywords, 1 dataAssets',
+        'Added the starting records: 3 organisations, 1 deliveryGroups, 1 dataServices, 3 informationAssets, 21 keywords, 1 dataAssets',
         expect.stringMatching(
           /^Applied the one-off data change 2026-12-add-starting-records in \d+ ms$/
         ),
@@ -516,7 +516,7 @@ describe('#setUpDatabase', () => {
         organisations: 3,
         deliveryGroups: 1,
         dataServices: 1,
-        informationAssets: 2,
+        informationAssets: 3,
         keywords: 21,
         dataAssets: 1,
         dataAssetChanges: 1,

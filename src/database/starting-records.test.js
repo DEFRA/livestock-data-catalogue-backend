@@ -7,6 +7,7 @@ import {
 import { codesOf } from '#/reference-data/frozen-list.js'
 import { keywordLanguageCodes } from '#/reference-data/internal-codes.js'
 import { referenceValues } from '#/reference-data/reference-values.js'
+import { isRealBusinessDate } from '#/repositories/business-dates.js'
 
 function seededCodes(collectionName) {
   return codesOf(referenceValues[collectionName])
@@ -24,7 +25,7 @@ describe('#the starting records from the data architect (LDATSPR-68)', () => {
     expect(startingRecords.organisations).toHaveLength(3)
     expect(startingRecords.deliveryGroups).toHaveLength(1)
     expect(startingRecords.dataServices).toHaveLength(1)
-    expect(startingRecords.informationAssets).toHaveLength(2)
+    expect(startingRecords.informationAssets).toHaveLength(3)
     expect(startingRecords.keywords).toHaveLength(21)
     expect(startingRecords.dataAssets).toHaveLength(1)
   })
@@ -54,10 +55,26 @@ describe('#the starting records from the data architect (LDATSPR-68)', () => {
     ])
   })
 
-  test('has no information asset for the unique identifiers, which the workbook gives no classification or retention period (SQ1)', () => {
-    expect(startingRecords.informationAssets.map(({ name }) => name)).toEqual([
-      'Livestock Traceability Records',
-      'Animal Disease Records'
+  test('gives the unique identifiers their classification and retention period, as workbook v0.2 answers (SQ1)', () => {
+    expect(startingRecords.informationAssets[0]).toEqual({
+      name: 'Livestock Unique Identifiers',
+      securityClassificationCode: 'OFFICIAL',
+      retentionPeriodDescription: '10 years after animal deceased'
+    })
+  })
+
+  test('keeps the 2 information assets workbook v0.2 drops, until the data architect confirms (LDATSPR-69)', () => {
+    expect(startingRecords.informationAssets.slice(1)).toEqual([
+      {
+        name: 'Livestock Traceability Records',
+        securityClassificationCode: 'OFFICIAL',
+        retentionPeriodDescription: '7 years after last movement'
+      },
+      {
+        name: 'Animal Disease Records',
+        securityClassificationCode: 'OFFICIAL_SENSITIVE',
+        retentionPeriodDescription: '10 years after the case is closed'
+      }
     ])
   })
 
@@ -92,9 +109,12 @@ describe('#the starting records from the data architect (LDATSPR-68)', () => {
     ])
   })
 
-  test('gives a Draft data asset no governance, information asset, custodian, relationship or dates', () => {
+  test('gives a Draft data asset an information asset, a valid from date and one custodian, and no governance, relationship or other dates', () => {
     expect(Object.keys(dataAsset).sort()).toEqual(
       [
+        'informationAssetName',
+        'validFromDate',
+        'custodians',
         'titleName',
         'description',
         'organisationName',
@@ -113,6 +133,17 @@ describe('#the starting records from the data architect (LDATSPR-68)', () => {
       ].sort()
     )
     expect(dataAsset.distributions).toHaveLength(1)
+  })
+
+  test('links the data asset to the unique identifiers information asset, valid from 11 December 2026, with the Digital, Data and Technology Services as its one custodian from that day (SQ1, SQ2, SQ3)', () => {
+    expect(dataAsset.informationAssetName).toBe('Livestock Unique Identifiers')
+    expect(dataAsset.validFromDate).toBe('2026-12-11')
+    expect(dataAsset.custodians).toEqual([
+      {
+        organisationName: 'Digital, Data and Technology Services',
+        effectiveFromDate: '2026-12-11'
+      }
+    ])
   })
 
   describe('is consistent', () => {
@@ -189,6 +220,24 @@ describe('#the starting records from the data architect (LDATSPR-68)', () => {
           keywordName
         )
       }
+      expect(
+        startingRecords.informationAssets.map(({ name }) => name)
+      ).toContain(dataAsset.informationAssetName)
+      for (const { organisationName } of dataAsset.custodians) {
+        expect(organisationNames).toContain(organisationName)
+      }
+    })
+
+    test('every date is a real calendar date as YYYY-MM-DD, and no custodian repeats an organisation from the same date', () => {
+      expect(isRealBusinessDate(dataAsset.validFromDate)).toBe(true)
+      for (const { effectiveFromDate } of dataAsset.custodians) {
+        expect(isRealBusinessDate(effectiveFromDate)).toBe(true)
+      }
+      const custodianships = dataAsset.custodians.map(
+        ({ organisationName, effectiveFromDate }) =>
+          `${organisationName} ${effectiveFromDate}`
+      )
+      expect(new Set(custodianships).size).toBe(custodianships.length)
     })
 
     test('no kind of record repeats a name, ignoring case', () => {
@@ -211,5 +260,7 @@ describe('#the starting records from the data architect (LDATSPR-68)', () => {
     expect(Object.isFrozen(startingRecords.organisations[0])).toBe(true)
     expect(Object.isFrozen(dataAsset.distributions[0])).toBe(true)
     expect(Object.isFrozen(dataAsset.categoryCodes)).toBe(true)
+    expect(Object.isFrozen(dataAsset.custodians)).toBe(true)
+    expect(Object.isFrozen(dataAsset.custodians[0])).toBe(true)
   })
 })

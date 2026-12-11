@@ -1,28 +1,24 @@
 import { ReadPreference } from 'mongodb'
 
 import { inOrder } from '#/common/helpers/in-order.js'
+import { assertCodesExist } from '#/database/changes/starting-record-codes.js'
+import {
+  dataAssetDetailsOf,
+  idOrThrow
+} from '#/database/changes/starting-data-asset-details.js'
 import { collectionNames } from '#/database/collection-names.js'
 import { startingRecords } from '#/database/starting-records.js'
 import { identifierAt } from '#/domain/identifiers.js'
-import {
-  securityClassifications,
-  updateFrequencies
-} from '#/reference-data/code-lists.js'
-import { codesOf } from '#/reference-data/frozen-list.js'
-import {
-  keywordLanguageCodes,
-  madeByRoles
-} from '#/reference-data/internal-codes.js'
+import { madeByRoles } from '#/reference-data/internal-codes.js'
 import { todayInLondon } from '#/repositories/business-dates.js'
 import { addDataAsset } from '#/repositories/data-assets.js'
 import { addDataService } from '#/repositories/data-services.js'
 import { addDeliveryGroup } from '#/repositories/delivery-groups.js'
 import { issueNextIdentifierPosition } from '#/repositories/identifier-sequences.js'
-import { idFromText, idToText, newId } from '#/repositories/ids.js'
+import { idToText } from '#/repositories/ids.js'
 import { addInformationAsset } from '#/repositories/information-assets.js'
 import { findOrAddKeyword } from '#/repositories/keywords.js'
 import { addOrganisation } from '#/repositories/organisations.js'
-import { findKnownCodes } from '#/repositories/reference-values.js'
 import { caseInsensitiveQueryOptions } from '#/repositories/query-options.js'
 import { SYSTEM_USER_ID } from '#/repositories/system-attributes.js'
 import { supportsTransactions } from '#/repositories/transactions.js'
@@ -45,109 +41,18 @@ const NAME_FIELD = 'name'
 const TITLE_FIELD = 'titleName'
 const SYSTEM_CHANGE_ROLE = madeByRoles.system
 
-// The codes each reference collection must hold, from every record that
-// uses one: [collection, codes]
-function codesUsedBy(records) {
-  const distributions = records.dataAssets.flatMap(
-    ({ distributions: listed }) => listed
-  )
-  const c = collectionNames
-  const unique = (values) => [...new Set(values)]
-
-  return [
-    [
-      c.organisationTypes,
-      unique(records.organisations.map((o) => o.organisationTypeCode))
-    ],
-    [
-      c.dataAssetTypes,
-      unique(records.dataAssets.map((d) => d.dataAssetTypeCode))
-    ],
-    [c.domains, unique(records.dataAssets.map((d) => d.domainCode))],
-    [
-      c.dataAssetLifecycleStates,
-      unique(records.dataAssets.map((d) => d.lifecycleStateCode))
-    ],
-    [c.categories, unique(records.dataAssets.flatMap((d) => d.categoryCodes))],
-    [
-      c.jurisdictions,
-      unique(records.dataAssets.flatMap((d) => d.jurisdictionCodes))
-    ],
-    [
-      c.distributionTypes,
-      unique(distributions.map((d) => d.distributionTypeCode))
-    ],
-    [c.accessMethods, unique(distributions.map((d) => d.accessMethodCode))],
-    [
-      c.distributionFormats,
-      unique(distributions.map((d) => d.distributionFormatCode))
-    ]
-  ]
-}
-
-// The codes held in code, not in the database
-function codesHeldInCode(records) {
-  return [
-    [
-      'securityClassifications',
-      codesOf(securityClassifications),
-      records.informationAssets.map((a) => a.securityClassificationCode)
-    ],
-    [
-      'updateFrequencies',
-      codesOf(updateFrequencies),
-      records.dataAssets.map((d) => d.updateFrequencyCode)
-    ],
-    [
-      'keyword languages',
-      keywordLanguageCodes,
-      records.keywords.map((k) => k.languageCode)
-    ]
-  ]
-}
-
-// Fails, before anything is added, with a clear error if a record uses a
-// code the seeded lists don't have
-async function assertCodesExist(db, records) {
-  const missing = []
-
-  for (const [list, known, used] of codesHeldInCode(records)) {
-    for (const code of used.filter((value) => !known.includes(value))) {
-      missing.push(`${list} ${code}`)
-    }
-  }
-
-  const lists = codesUsedBy(records)
-  // From the primary, like every other lookup in this change: the reference
-  // lists were seeded a moment ago, and a secondary may not have them yet
-  const found = await Promise.all(
-    lists.map(([collectionName, codes]) =>
-      findKnownCodes(db, collectionName, codes, { fromPrimary: true })
-    )
-  )
-  lists.forEach(([collectionName, codes], position) => {
-    for (const code of codes.filter(
-      (value) => !found[position].includes(value)
-    )) {
-      missing.push(`${collectionName} ${code}`)
-    }
-  })
-
-  if (missing.length > 0) {
-    throw new Error(
-      `The starting records use codes that are not in the seeded lists: ${missing.join(', ')}`
-    )
-  }
-}
-
-// The internal ID, as text, and who created the record of this kind with
-// this name, ignoring case, or `null`. From the primary, so a record added a
-// moment ago is found
-async function findNamed(db, collectionName, field, name) {
+// The internal ID, as text, who created the record of this kind with this
+// name, ignoring case, and any other fields asked for, or `null`. From the
+// primary, so a record added a moment ago is found
+async function findNamed(db, collectionName, field, name, extraFields = []) {
   const document = await db.collection(collectionName).findOne(
     { [field]: name },
     caseInsensitiveQueryOptions({
-      projection: { _id: 1, systemCreatedByUserId: 1 },
+      projection: {
+        _id: 1,
+        systemCreatedByUserId: 1,
+        ...Object.fromEntries(extraFields.map((extra) => [extra, 1]))
+      },
       readPreference: ReadPreference.PRIMARY
     })
   )
@@ -156,7 +61,8 @@ async function findNamed(db, collectionName, field, name) {
     ? null
     : {
         id: idToText(document._id),
-        createdByUserId: document.systemCreatedByUserId
+        createdByUserId: document.systemCreatedByUserId,
+        document
       }
 }
 
@@ -219,16 +125,6 @@ async function findOrAdd(context, collectionName, field, name, add) {
 
 function systemChange({ now }) {
   return { userId: SYSTEM_USER_ID, now }
-}
-
-function idOrThrow(ids, name, kind) {
-  const id = ids.get(name)
-  if (id === undefined) {
-    throw new Error(
-      `A starting record links to a ${kind} that is not there: ${name}`
-    )
-  }
-  return id
 }
 
 // Records of a kind that don't depend on each other are added together,
@@ -323,24 +219,71 @@ function addDataServices(context, records) {
   )
 }
 
-async function addInformationAssets(context, records) {
-  await Promise.all(
-    records.map((fields) =>
-      findOrAdd(
-        context,
-        collectionNames.informationAssets,
-        NAME_FIELD,
-        fields.name,
-        async () => {
-          const result = await addInformationAsset(
-            context.db,
-            fields,
-            systemChange(context)
-          )
-          return result.added ? result.informationAsset.id : null
-        }
-      )
+// The fields of an information asset that must match the starting record
+// for the starting data asset to link to it
+const INFORMATION_ASSET_FIELDS = Object.freeze([
+  'securityClassificationCode',
+  'retentionPeriodDescription'
+])
+
+// An information asset that exists is linked to only if its security
+// classification and retention period are the starting record's: they decide
+// how the data is handled, so a record a user added with other values is
+// never linked to by the service. It isn't changed, and start-up doesn't
+// fail. The log names only the starting record's public name, never who
+// added the other or its values. `null` is "don't link"
+function informationAssetToLinkTo(context, fields, existing) {
+  const matches = INFORMATION_ASSET_FIELDS.every(
+    (field) => existing.document[field] === fields[field]
+  )
+  if (!matches) {
+    context.logger.warn(
+      `The existing information asset "${fields.name}" has a different security classification or retention period from the starting record: the starting data asset is not linked to it`
     )
+    return null
+  }
+
+  logExisting(context, collectionNames.informationAssets, fields.name, existing)
+  return existing.id
+}
+
+async function addOrFindInformationAsset(context, fields) {
+  const { db } = context
+  const find = () =>
+    findNamed(
+      db,
+      collectionNames.informationAssets,
+      NAME_FIELD,
+      fields.name,
+      INFORMATION_ASSET_FIELDS
+    )
+
+  const existing = await find()
+  if (existing !== null) {
+    return informationAssetToLinkTo(context, fields, existing)
+  }
+
+  const result = await addInformationAsset(db, fields, systemChange(context))
+  if (result.added) {
+    countAdded(context, collectionNames.informationAssets)
+    return result.informationAsset.id
+  }
+
+  // Its name was taken meanwhile: the record that took it is used
+  const takenMeanwhile = await find()
+  if (takenMeanwhile === null) {
+    throw new Error(
+      `A starting record could not be added or found: ${fields.name}`
+    )
+  }
+  return informationAssetToLinkTo(context, fields, takenMeanwhile)
+}
+
+function addInformationAssets(context, records) {
+  return addAll(
+    records,
+    ({ name }) => name,
+    (fields) => addOrFindInformationAsset(context, fields)
   )
 }
 
@@ -380,18 +323,6 @@ function addKeywords(context, records) {
   )
 }
 
-function distributionOf(distribution, dataServiceIds) {
-  const { dataServiceName, ...fields } = distribution
-
-  return {
-    _id: newId(),
-    ...fields,
-    dataServiceId: idFromText(
-      idOrThrow(dataServiceIds, dataServiceName, 'data service')
-    )
-  }
-}
-
 // A Draft with no governance assignments, because there is no person to
 // assign, through the same repository as the API, so its identifier comes
 // from the sequence, its search words and defaults are made as the API
@@ -417,15 +348,7 @@ async function addDataAssetRecord(context, spec, links) {
     throw new Error('No data asset identifier is left for a starting record')
   }
 
-  const {
-    titleName,
-    description,
-    organisationName,
-    deliveryGroupName,
-    keywordNames,
-    distributions,
-    ...details
-  } = spec
+  const { titleName, description, organisationName, ...rest } = spec
   const database = {
     db,
     client: db.client,
@@ -445,19 +368,8 @@ async function addDataAssetRecord(context, spec, links) {
         'organisation'
       ),
       today: todayInLondon(now),
-      keywordNames,
-      details: {
-        ...details,
-        deliveryGroupId: idFromText(
-          idOrThrow(links.deliveryGroupIds, deliveryGroupName, 'delivery group')
-        ),
-        keywordIds: keywordNames.map((name) =>
-          idFromText(idOrThrow(links.keywordIds, name, 'keyword'))
-        ),
-        distributions: distributions.map((distribution) =>
-          distributionOf(distribution, links.dataServiceIds)
-        )
-      }
+      keywordNames: rest.keywordNames,
+      details: dataAssetDetailsOf(rest, links)
     },
     { userId: SYSTEM_USER_ID, now, roleCode: SYSTEM_CHANGE_ROLE }
   )
@@ -521,7 +433,10 @@ export function addStartingRecordsChange(records) {
         context,
         records.dataServices
       )
-      await addInformationAssets(context, records.informationAssets)
+      const informationAssetIds = await addInformationAssets(
+        context,
+        records.informationAssets
+      )
       const keywordIds = await addKeywords(context, records.keywords)
 
       // One at a time, in order: each takes the next identifier
@@ -530,6 +445,7 @@ export function addStartingRecordsChange(records) {
           organisationIds,
           deliveryGroupIds,
           dataServiceIds,
+          informationAssetIds,
           keywordIds
         })
       )
