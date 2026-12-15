@@ -22,7 +22,7 @@ function change(name, run = vi.fn().mockResolvedValue(undefined)) {
   return { name, run }
 }
 
-describe('#one-off data changes (ADR 0008)', () => {
+describe('#one-off data changes', () => {
   let testDatabase
   let db
 

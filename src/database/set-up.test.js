@@ -328,7 +328,7 @@ describe('#setUpDatabase', () => {
     })
   })
 
-  describe('one-off data changes (ADR 0008)', () => {
+  describe('one-off data changes', () => {
     let testDatabase
 
     beforeEach(async () => {

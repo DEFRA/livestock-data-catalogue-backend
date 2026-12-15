@@ -98,7 +98,7 @@ describe('#the starting data asset, with no Data Steward (LDATSPR-68)', () => {
     expect(data.relationships).not.toHaveProperty('governanceAssignments')
   })
 
-  test('is linked to the information asset "Livestock Unique Identifiers", which has OFFICIAL and its retention period (SQ1)', async () => {
+  test('is linked to the information asset "Livestock Unique Identifiers", which has OFFICIAL and its retention period', async () => {
     const { data } = bodyOf(await read())
     const information = await server.db
       .collection(collectionNames.informationAssets)
@@ -114,7 +114,7 @@ describe('#the starting data asset, with no Data Steward (LDATSPR-68)', () => {
     })
   })
 
-  test('has one custodian, Digital, Data and Technology Services, effective from 11 December 2026 with no end, which is current (SQ2)', async () => {
+  test('has one custodian, Digital, Data and Technology Services, effective from 11 December 2026 with no end, which is current', async () => {
     const response = await read(users.administrator, 'custodians')
     const body = bodyOf(response)
     const ddts = await server.db
@@ -152,7 +152,7 @@ describe('#the starting data asset, with no Data Steward (LDATSPR-68)', () => {
     )
   })
 
-  test('is valid from 11 December 2026, and is still a Draft (SQ3)', async () => {
+  test('is valid from 11 December 2026, and is still a Draft', async () => {
     const { data } = bodyOf(await read())
 
     expect(data.attributes.validFromDate).toBe('2026-12-11')
