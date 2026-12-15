@@ -1,6 +1,6 @@
 {
   "name": "livestock-data-catalogue-backend",
-  "version": "0.20.1",
+  "version": "0.20.2",
   "description": "livestock-data-catalogue-backend",
   "main": "src/index.js",
   "type": "module",

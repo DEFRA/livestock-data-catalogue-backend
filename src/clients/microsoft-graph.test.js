@@ -475,6 +475,22 @@ describe('#createMicrosoftGraphClient', () => {
       expect(forgetGraphToken).toHaveBeenCalledWith(firstCaller)
     })
 
+    test("still forgets the caller's Graph token when the refusal's body can't be discarded", async () => {
+      globalThis.fetchMock.mockResponse(() => {
+        const response = new Response(new ReadableStream(), { status: 401 })
+        response.body.getReader()
+        return response
+      })
+
+      await expect(
+        graphClient().findUser(firstCaller, ownerId)
+      ).rejects.toMatchObject({
+        code: directoryFailures.graphRefused,
+        status: 401
+      })
+      expect(forgetGraphToken).toHaveBeenCalledWith(firstCaller)
+    })
+
     test('fails when a list of users is answered with 404', async () => {
       globalThis.fetchMock.mockResponse({ status: 404, body: '' })
 

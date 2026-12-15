@@ -40,10 +40,13 @@ export function positionOf(identifier) {
     throw new TypeError('Not a data asset identifier')
   }
 
-  return [...identifier.slice(PREFIX.length)].reduce(
-    (position, character) => position * BASE + ALPHABET.indexOf(character),
-    0
-  )
+  let position = 0
+
+  for (const character of identifier.slice(PREFIX.length)) {
+    position = position * BASE + ALPHABET.indexOf(character)
+  }
+
+  return position
 }
 
 export function identifierAfter(identifier) {
