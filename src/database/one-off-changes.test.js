@@ -22,15 +22,13 @@ function change(name, run = vi.fn().mockResolvedValue(undefined)) {
   return { name, run }
 }
 
-describe('#one-off data changes (ADR 0008)', () => {
+describe('#one-off data changes', () => {
   let testDatabase
   let db
 
   beforeAll(async () => {
     testDatabase = await connectToTestDatabase()
     db = testDatabase.db
-    // Every collection, with its validator and indexes, and no one-off
-    // changes of its own
     await setUpDatabase({
       db,
       locker: new LockManager(db.collection('mongo-locks')),
@@ -59,7 +57,6 @@ describe('#one-off data changes (ADR 0008)', () => {
       .toArray()
   }
 
-  // A clock that gives each reading from a list, then the last one
   function clockOf(...readings) {
     let next = 0
     return () => readings[Math.min(next++, readings.length - 1)]
@@ -118,7 +115,6 @@ describe('#one-off data changes (ADR 0008)', () => {
     )
     const logger = silentLogger()
 
-    // Read before and after each change
     await apply([first, second], {
       logger,
       clock: clockOf(1000, 1120, 1120, 1620)

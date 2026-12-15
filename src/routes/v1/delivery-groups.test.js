@@ -19,8 +19,6 @@ import {
 
 const JSON_API = 'application/vnd.api+json'
 const NO_STORE = 'no-store'
-// High enough that this file's changes never reach the rate limit, which
-// has its own test below
 const CHANGES_PER_MINUTE_FOR_TESTS = '10000'
 const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/
 const UUID_TEXT =
@@ -42,13 +40,10 @@ const CHANGE = {
   path: '/v1/delivery-groups/{deliveryGroupId}'
 }
 
-// Users who can't create or change delivery groups, though they can read
-// them
 const NOT_ADMINISTRATORS = [
   ['a catalogue user', [roles.catalogueUser]],
   ['a data steward', [roles.dataSteward]]
 ]
-// Users with no catalogue role, who can do nothing
 const NO_CATALOGUE_ROLE = [
   ['no catalogue role', []],
   ['only the DataOwner role', [roles.dataOwner]]
@@ -74,7 +69,6 @@ function organisationLinkage(id) {
   return { data: { type: 'organisations', id } }
 }
 
-// A new delivery group's `data`, in an organisation
 function newDeliveryGroup(attributes, organisationId) {
   return {
     type: 'deliveryGroups',
@@ -108,7 +102,6 @@ async function stopServer(server) {
 
 describe('#delivery groups', () => {
   let server
-  // The organisation most tests create delivery groups in
   let organisation
 
   beforeAll(async () => {
@@ -203,8 +196,6 @@ describe('#delivery groups', () => {
     })
   }
 
-  // A change to a delivery group, with the If-Match its last read gave,
-  // unless the test sends its own headers
   function change(deliveryGroup, members, options = {}) {
     return send({
       method: 'PATCH',
@@ -219,8 +210,6 @@ describe('#delivery groups', () => {
     })
   }
 
-  // Creates a delivery group, checking it was created, and gives the
-  // resource
   async function createDeliveryGroup(
     name,
     { description, organisationId = organisation.id } = {}
@@ -1436,7 +1425,6 @@ describe('#delivery groups', () => {
         url: addressOf(deliveryGroup.id)
       })
 
-      // DELETE isn't in the OpenAPI document, so its 404 is the shared one
       expect(response.statusCode).toBe(404)
       await expectErrorToMatchOpenApi(response, 'NotFound')
       expect(await currentOf(deliveryGroup)).toEqual(deliveryGroup)
@@ -1510,7 +1498,6 @@ describe('#delivery groups logs', () => {
   let lines
   let organisationId
 
-  // Captures what the service writes to stdout, as CDP's log sidecar reads it
   function captureLogLines() {
     const captured = []
     vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
@@ -1623,8 +1610,6 @@ describe('#delivery groups logs', () => {
         deliveryGroup: { id: deliveryGroup.id }
       })
     ])
-    // BQ25 allows a user's Entra Object ID in security events only: who
-    // created it is in the record, and in the audit event
     expect(created[0]).not.toHaveProperty('user')
     expect(lines.join('\n')).not.toMatch(/Private Looking|Private looking/)
   })

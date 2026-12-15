@@ -3,10 +3,6 @@ import { Long } from 'mongodb'
 import { collectionNames } from '#/database/collection-names.js'
 import { newId } from '#/repositories/ids.js'
 
-// Made-up documents that every validator accepts, one for each collection,
-// with every optional field filled in so each field's type is checked. Each
-// call gives a new `_id`. No real people or catalogue data.
-
 const SAVED_AT = new Date('2026-11-01T09:00:00.000Z')
 const EXAMPLE_USER_ID = 'aaaaaaaa-1111-4111-8111-111111111111'
 const EXAMPLE_ENTRA_OBJECT_ID = 'cccccccc-3333-4333-8333-333333333333'
@@ -220,11 +216,6 @@ const builders = {
   })
 }
 
-/**
- * A new made-up document that the collection's validator accepts.
- * @param {string} collectionName
- * @returns {object}
- */
 export function validDocument(collectionName) {
   return builders[collectionName]()
 }

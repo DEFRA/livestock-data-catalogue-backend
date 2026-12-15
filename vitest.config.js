@@ -6,9 +6,6 @@ export default defineConfig({
     environment: 'node',
     clearMocks: true,
     fileParallelism: false,
-    // The service refuses to start without ENVIRONMENT (BD18). Metrics go
-    // to the console, as `npm run dev` sends them, rather than looking for
-    // CloudWatch's agent, which a test run doesn't have
     env: { ENVIRONMENT: 'local', AWS_EMF_ENVIRONMENT: 'Local' },
     coverage: {
       provider: 'v8',
@@ -16,7 +13,6 @@ export default defineConfig({
       reporter: ['text', 'lcov'],
       include: ['src/**/*.js'],
       exclude: [...configDefaults.exclude, 'coverage'],
-      // Defra's minimum: coverage never drops below 90% (TODO-PLAN 3.3)
       thresholds: {
         statements: 90,
         branches: 90,

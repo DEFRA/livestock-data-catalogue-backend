@@ -65,9 +65,6 @@ function newDataAsset(organisationId, attributes = {}, data = {}) {
   }
 }
 
-// An error MongoDB gives when it can't say whether a commit was saved
-// MongoDB's code for an operation that ran out of time, after which the
-// driver stops retrying a commit
 const MAX_TIME_MS_EXPIRED = 50
 
 function unknownCommitOutcome() {
@@ -833,7 +830,6 @@ describe('#data assets: create and delete', () => {
       const response = await remove(users.steward, id)
 
       expect(response.statusCode).toBe(204)
-      // The delete freed the lock
       const freed = await server.locker.lock(`data-asset-identifier:${id}`)
       expect(freed).toBeTruthy()
       await freed.free()
@@ -919,8 +915,6 @@ describe('#data assets: create and delete', () => {
   })
 
   describe('when MongoDB can’t say whether a commit was saved', () => {
-    // A commit attempt that runs out of time, so MongoDB can't say whether
-    // it was saved: `save` says whether it was
     function commitOutcomeUnknown({ save }) {
       const original = ClientSession.prototype.commitTransaction
       vi.spyOn(ClientSession.prototype, 'commitTransaction').mockImplementation(

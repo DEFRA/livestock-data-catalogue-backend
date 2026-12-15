@@ -43,7 +43,6 @@ describe('#createPeopleDirectory', () => {
     time = 1_000_000
     graph = {
       findUser: vi.fn(),
-      // Knows everyone except number 99, who has left
       findUsers: vi.fn(async (_caller, ids) =>
         ids
           .filter((id) => id !== entraObjectId(99))

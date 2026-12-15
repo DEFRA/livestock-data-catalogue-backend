@@ -26,10 +26,6 @@ import {
   updatedAttributes
 } from '#/database/validators/fields.js'
 
-// A data asset, with its distributions, governance assignments, custodians
-// and relationships embedded (data model, section 3.1)
-
-// A file can be bigger than 2 GB, so a long as well as an int
 const byteSize = { bsonType: ['int', 'long'], minimum: 0 }
 const words = listOf({ bsonType: 'string' })
 

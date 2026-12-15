@@ -25,27 +25,17 @@ export async function createServer() {
   const server = Hapi.server({
     host: config.get('host'),
     port: config.get('port'),
-    // Hapi's debug output is plain text on stderr, outside the ECS logs, and
-    // can hold an error's message. Unexpected errors are logged as ECS JSON
-    // by the json-api plugin instead (threat model T35, T46).
     debug: false,
     routes: {
       validate: {
         options: {
           abortEarly: false
         },
-        // No query parameters unless a route lists them: anything else gets
-        // 400 INVALID_QUERY_PARAMETER, as JSON:API requires. Hapi's default
-        // flat query parser is kept (never `qs` or a custom `query.parser`),
-        // so `filter[a][b]=x` is one parameter with a text value, never an
-        // object (threat model T33).
         query: Joi.object({}),
         failAction
       },
       payload: {
         maxBytes: MAX_PAYLOAD_BYTES,
-        // The json-api plugin refuses any other Content-Type first. This
-        // stops Hapi parsing anything else if that check were ever bypassed.
         allow: [JSON_API_MEDIA_TYPE],
         defaultContentType: JSON_API_MEDIA_TYPE
       },
@@ -55,8 +45,6 @@ export async function createServer() {
           includeSubDomains: true,
           preload: false
         },
-        // Sends `X-XSS-Protection: 0`: OWASP advises turning the browser's
-        // XSS auditor off, as it can itself be abused
         xss: 'disabled',
         noSniff: true,
         xframe: true
@@ -67,19 +55,6 @@ export async function createServer() {
     }
   })
 
-  // Hapi Plugins:
-  // auditing       - audit events for the SOC, on the logs' destination
-  // requestLogger  - automatically logs incoming requests
-  // requestTracing - trace header logging and propagation
-  // secureContext  - loads CA certificates from environment config
-  // pulse          - provides shutdown handlers
-  // mongoDb        - sets up mongo connection pool and attaches to `server` and `request` objects
-  // entraAuth      - validates Microsoft Entra ID access tokens; the default for every route
-  // peopleDirectory - people's names from Microsoft Entra ID, through Microsoft Graph
-  // rateLimiter    - per-user rate limits on the routes that name one
-  // securityHeaders - Content-Security-Policy on every response
-  // jsonApi        - JSON:API content negotiation, error responses and Cache-Control
-  // router         - routes used in the app
   await server.register([
     {
       plugin: auditing,
@@ -114,7 +89,6 @@ export async function createServer() {
     router
   ])
 
-  // Every route, including any a plugin adds, is in place before start-up
   server.ext('onPreStart', () => assertEveryRouteIsProtected(server))
 
   return server

@@ -7,11 +7,6 @@ import { codesOf } from '#/reference-data/frozen-list.js'
 import { keywordLanguageCodes } from '#/reference-data/internal-codes.js'
 import { findKnownCodes } from '#/repositories/reference-values.js'
 
-// The codes the starting records use, and a check that every one is in the
-// seeded lists, for the one-off change `2026-12-add-starting-records`.
-
-// The codes each reference collection must hold, from every record that
-// uses one: [collection, codes]
 function codesUsedBy(records) {
   const distributions = records.dataAssets.flatMap(
     ({ distributions: listed }) => listed
@@ -50,7 +45,6 @@ function codesUsedBy(records) {
   ]
 }
 
-// The codes held in code, not in the database
 function codesHeldInCode(records) {
   return [
     [
@@ -71,13 +65,6 @@ function codesHeldInCode(records) {
   ]
 }
 
-/**
- * Fails, before anything is added, with a clear error if a record uses a
- * code the seeded lists don't have.
- * @param {import('mongodb').Db} db
- * @param {object} records the starting records
- * @returns {Promise<void>}
- */
 export async function assertCodesExist(db, records) {
   const missing = []
 
@@ -88,8 +75,6 @@ export async function assertCodesExist(db, records) {
   }
 
   const lists = codesUsedBy(records)
-  // From the primary, like every other lookup in this change: the reference
-  // lists were seeded a moment ago, and a secondary may not have them yet
   const found = await Promise.all(
     lists.map(([collectionName, codes]) =>
       findKnownCodes(db, collectionName, codes, { fromPrimary: true })

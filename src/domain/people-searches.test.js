@@ -11,7 +11,6 @@ describe('#tidySearchText', () => {
     ["O'Brien-Smith", "O'Brien-Smith"],
     ['O’Brien J.', 'O’Brien J.'],
     ['Jo', 'Jo'],
-    // "e" and a combining acute accent become one "é" (NFC)
     ['Rene\u0301e', 'Renée'],
     ['Zoë 2', 'Zoë 2']
   ])('tidies %j to %j', (sent, text) => {

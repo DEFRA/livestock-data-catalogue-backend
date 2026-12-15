@@ -212,7 +212,6 @@ describe('#config Microsoft Graph settings', () => {
 })
 
 describe('#config start-up checks on the settings', () => {
-  // Safe settings for a CDP environment
   const cdpEnv = {
     ENVIRONMENT: 'dev',
     NODE_ENV: 'production',

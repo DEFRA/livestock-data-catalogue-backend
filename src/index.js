@@ -18,8 +18,5 @@ try {
   await startServer()
 } catch (error) {
   logStartUpFailure(logger, error)
-  // Stops the process with code 1, as an uncaught error does, without
-  // printing the original error: its message and details can hold values
-  // from the database (threat model T35)
   throw new Error('The service failed to start: see the log for why')
 }

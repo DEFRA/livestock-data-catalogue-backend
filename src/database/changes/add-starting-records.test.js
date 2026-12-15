@@ -15,7 +15,6 @@ const NOW = new Date('2026-12-10T09:00:00.000Z')
 const LATER = new Date('2026-12-11T09:00:00.000Z')
 const USER_ID = 'eeeeeeee-5555-4555-8555-555555555555'
 
-// Made-up records of every kind, in the shape of the real ones
 const madeUp = Object.freeze({
   organisations: [
     {
@@ -105,8 +104,6 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
     })
   })
 
-  // Each test starts with the seeded reference lists and an empty
-  // catalogue, with the first identifier still to come
   beforeEach(async () => {
     await Promise.all(
       [
@@ -402,8 +399,6 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
       )
     })
 
-    // The starting record's classification and retention period decide how
-    // the data is handled, so only a record with the same ones is linked to
     function userAddedInformationAsset(values) {
       return {
         _id: newId(),
@@ -600,8 +595,6 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
       systemRevisionNumber: 1
     }
 
-    // What another instance adds a moment before this one's own insert, with
-    // the same name in another case, for each kind of record
     const competingRecords = [
       [
         'an organisation',
@@ -934,8 +927,6 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
       findOne.mockClear()
       await run({ now: LATER })
 
-      // `findOrAddKeyword` looks for each of the 2 keywords once to add
-      // them, and a second time when it already exists, for who added it
       expect(whenAdded).toBe(2)
       expect(keywordLookups()).toBe(4)
     })
@@ -945,7 +936,6 @@ describe('#the one-off change 2026-12-add-starting-records', () => {
       const findOne = Collection.prototype.findOne
       vi.spyOn(Collection.prototype, 'findOne').mockImplementation(
         async function (...args) {
-          // The second read, which asks who created the keyword
           const [, options] = args
           if (
             this.collectionName === 'keywords' &&

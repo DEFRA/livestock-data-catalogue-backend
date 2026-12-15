@@ -21,8 +21,6 @@ import {
 
 const JSON_API = 'application/vnd.api+json'
 const NO_STORE = 'no-store'
-// High enough that this file's changes never reach the rate limit, which
-// has its own test below
 const CHANGES_PER_MINUTE_FOR_TESTS = '10000'
 const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/
 const UUID_TEXT =
@@ -42,12 +40,10 @@ const CREATE = { method: 'POST', path: LIST_ADDRESS }
 const READ = { method: 'GET', path: '/v1/organisations/{organisationId}' }
 const CHANGE = { method: 'PATCH', path: '/v1/organisations/{organisationId}' }
 
-// Users who can't create or change organisations, though they can read them
 const NOT_ADMINISTRATORS = [
   ['a catalogue user', [roles.catalogueUser]],
   ['a data steward', [roles.dataSteward]]
 ]
-// Users with no catalogue role, who can do nothing
 const NO_CATALOGUE_ROLE = [
   ['no catalogue role', []],
   ['only the DataOwner role', [roles.dataOwner]]
@@ -77,7 +73,6 @@ function typeLinkage(code) {
   return { data: { type: 'organisationTypes', id: code } }
 }
 
-// A new organisation's `data`, with its type and, if given, its parent
 function newOrganisation(
   attributes,
   { type = 'EXECUTIVE_AGENCY', parentId } = {}
@@ -177,8 +172,6 @@ describe('#organisations', () => {
     })
   }
 
-  // A change to an organisation, with the If-Match its last read gave,
-  // unless the test sends its own headers
   function change(organisation, members, options = {}) {
     return send({
       method: 'PATCH',
@@ -193,7 +186,6 @@ describe('#organisations', () => {
     })
   }
 
-  // Creates an organisation, checking it was created, and gives the resource
   async function createOrganisation(name, options = {}) {
     const response = await create(newOrganisation({ name }, options))
     expect(response.statusCode, name).toBe(201)
@@ -201,9 +193,6 @@ describe('#organisations', () => {
     return bodyOf(response).data
   }
 
-  // Resolves once a change has found the hierarchy lock held, so a test
-  // knows the change is waiting for it, rather than guessing how long that
-  // takes
   async function untilWaitingForLock() {
     const lockAttempts = vi.spyOn(server.locker, 'lock')
     await vi.waitFor(
@@ -1058,8 +1047,6 @@ describe('#organisations', () => {
     test('refuses a rename with 409 NAME_IN_USE when another save took the name after the check, and saves nothing', async () => {
       await createOrganisation('Other Agency')
       const agency = await createOrganisation('Example Agency')
-      // As if another save took the name between the check and the write:
-      // the name check finds nothing, so only the unique index refuses it
       const collection = server.db.collection(collectionNames.organisations)
       const { countDocuments } = Object.getPrototypeOf(collection)
       vi.spyOn(
@@ -1476,7 +1463,6 @@ describe('#organisations', () => {
         return response
       })
       await waiting
-      // A little longer, to show it keeps waiting rather than giving up
       await wait(100)
       const finishedWhileLocked = finished
       await lock.free()
@@ -1726,7 +1712,6 @@ describe('#organisations', () => {
         url: addressOf(agency.id)
       })
 
-      // DELETE isn't in the OpenAPI document, so its 404 is the shared one
       expect(response.statusCode).toBe(404)
       await expectErrorToMatchOpenApi(response, 'NotFound')
       expect(await currentOf(agency)).toEqual(agency)
@@ -1792,7 +1777,6 @@ describe('#organisations logs', () => {
   let server
   let lines
 
-  // Captures what the service writes to stdout, as CDP's log sidecar reads it
   function captureLogLines() {
     const captured = []
     vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
@@ -1900,8 +1884,6 @@ describe('#organisations logs', () => {
         organisation: { id: agency.id }
       })
     ])
-    // BQ25 allows a user's Entra Object ID in security events only: who
-    // created it is in the record, and in the audit event
     expect(created[0]).not.toHaveProperty('user')
     expect(lines.join('\n')).not.toMatch(/Private Looking|Private looking/)
   })
@@ -1946,7 +1928,6 @@ describe('#organisations logs', () => {
     expect(lines.join('\n')).not.toMatch(/Private Looking Name/)
   })
 
-  // The change waits about 5 seconds for the lock before it gives up
   test('answers 500 when the hierarchy lock stays held, saves nothing, and logs which failure it was', async () => {
     const department = await createAgency('Lock Example Department')
     const agency = await createAgency('Lock Example Agency')

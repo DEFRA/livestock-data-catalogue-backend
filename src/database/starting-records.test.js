@@ -55,7 +55,7 @@ describe('#the starting records from the data architect (LDATSPR-68)', () => {
     ])
   })
 
-  test('gives the unique identifiers their classification and retention period, as workbook v0.2 answers (SQ1)', () => {
+  test('gives the unique identifiers their classification and retention period, as workbook v0.2 answers', () => {
     expect(startingRecords.informationAssets[0]).toEqual({
       name: 'Livestock Unique Identifiers',
       securityClassificationCode: 'OFFICIAL',
@@ -135,7 +135,7 @@ describe('#the starting records from the data architect (LDATSPR-68)', () => {
     expect(dataAsset.distributions).toHaveLength(1)
   })
 
-  test('links the data asset to the unique identifiers information asset, valid from 11 December 2026, with the Digital, Data and Technology Services as its one custodian from that day (SQ1, SQ2, SQ3)', () => {
+  test('links the data asset to the unique identifiers information asset, valid from 11 December 2026, with the Digital, Data and Technology Services as its one custodian from that day', () => {
     expect(dataAsset.informationAssetName).toBe('Livestock Unique Identifiers')
     expect(dataAsset.validFromDate).toBe('2026-12-11')
     expect(dataAsset.custodians).toEqual([

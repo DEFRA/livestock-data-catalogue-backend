@@ -88,7 +88,6 @@ describe('#directory users search', () => {
     globalThis.fetchMock.resetMocks()
   })
 
-  // A user other than the test user has no Graph token kept for them yet
   async function headersFor(userRoles, oid) {
     if (!oid) {
       return userRoles && bearerHeaders(userRoles)

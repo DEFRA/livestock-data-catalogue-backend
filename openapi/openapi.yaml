@@ -16,14 +16,14 @@ info:
     ## Conventions
 
     - **JSON:API 1.1.** Every request and response body uses the media type
-      `application/vnd.api+json` (ADR 0001), following JSON:API's content negotiation
+      `application/vnd.api+json`, following JSON:API's content negotiation
       rules: a request with a body and any other `Content-Type`, or with a media type
       parameter JSON:API doesn't allow, gets 415 `UNSUPPORTED_MEDIA_TYPE`, and an
       `Accept` header the API can't meet gets 406 `NOT_ACCEPTABLE`. `GET /health` is
       the only exception: it answers plain JSON for CDP.
     - **Addresses** start with `/v1`, in lower case with hyphens. A data asset is
       addressed by its identifier (`DA11111`), which never changes. Other records are
-      addressed by their internal ID, a UUID (ADR 0002), and reference values by their
+      addressed by their internal ID, a UUID, and reference values by their
       code. A path parameter in the wrong format gets 404 `NOT_FOUND`, the same as an
       unknown one.
     - **Member names** are the camelCase logical names of the Phase 1 logical data
@@ -119,14 +119,14 @@ info:
     `*`, a weak tag or a list of tags, gets 412 `REVISION_MISMATCH`. Without it: 428
     `REVISION_REQUIRED`. If someone else has saved since: 412 `REVISION_MISMATCH`, and
     the UI asks the user to look at the latest version (RFC 9110, conditional
-    requests; ADR 0003).
+    requests).
 
     **Everything under `/v1/data-assets/{dataAssetIdentifier}` shares the data asset's
     entity tag**: its distributions, governance assignments, custodians, relationships,
     publication checks, change history and actions. `If-Match` on any part is compared
     with the data asset's revision, and every response's `ETag`, including a 201 from
     an action, is the data asset's new revision. These parts have no representation
-    of their own to compare with (ADR 0003).
+    of their own to compare with.
 
     ## Links and Location
 
@@ -3561,7 +3561,7 @@ paths:
       summary: Change an organisation
       description: >-
         Renames an organisation or changes its details, parent or type (S01, S02).
-        Records link to it by its internal ID, so a rename is one update (ADR 0002).
+        Records link to it by its internal ID, so a rename is one update.
         An organisation can't be its own ancestor. Needs the organisation's
         `If-Match`.
       tags:
@@ -7607,8 +7607,7 @@ components:
           type: string
           minLength: 1
           maxLength: 200
-    # Members a client can never send. They're listed in the request schemas, so
-    # each one's 403 code is part of the contract. A request with one never validates.
+    # Forbidden members
     GeneratedIdentifier:
       description: >-
         Refused with 403 `IDENTIFIER_IS_GENERATED`: "Data Asset Identifiers are
@@ -10761,7 +10760,7 @@ components:
                         - type: 'null'
             links:
               $ref: '#/components/schemas/SelfLinks'
-    # Reference data bases. Each list's own schemas below narrow `type`.
+    # Reference data bases
     ReferenceValueAttributes:
       description: A reference value's code, name and description.
       type: object
@@ -10976,8 +10975,7 @@ components:
       properties:
         data:
           type: object
-    # Reference values: a linkage, a resource and a list document for each of the 16
-    # lists, and a create request and a document for each of the 13 that can be added to.
+    # Reference values
     OrganisationTypeLinkage:
       description: A link to an organisation type, by its code.
       type: object

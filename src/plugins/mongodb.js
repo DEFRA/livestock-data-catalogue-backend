@@ -24,8 +24,6 @@ export const mongoDb = {
       try {
         transactionsSupported = await prepareDatabase(db, locker, server.logger)
       } catch (error) {
-        // Start-up fails, so don't leave the connection open, and never let
-        // closing it hide why start-up failed
         await closeClient(client, server.logger)
         throw error
       }
@@ -35,8 +33,6 @@ export const mongoDb = {
       server.decorate('server', 'mongoClient', client)
       server.decorate('server', 'db', db)
       server.decorate('server', 'locker', locker)
-      // Whether writes that belong together use a transaction, or the
-      // fallback (data model, section 6): see `writeWithFollowUp`
       server.decorate('server', 'transactionsSupported', transactionsSupported)
       server.decorate('request', 'db', () => db, { apply: true })
       server.decorate('request', 'locker', () => locker, { apply: true })
@@ -49,8 +45,6 @@ export const mongoDb = {
   }
 }
 
-// Logs only the error's type, code and call stack: its message can hold
-// values from the database (threat model T35)
 async function closeClient(client, logger) {
   try {
     await client.close(true)
@@ -62,18 +56,10 @@ async function closeClient(client, logger) {
   }
 }
 
-// Everything the database needs before the server takes requests. Returns
-// whether writes that belong together can use a transaction
 async function prepareDatabase(db, locker, logger) {
-  // LockManager starts building its indexes in its constructor. Wait for
-  // them, so they exist before requests and a quick stop can't cut them
-  // off (mongo-locks 3.2.0 marks `ready` private but has no other way)
   await locker.ready
   await createIndexes(db)
 
-  // The catalogue's collections, validators, indexes and reference lists,
-  // before the server starts listening. `/health` itself never touches the
-  // database, so it stays fast whatever the database is doing
   await setUpDatabase({ db, locker, logger })
 
   const transactionsSupported = await supportsTransactions(db)

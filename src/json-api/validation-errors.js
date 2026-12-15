@@ -14,19 +14,12 @@ import {
   UNKNOWN_LANGUAGE
 } from './request-fields.js'
 
-// One request can't make an unbounded number of errors: a 64 KB body could
-// hold thousands of unknown members. No real request has this many problems.
 export const MAX_VALIDATION_ERRORS = 50
-// Fewer are logged, so one request writes a small log line
 const MAX_LOGGED_PROBLEMS = 10
 
-// A name from the request (a query parameter or a member) is only sent back,
-// or logged, when it's short printable ASCII, so it can't carry control
-// characters or a large amount of text. Otherwise the error has no source.
 const MAX_ECHOED_NAME_LENGTH = 100
 const PRINTABLE_ASCII = /^[\x20-\x7E]+$/
 
-// Joi's error type for a member or query parameter the schema doesn't list
 const UNKNOWN_KEY = 'object.unknown'
 
 const CODE_FOR_BODY_PROBLEM = new Map([
@@ -46,7 +39,6 @@ const CODE_FOR_BODY_PROBLEM = new Map([
   [TOO_MANY_KEYWORDS, 'TOO_MANY_ITEMS']
 ])
 
-// A body's problems whose error says more than its code's usual words
 const DETAIL_FOR_BODY_PROBLEM = new Map([
   [
     TOO_MANY_KEYWORDS,
@@ -54,20 +46,12 @@ const DETAIL_FOR_BODY_PROBLEM = new Map([
   ]
 ])
 
-// A query parameter's problems that have their own code. Any other is 400
-// INVALID_QUERY_PARAMETER
 const CODE_FOR_QUERY_PROBLEM = new Map([
   [SEARCH_TEXT_TOO_LONG, 'SEARCH_TERMS_TOO_LONG']
 ])
 
 const INVALID_QUERY_VALUE_DETAIL = "The query parameter's value is not valid"
 
-/**
- * Builds the JSON:API error for a request that failed Joi validation. A path
- * parameter in the wrong format is the same as an unknown address: 404.
- * @param {'params' | 'query' | 'payload' | 'headers' | 'state'} source
- * @param {{ path: (string | number)[], type: string }[]} [details] Joi's details
- */
 export function validationError(source, details = []) {
   if (source === 'params') {
     return jsonApiError([errorObject('NOT_FOUND')])
@@ -79,15 +63,6 @@ export function validationError(source, details = []) {
   )
 }
 
-/**
- * Describes what failed validation, for the logs: each failing path and
- * Joi's error type, never Joi's message or the value sent. An unknown
- * member or query parameter is logged by where it was found, not its name,
- * because the caller chose the name: it could be anything, even a person's
- * name (threat model T35).
- * @param {{ path: (string | number)[], type: string }[]} [details]
- * @returns {{ path?: string, type: string }[]}
- */
 export function describeValidationProblems(details = []) {
   return details.slice(0, MAX_LOGGED_PROBLEMS).map(({ path, type }) => {
     const knownPath = type === UNKNOWN_KEY ? path.slice(0, -1) : path
@@ -147,8 +122,6 @@ function queryError(parameter, type) {
   })
 }
 
-// Joi can find more than one problem with a value (a number where text in a
-// list is expected fails both checks), so each code and member is sent once
 function bodyErrors(details) {
   const errors = new Map()
 
@@ -174,7 +147,6 @@ function bodyErrors(details) {
   return [...errors.values()]
 }
 
-// RFC 6901: "~" is written "~0" and "/" is written "~1"
 function toJsonPointer(path) {
   const names = path.map(String)
 

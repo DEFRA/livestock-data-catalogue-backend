@@ -26,8 +26,6 @@ import { saveAction } from '#/routes/v1/publication-actions.js'
 const DEPRECATE = publicationActions.deprecate
 const REPLACEMENT_POINTER = `/data/relationships/${REPLACEMENT}`
 
-// One line, and one audit event, for each data asset deprecated, with only
-// its identifier and the members it changed (`logRecordSaved`)
 const DEPRECATED = Object.freeze({
   record: 'dataAsset',
   action: 'data-asset-deprecated',
@@ -40,13 +38,6 @@ function invalidReplacementError() {
   })
 }
 
-// The rules, section 3: the replacement is a data asset the user can see,
-// else 404 UNKNOWN_DATA_ASSET, the same whether it doesn't exist or is
-// hidden, so a hidden identifier is never revealed (A3); and it's a
-// published or deprecated one other than itself, else 422
-// INVALID_REPLACEMENT. A replacement retired after this check is still
-// hidden from catalogue users, because they can't see a retired data
-// asset (rules, section 9), so no lock is needed
 async function assertValidReplacement(request, identifier) {
   const { user, today, dataAsset } = request.app.dataAssetChange
 
@@ -99,7 +90,6 @@ const deprecateRoute = {
   options: {
     auth: { access: { scope: MANAGER_ROLES } },
     plugins: rateLimitedAs(rateLimitKinds.changes),
-    // Who and what, the state and the revision, before the body is checked
     ext: {
       onPostAuth: {
         method: assertMayTakeAction((state) =>
@@ -116,12 +106,4 @@ const deprecateRoute = {
   handler: deprecateDataAsset
 }
 
-/**
- * Deprecating a data asset (API, section 6.1; S11, S16): its managers
- * deprecate a published data asset, with its `If-Match`, naming the data
- * asset that replaces it, or `null` for none. A replacement adds a
- * REPLACED_BY relationship, replacing any earlier one. Catalogue users
- * still see a deprecated data asset, and it must stay complete (Q42).
- * Anything but a published data asset gets 409 INVALID_STATE_CHANGE.
- */
 export const deprecationRoutes = [deprecateRoute]

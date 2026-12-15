@@ -152,7 +152,6 @@ describe('#keywords', () => {
         await expectResponseToMatchOpenApi(response, FIND_OR_ADD)
         expect(bodyOf(response).data).toEqual(existing)
         expect(await storedKeywords(server.db)).toHaveLength(1)
-        // Nothing was saved, so nothing is recorded
         expect(logLinesIn(lines, 'Keyword added')).toHaveLength(1)
       }
     )

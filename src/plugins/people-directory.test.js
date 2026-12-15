@@ -40,8 +40,6 @@ function entra(overrides = {}) {
   }
 }
 
-// A server with a stand-in for the Entra ID strategy, and a route that
-// reads one person
 async function startServer(entraSettings) {
   const server = Hapi.server()
   const logger = { warn: vi.fn() }

@@ -41,7 +41,6 @@ const MANAGED = 'filter%5Bmanaged%5D=true'
 const UNKNOWN_PERSON_ID = '00000000-0000-4000-8000-0000000002ff'
 const MAX_ASSIGNMENTS = 200
 
-// A signed-in user with no catalogue role at all
 const NO_ROLE_USER = Object.freeze({
   oid: '00000000-0000-4000-8000-0000000000af',
   roles: []
@@ -484,8 +483,6 @@ describe('#data assets: governance assignments (S17, BQ13, BQ26)', () => {
           )
         })
       )
-      // Every one is the same key, which only stored data could hold, so
-      // the new one is someone else
       const response = await checked(
         add('DA88888', steward('otherSteward')),
         ADD

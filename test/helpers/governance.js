@@ -1,8 +1,3 @@
-// Shared set-up for the governance route tests (S17, BQ13, BQ26, D39):
-// made-up data assets in each publication state, with made-up Data
-// Owners, Data Stewards and Data Custodians. Dates are relative to today
-// in London, so the rules for "current" and "every day from today on" are
-// tested whatever the date. No real people or catalogue data.
 import { collectionNames } from '#/database/collection-names.js'
 import {
   businessDateToText,
@@ -19,7 +14,6 @@ import {
 
 const ONE_DAY_MILLISECONDS = 86_400_000
 
-/** The governance operations, as the OpenAPI document names them. */
 export const operations = Object.freeze({
   addAssignment: Object.freeze({
     method: 'POST',
@@ -43,7 +37,6 @@ export const operations = Object.freeze({
   })
 })
 
-/** The made-up data assets, by publication state. */
 export const identifiers = Object.freeze({
   draft: 'DA81111',
   published: 'DA82222',
@@ -54,7 +47,6 @@ export const identifiers = Object.freeze({
   noOwnerDraft: 'DA87777'
 })
 
-/** The made-up assignments' and custodianships' internal IDs. */
 export const itemIds = Object.freeze({
   owner: '00000000-0000-4000-8000-000000000701',
   steward: '00000000-0000-4000-8000-000000000702',
@@ -70,31 +62,20 @@ export const itemIds = Object.freeze({
   unknown: '00000000-0000-4000-8000-0000000007ff'
 })
 
-/** Today in London, as stored. */
 export function today() {
   return todayInLondon(new Date())
 }
 
-/**
- * A date some days from today, as the API takes it: YYYY-MM-DD.
- * @param {number} days negative for the past
- * @returns {string}
- */
 export function daysFromToday(days) {
   return businessDateToText(
     new Date(today().getTime() + days * ONE_DAY_MILLISECONDS)
   )
 }
 
-/** A to-one link in a request or response. */
 export function link(type, id) {
   return { data: { type, id } }
 }
 
-/**
- * A new governance assignment, as a request sends it.
- * @param {{ personId: string, roleCode?: string, attributes?: object, person?: object, data?: object }} content
- */
 export function newAssignmentDocument({
   personId,
   roleCode = 'DATA_STEWARD',
@@ -115,12 +96,6 @@ export function newAssignmentDocument({
   }
 }
 
-/**
- * A change to an assignment or custodianship, as a request sends it.
- * @param {'dataAssetGovernanceAssignments' | 'dataAssetCustodians'} type
- * @param {string} id
- * @param {{ attributes?: object, relationships?: object, data?: object }} [content]
- */
 export function periodChangeDocument(
   type,
   id,
@@ -137,10 +112,6 @@ export function periodChangeDocument(
   }
 }
 
-/**
- * A change of Data Owner, as a request sends it.
- * @param {{ personId: string, endDate: string, startDate: string, data?: object }} content
- */
 export function dataOwnerChangeDocument({
   personId,
   endDate,
@@ -160,10 +131,6 @@ export function dataOwnerChangeDocument({
   }
 }
 
-/**
- * A new Data Custodian, as a request sends it.
- * @param {{ organisationId: string, attributes?: object, organisation?: object, data?: object }} content
- */
 export function newCustodianDocument({
   organisationId,
   attributes = { effectiveFromDate: daysFromToday(0) },
@@ -184,23 +151,10 @@ function withId(id, item) {
   return { ...item, _id: idFromText(id) }
 }
 
-/**
- * A stored assignment with a known internal ID.
- * @param {string} id
- * @param {string} personId
- * @param {'DATA_OWNER' | 'DATA_STEWARD'} roleCode
- * @param {{ from?: string, to?: string, withdrawn?: boolean }} [period]
- */
 export function assignmentWithId(id, personId, roleCode, period) {
   return withId(id, storedAssignment(personId, roleCode, period))
 }
 
-/**
- * A stored custodianship with a known internal ID.
- * @param {string} id
- * @param {string} organisationId
- * @param {{ from?: string, to?: string, withdrawn?: boolean }} [period]
- */
 export function custodianWithId(id, organisationId, period = {}) {
   return {
     _id: idFromText(id),
@@ -211,12 +165,6 @@ export function custodianWithId(id, organisationId, period = {}) {
   }
 }
 
-/**
- * Adds the records a complete data asset links to: a keyword and an
- * information asset, and a second organisation to be a Data Custodian.
- * @param {import('mongodb').Db} db
- * @returns {Promise<{ keyword: string, informationAsset: string, custodianOrganisation: string }>}
- */
 export async function insertGovernanceRecords(db) {
   const keyword = {
     ...validDocument(collectionNames.keywords),
@@ -248,13 +196,6 @@ export async function insertGovernanceRecords(db) {
   }
 }
 
-/**
- * Everything the publication checks need (S26), as stored, with the
- * `creator` user as the Creator and an Acceptance Date from an earlier
- * publication.
- * @param {{ personIds: Record<string, string>, records: Record<string, string> }} seeded
- * @returns {object}
- */
 export function completeFields({ personIds, records }) {
   return {
     dataAssetTypeCode: 'TRANSACTIONAL_DATA',
@@ -287,16 +228,6 @@ export function completeFields({ personIds, records }) {
   }
 }
 
-/**
- * The made-up data assets the tests change: a draft, published and
- * deprecated one, each with a Data Owner (the `owner` user) and a Data
- * Steward (the `steward` user) from 2026-01-01; a deprecated one with a
- * second Data Steward; a retired one; another steward's draft; and a
- * draft with no Data Owner. The draft and the published one have a Data
- * Custodian.
- * @param {{ organisationId: string, personIds: Record<string, string>, records: Record<string, string> }} seeded
- * @returns {object[]}
- */
 export function governanceCatalogue(seeded) {
   const { organisationId, personIds, records } = seeded
   const governed = (ownerId, stewardId) => [

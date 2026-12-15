@@ -14,11 +14,6 @@ import {
 } from '#/repositories/query-options.js'
 import { createdAttributes } from '#/repositories/system-attributes.js'
 
-// Reference values are only ever added in Phase 1 (BQ5): never changed or
-// removed. Codes are unique exactly as typed and names ignoring case, which
-// the unique indexes enforce, so 2 people adding the same value at the
-// same moment can't both succeed (rules, section 5.2).
-
 const ONE_DOCUMENT = 1
 
 function fieldNamesOf(collectionName) {
@@ -31,17 +26,12 @@ function fieldNamesOf(collectionName) {
   return fieldNames
 }
 
-// What the API shows: the value's fields and when it was created, never its
-// internal ID or who created it
 function shownFields(fieldNames) {
   return Object.fromEntries(
     [...fieldNames, 'systemCreatedDateTime'].map((name) => [name, 1])
   )
 }
 
-// Routes validate what users send, but the value is checked here too, so
-// only its list's fields, as text, can reach the database: never a query
-// operator or a field the list doesn't have
 function assertStorable(value, fieldNames) {
   const storable =
     typeof value.code === 'string' &&
@@ -57,10 +47,6 @@ function assertStorable(value, fieldNames) {
   }
 }
 
-// After the unique index refused a value: is its code in use, its name
-// (ignoring case), or both? If neither is found again, the index that
-// refused it says which. If that's neither either, the refusal isn't about
-// the value being in use, so it's passed on as the fault it is
 async function findWhatIsInUse(collection, { code, name }, duplicateKeyError) {
   const [codeCount, nameCount] = await Promise.all([
     collection.countDocuments({ code }, queryOptions({ limit: ONE_DOCUMENT })),
@@ -80,13 +66,6 @@ async function findWhatIsInUse(collection, { code, name }, duplicateKeyError) {
   return { codeInUse, nameInUse }
 }
 
-/**
- * Every value in a reference list, by name A to Z ignoring case, which the
- * list's unique name index serves.
- * @param {import('mongodb').Db} db
- * @param {string} collectionName one of the 13 reference collections
- * @returns {Promise<object[]>} each value's fields and `systemCreatedDateTime`
- */
 export async function listReferenceValues(db, collectionName) {
   const fieldNames = fieldNamesOf(collectionName)
 
@@ -102,16 +81,6 @@ export async function listReferenceValues(db, collectionName) {
     .toArray()
 }
 
-/**
- * Adds a value to a reference list, unless its code or its name (ignoring
- * case) is in use. When it isn't added, at least one of `codeInUse` and
- * `nameInUse` is true. Any other failure is thrown.
- * @param {import('mongodb').Db} db
- * @param {string} collectionName one of the 13 reference collections
- * @param {Record<string, string>} value its code, name and the list's other fields
- * @param {{ userId: string, now: Date }} change who adds it, and when
- * @returns {Promise<{ added: true, value: object } | { added: false, codeInUse: boolean, nameInUse: boolean }>}
- */
 export async function addReferenceValue(
   db,
   collectionName,
@@ -144,14 +113,6 @@ export async function addReferenceValue(
   return { added: true, value: { ...fields, systemCreatedDateTime: now } }
 }
 
-/**
- * Whether a reference list holds a value with this code, exactly as typed,
- * such as an organisation's type (S02).
- * @param {import('mongodb').Db} db
- * @param {string} collectionName one of the 13 reference collections
- * @param {string} code
- * @returns {Promise<boolean>}
- */
 export async function referenceValueExists(db, collectionName, code) {
   fieldNamesOf(collectionName)
 
@@ -165,20 +126,6 @@ export async function referenceValueExists(db, collectionName, code) {
   return count > 0
 }
 
-/**
- * The codes a reference list holds, of these, each once, such as the
- * domains a search filters by: one that isn't in the list is left out, so
- * the search ignores it (rules, section 10), or a change refuses it.
- * @param {import('mongodb').Db} db
- * @param {string} collectionName one of the 13 reference collections
- * @param {string[]} codes each a code, exactly as typed, at most 50, or
- *   at most `maxCodes`
- * @param {{ maxCodes?: number, fromPrimary?: boolean }} [options] `maxCodes`
- *   up to 1,000, the most a list sends, for a data asset's categories or
- *   jurisdictions; `fromPrimary` reads from the primary, for a list that
- *   was seeded a moment ago
- * @returns {Promise<string[]>} in no particular order
- */
 export async function findKnownCodes(
   db,
   collectionName,

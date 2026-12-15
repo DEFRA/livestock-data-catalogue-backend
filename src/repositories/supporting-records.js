@@ -6,13 +6,6 @@ import {
   shownFieldsProjection
 } from '#/repositories/shown-fields.js'
 
-// Keywords, information assets and data services, which data assets and
-// distributions link to by internal ID (data model, sections 3.5 to 3.7).
-// Read by ID when a data asset includes them or a change links to them.
-// Keywords, information assets and data services are listed and added in
-// their own repositories.
-
-// What the API shows of each: never who created or changed it
 const SHOWN_FIELDS = Object.freeze({
   [collectionNames.keywords]: shownFieldsProjection([
     'name',
@@ -33,18 +26,8 @@ const SHOWN_FIELDS = Object.freeze({
   ])
 })
 
-// The most read at once: a data asset's 30 keywords, its 1 information
-// asset, or the data services of its 50 distributions
 const MAX_READ_AT_ONCE = 50
 
-/**
- * The keywords, information assets or data services with these internal
- * IDs that exist, each read once, with their IDs as text.
- * @param {import('mongodb').Db} db
- * @param {'keywords' | 'informationAssets' | 'dataServices'} collectionName
- * @param {string[]} ids internal IDs, as lower-case UUID text, at most 50
- * @returns {Promise<object[]>}
- */
 export async function findSupportingRecords(db, collectionName, ids) {
   const projection = SHOWN_FIELDS[collectionName]
   const unique = [...new Set(ids)]

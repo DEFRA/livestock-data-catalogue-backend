@@ -34,14 +34,11 @@ const CLASSIFICATION_POINTER = `/data/relationships/${CLASSIFICATION}`
 const NAME_POINTER = '/data/attributes/name'
 const CLASSIFICATION_CODES = Object.freeze(codesOf(securityClassifications))
 
-// Data stewards link data assets to information assets, and can add a
-// basic one; catalogue administrators can too (rules, section 2)
 const INFORMATION_ASSET_ROLES = Object.freeze([
   roles.dataSteward,
   roles.administrator
 ])
 
-// Every member is needed to save (S25)
 const NEW_INFORMATION_ASSET = newResourceDocument(
   {
     name: requestFields.name.required(),
@@ -55,16 +52,12 @@ const NEW_INFORMATION_ASSET = newResourceDocument(
   }
 )
 
-// One line, and one audit event, for each information asset added, with
-// only its ID (`logRecordSaved`)
 const ADDED = Object.freeze({
   record: 'informationAsset',
   action: 'information-asset-added',
   message: 'Information asset added'
 })
 
-// The rules, section 5, step 7: the classification is in its code list
-// (S25: Reject an unknown Security Classification)
 function assertKnownClassification(code) {
   if (!CLASSIFICATION_CODES.includes(code)) {
     throw jsonApiError([
@@ -137,19 +130,10 @@ const createRoute = {
       informationAsset.id
     )
 
-    // An information asset has no address of its own, so no Location
-    // header (A7)
     return h
       .response({ data: informationAssetResource(informationAsset) })
       .code(httpStatus.created)
   }
 }
 
-/**
- * The information assets API (API, sections 6.3 and 6.5; S25). Data
- * stewards and catalogue administrators list information assets, to link
- * a data asset to one, and add a basic one: its name, unique ignoring
- * case, its security classification and its retention period. Information
- * assets are never changed or removed in Phase 1 (BQ5).
- */
 export const informationAssetRoutes = [listRoute, createRoute]

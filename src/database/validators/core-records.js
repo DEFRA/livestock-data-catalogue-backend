@@ -18,8 +18,6 @@ import {
   updatedAttributes
 } from '#/database/validators/fields.js'
 
-// The core records other than data assets (data model, sections 3.2 to 3.7)
-
 const systemAttributes = { ...createdAttributes, ...updatedAttributes }
 
 export const coreRecordSchemas = Object.freeze({
@@ -42,8 +40,6 @@ export const coreRecordSchemas = Object.freeze({
     }
   }),
 
-  // Only the Entra Object ID and organisation: names and email addresses
-  // are read from Microsoft Entra ID, never stored (S03, Q34)
   [collectionNames.people]: documentWith({
     required: [
       '_id',
@@ -103,7 +99,6 @@ export const coreRecordSchemas = Object.freeze({
     }
   }),
 
-  // Keywords are never changed, so they have no update attributes
   [collectionNames.keywords]: documentWith({
     required: ['_id', 'name', 'languageCode', ...createdAttributeNames],
     properties: {

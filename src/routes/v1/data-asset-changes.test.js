@@ -85,8 +85,6 @@ describe('#data assets: change history (CAT-NFR-025, Q28, Q43)', () => {
     expect(response.statusCode).toBe(201)
   }
 
-  // Publishes the ready draft, changes its description, which sends it
-  // back to Draft, and publishes it again as an administrator
   async function publishChangeAndPublishAgain() {
     await publish(identifiers.readyDraft, { ifMatch: '"1"' })
     const changed = await send({
@@ -130,7 +128,6 @@ describe('#data assets: change history (CAT-NFR-025, Q28, Q43)', () => {
         .spyOn(server.metrics, 'counter')
         .mockResolvedValue(undefined)
       await publishChangeAndPublishAgain()
-      // Each publication, and the return to Draft, is counted
       expect(counter.mock.calls).toEqual([
         ['dataAssetPublished', 1],
         ['dataAssetReturnedToDraft', 1],
@@ -172,7 +169,6 @@ describe('#data assets: change history (CAT-NFR-025, Q28, Q43)', () => {
           newValue: 'Draft'
         }
       ])
-      // Publishing again keeps the first Acceptance Date
       expect(data[0].attributes.attributeChanges).toEqual([
         {
           attributeName: 'publicationState',
@@ -358,7 +354,6 @@ describe('#data assets: change history (CAT-NFR-025, Q28, Q43)', () => {
       await insertEntry(identifiers.readyDraft, {
         changeTypeCode: 'CHANGED',
         madeByRoleCode: 'DATA_STEWARD',
-        // Someone whose name no earlier test has read, so none is kept
         systemCreatedByUserId: users.administratorAndSteward.oid
       })
       stub.graph = never

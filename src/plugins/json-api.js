@@ -12,22 +12,10 @@ import {
 } from '#/json-api/media-type.js'
 import { answersPlainJson } from '#/json-api/plain-json-route.js'
 
-/**
- * Makes every route other than `GET /health` follow JSON:API 1.1: content
- * negotiation (415 and 406), the JSON:API media type on every response, and
- * every error, including Hapi's own, as JSON:API error objects with a stable
- * code and nothing about the service's internals.
- *
- * Every response is sent with `Cache-Control: no-store`, unless its handler
- * set the header itself with `h.response(…).header('cache-control', …)`.
- * A route's `cache` option and `response.ttl()` have no effect, because Hapi
- * only applies them when no Cache-Control header is set yet.
- */
 export const jsonApi = {
   plugin: {
     name: 'json-api',
     register: (server) => {
-      // Before authentication, so a body in the wrong format is never read
       server.ext('onPreAuth', negotiateContent)
       server.ext('onPreResponse', toJsonApiResponse)
     }
@@ -84,8 +72,6 @@ function toJsonApiResponse(request, h) {
 }
 
 function errorResponse(request, h, error) {
-  // Hapi only logs a 500's cause when the response it sends is still the
-  // error, and this replaces it, so it's logged here instead
   if (isUnexpected(error)) {
     logUnexpectedError(request, error)
   }
@@ -93,7 +79,6 @@ function errorResponse(request, h, error) {
   const { statusCode, document } = toErrorDocument(error)
   const response = h.response(document).code(statusCode)
 
-  // Keeps headers such as WWW-Authenticate (401) and Retry-After (429)
   for (const [name, value] of Object.entries(error.output.headers)) {
     response.header(name, value)
   }
@@ -101,8 +86,6 @@ function errorResponse(request, h, error) {
   return response.type(JSON_API_MEDIA_TYPE).header('cache-control', 'no-store')
 }
 
-// A server error a route chose to send, such as 503 DIRECTORY_UNAVAILABLE,
-// carries its JSON:API errors and is logged by the route
 function isUnexpected(error) {
   return (
     error.output.statusCode >= httpStatus.internalServerError &&

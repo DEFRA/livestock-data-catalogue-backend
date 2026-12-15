@@ -6,7 +6,6 @@ import {
   wouldBeOwnAncestor
 } from './organisations.js'
 
-// Made-up organisations, by obviously fake IDs
 const DEPARTMENT = '00000000-0000-4000-8000-00000000000d'
 const AGENCY = '00000000-0000-4000-8000-00000000000a'
 const DIRECTORATE = '00000000-0000-4000-8000-00000000000b'
@@ -104,7 +103,6 @@ describe('#the members a change can remove', () => {
 })
 
 describe('#an organisation cannot be its own ancestor (S01)', () => {
-  // Department > Agency > Directorate > Team, and another department
   const parentOf = new Map([
     [DEPARTMENT, undefined],
     [AGENCY, DEPARTMENT],

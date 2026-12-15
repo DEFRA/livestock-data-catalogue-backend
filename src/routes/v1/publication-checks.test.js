@@ -67,7 +67,6 @@ describe('#data assets: publication checks (S26)', () => {
     return bodyOf(response).data.attributes.outstandingChecks
   }
 
-  // Changes one of the steward's complete drafts straight in the database
   async function changeReadyDraft(update) {
     await server.db
       .collection(collectionNames.dataAssets)
@@ -200,7 +199,6 @@ describe('#data assets: publication checks (S26)', () => {
         $set: { governanceAssignments: [], custodians: [] }
       })
 
-      // With no Data Steward, only a catalogue administrator manages it
       const response = await readChecks(
         identifiers.readyDraft,
         users.administrator

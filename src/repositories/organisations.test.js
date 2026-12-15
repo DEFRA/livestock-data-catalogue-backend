@@ -146,7 +146,6 @@ describe('#organisations repository', () => {
     })
 
     test('passes on any other failure', async () => {
-      // The database's validator refuses a name over 200 characters
       await expect(add('N'.repeat(201))).rejects.toThrow(MongoServerError)
     })
   })
@@ -470,8 +469,6 @@ describe('#organisations repository', () => {
 
     test('gives back only the fields the API shows, even if the record holds another', async () => {
       const agency = await add('Example Agency')
-      // As if the database's validator had been refused (BQ7), so a field
-      // the record shouldn't hold could be saved
       await db.command({
         collMod: collectionNames.organisations,
         validationLevel: 'off'

@@ -337,7 +337,6 @@ describe('#data assets: change the Data Owner (S17, D39)', () => {
     test('a new Data Owner whose period would overlap a Data Owner already planned: 409 DATA_OWNER_OVERLAP', async () => {
       await draftWithOwners('DA89112', [
         assignmentWithId(itemIds.owner, seeded.personIds.owner, 'DATA_OWNER'),
-        // Stored before the rules: the current owner has no end date
         assignmentWithId(
           itemIds.secondSteward,
           seeded.personIds.creator,

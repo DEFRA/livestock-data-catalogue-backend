@@ -59,8 +59,6 @@ import { assertOrganisationExists } from '#/routes/v1/organisations.js'
 const LIST_ADDRESS = '/v1/data-assets'
 const DATA_ASSET_ADDRESS = `${LIST_ADDRESS}/{dataAssetIdentifier}`
 
-// One line, and one audit event, for each data asset created or deleted,
-// with only its identifier (`logRecordSaved`)
 const CREATED = Object.freeze({
   record: 'dataAsset',
   action: 'data-asset-created',
@@ -72,13 +70,8 @@ const DELETED = Object.freeze({
   message: 'Data asset deleted'
 })
 
-// What reading a data asset records in the audit stream when it gives
-// people's names or email addresses (API, section 9)
 const READ_WITH_PEOPLE = 'data-asset-read'
 
-// S05 and A10: only a data steward, also when they're an administrator,
-// who is a registered person (BQ11). Checked before the body is, so
-// someone who can't create one is never told what's wrong with it
 async function assertMayCreate(request, h) {
   const user = await catalogueUserOf(request, { alwaysFindPerson: true })
 
@@ -99,8 +92,6 @@ function titleNameInUseError() {
   })
 }
 
-// The rules, section 5, steps 7 and 8, then the next identifier (rules,
-// section 7), which is only issued for a request that will be saved
 async function nextIdentifierFor(request, content) {
   await assertOrganisationExists(request.db, content.organisationId)
 
@@ -131,7 +122,6 @@ async function createDataAsset(request, h) {
     { userId: request.auth.credentials.user.id, now, roleCode }
   )
 
-  // Someone took the title a moment ago
   if (!result.added) {
     throw titleNameInUseError()
   }
@@ -163,8 +153,6 @@ async function readDataAsset(request, h) {
   const includes = requestedIncludes(request.query)
   assertIncludesAllowed(request, includes, { manages })
 
-  // Before anything is read from Microsoft Entra ID or recorded as
-  // provided, because a 304 sends nothing
   if (isNotModified(request, dataAsset.systemRevisionNumber)) {
     return dataAssetResponse(h, dataAsset, null).code(httpStatus.notModified)
   }
@@ -183,8 +171,6 @@ async function readDataAsset(request, h) {
   }
   const data = dataAssetResource(dataAsset, view)
 
-  // Hapi answers HEAD with this route and sends no body, so no one's
-  // details are read or recorded as provided for it
   if (includes.length === 0 || request.method === 'head') {
     return dataAssetResponse(h, dataAsset, { data })
   }
@@ -204,9 +190,6 @@ async function readDataAsset(request, h) {
   return dataAssetResponse(h, dataAsset, { data, included })
 }
 
-// The rules, section 3: a retired data asset, or one in a state with no
-// behaviour (BQ12), can't be deleted, and one that has ever been published
-// "can only be deprecated or retired" (S05)
 function assertNotRetired(dataAsset) {
   const state = dataAsset.publicationStateCode
   const deletable = [
@@ -234,8 +217,6 @@ function assertNeverPublished(dataAsset) {
   }
 }
 
-// D42 and A3: the error lists the linking data assets the user can see,
-// and counts the others as "a data asset you do not manage"
 function draftIsLinkedError({ total, linking }, user, today) {
   const dataAssetIdentifiers = linking
     .filter((dataAsset) => canSee(user, dataAsset, today))
@@ -250,8 +231,6 @@ function draftIsLinkedError({ total, linking }, user, today) {
   })
 }
 
-// Under the lock on its identifier, so a relationship to it can't be
-// added at the same moment (A6)
 function deleteUnderLock(request, draft) {
   return withDataAssetLock(request, draft.identifier, () =>
     deleteDraftDataAsset(databaseOf(request), draft)
@@ -277,8 +256,6 @@ async function deleteDataAsset(request, h) {
     forChange: true
   })
 
-  // In the order of the rules, section 5: who and what, the state, the
-  // revision, then the story's rules
   if (!canManage(user, dataAsset, today)) {
     throw refusedError('FORBIDDEN')
   }
@@ -302,7 +279,6 @@ const createRoute = {
   method: 'POST',
   path: LIST_ADDRESS,
   options: {
-    // Every catalogue role, so the route can answer DATA_STEWARD_ONLY
     auth: { access: { scope: everyone } },
     plugins: rateLimitedAs(rateLimitKinds.changes),
     ext: { onPostAuth: { method: assertMayCreate } },
@@ -316,8 +292,6 @@ const readRoute = {
   path: DATA_ASSET_ADDRESS,
   options: {
     auth: { access: { scope: everyone } },
-    // Reading a data asset can give people's names, so it's limited as
-    // reading people is
     plugins: rateLimitedAs(rateLimitKinds.peopleSearches),
     validate: {
       params: ADDRESS_PARAMETERS,
@@ -338,14 +312,4 @@ const deleteRoute = {
   handler: deleteDataAsset
 }
 
-/**
- * The data assets API's create, read and delete (API, sections 6.1 and
- * 6.5; S05, S11). A data steward who is a registered person creates a data
- * asset as a draft, with the next identifier, and becomes its first Data
- * Steward. Everyone reads published and deprecated data assets; their
- * managers also read drafts and retired ones, and anyone else gets 404.
- * What each user is shown of the people responsible depends on whether
- * they manage it (A4). Its managers can delete a draft that has never been
- * published, unless a data asset relates to it (D42).
- */
 export const dataAssetRoutes = [createRoute, readRoute, deleteRoute]

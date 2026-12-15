@@ -27,8 +27,6 @@ import {
 const JSON_API = 'application/vnd.api+json'
 const LIST_CACHE_CONTROL = 'public, max-age=300'
 const NO_STORE = 'no-store'
-// High enough that this file's changes never reach the rate limit, which
-// has its own test below
 const CHANGES_PER_MINUTE_FOR_TESTS = '10000'
 const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/
 const CODE_POINTER = '/data/attributes/code'
@@ -50,8 +48,6 @@ const {
   licences
 } = collectionNames
 
-// The 13 lists an administrator can add to: the story, the list's name in
-// the story, its type and address, and a made-up new value
 const ADDABLE_LISTS = [
   [
     'S02',
@@ -202,8 +198,6 @@ const ADDABLE_LISTS = [
   ]
 ]
 
-// The 3 code lists, held in code: the story, the list, its type, address
-// and values
 const CODE_LISTS = [
   [
     'S12',
@@ -248,7 +242,6 @@ function codesOf(response) {
   return JSON.parse(response.payload).data.map(({ id }) => id)
 }
 
-// The same name with every letter's case swapped, such as "aPI" for "Api"
 function inOtherCase(name) {
   return [...name]
     .map((letter) =>
@@ -275,7 +268,6 @@ describe('#reference data', () => {
     await server.initialize()
   })
 
-  // Every value this file adds is the test user's, so the seeded lists stay
   afterEach(async () => {
     await Promise.all(
       referenceCollectionNames.map((collectionName) =>
@@ -326,7 +318,6 @@ describe('#reference data', () => {
     })
   }
 
-  // The codes in a list now, as everyone reads it
   async function codesIn(path) {
     return codesOf(await readList(path))
   }
@@ -573,7 +564,6 @@ describe('#reference data', () => {
         await expectResponseToMatchOpenApi(response, addOperation(path))
         expect(response.headers['content-type']).toBe(JSON_API)
         expect(response.headers['cache-control']).toBe(NO_STORE)
-        // A reference value has no address of its own (A7)
         expect(response.headers.location).toBeUndefined()
         expect(JSON.parse(response.payload)).toEqual({
           data: {
@@ -1225,7 +1215,6 @@ describe('#reference data logs', () => {
   let server
   let lines
 
-  // Captures what the service writes to stdout, as CDP's log sidecar reads it
   function captureLogLines() {
     const captured = []
     vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
@@ -1315,8 +1304,6 @@ describe('#reference data logs', () => {
         referenceValue: { list: domains, code: 'WELFARE' }
       })
     )
-    // BQ25 allows a user's Entra Object ID in security events only: who
-    // added a value is in the record, and in the audit event
     expect(added).not.toHaveProperty('user')
     expect(auditEventsFor('reference-value-added')).toEqual([
       expect.objectContaining({

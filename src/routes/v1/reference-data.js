@@ -26,13 +26,8 @@ import {
   listReferenceValues
 } from '#/repositories/reference-values.js'
 
-// Reference lists change rarely, are the same for everyone and hold nothing
-// personal, so the UI may keep them for 5 minutes (API, section 6.4; A7).
-// Every other response, including a list's errors, stays `no-store`.
 const REFERENCE_LIST_CACHE_CONTROL = 'public, max-age=300'
 
-// What adding a value is called in its log line and audit event. Only a
-// catalogue administrator adds one
 const VALUE_ADDED = Object.freeze({
   action: 'reference-value-added',
   message: 'Reference value added',
@@ -42,8 +37,6 @@ const VALUE_ADDED = Object.freeze({
 const CODE_POINTER = '/data/attributes/code'
 const NAME_POINTER = '/data/attributes/name'
 
-// Every attribute a new reference value can have. Each list takes the ones
-// its collection holds, so a licence refuses a description, for example
 const ATTRIBUTE_RULES = Object.freeze({
   code: requestFields.code.required(),
   name: requestFields.name.required(),
@@ -54,15 +47,12 @@ const ATTRIBUTE_RULES = Object.freeze({
   versionNumber: requestFields.name
 })
 
-// The 3 code lists held in code, by resource type. None of their stories
-// lets anyone add a value, so they have no POST (data model, section 3.9)
 const CODE_LISTS = Object.freeze({
   updateFrequencies,
   relationshipTypes,
   securityClassifications
 })
 
-// What a value in use gets: both errors when its code and name are in use
 const IN_USE_ERRORS = Object.freeze([
   {
     isInUse: ({ codeInUse }) => codeInUse,
@@ -76,11 +66,6 @@ const IN_USE_ERRORS = Object.freeze([
   }
 ])
 
-/**
- * A list's address: `/v1/` and its resource type in lower case with
- * hyphens, such as `/v1/organisation-types`.
- * @param {string} type
- */
 function addressOf(type) {
   const hyphenated = type.replaceAll(
     /[A-Z]/g,
@@ -89,9 +74,6 @@ function addressOf(type) {
   return `/v1/${hyphenated}`
 }
 
-// A reference value as a JSON:API resource. Its code is its ID, and it has
-// no address of its own, so no `links.self` (A7). Values held in code have
-// no creation time
 function toResource(type, { systemCreatedDateTime, ...attributes }) {
   return {
     type,
@@ -114,8 +96,6 @@ function listRoute(type, readValues) {
       const values = await readValues(request)
       warnIfListIsCut(request, type, values)
 
-      // `public` lets a shared cache keep a response to a request with a
-      // token, so it must only give it to a request with one too
       return h
         .response({
           data: values.map((value) => toResource(type, value)),
@@ -127,8 +107,6 @@ function listRoute(type, readValues) {
   }
 }
 
-// A list holds tens of values, so one that reaches the most a list sends
-// has values left out, which someone needs to know about
 function warnIfListIsCut(request, type, values) {
   if (values.length >= MAX_REFERENCE_LIST_VALUES) {
     request.logger.warn(
@@ -138,11 +116,6 @@ function warnIfListIsCut(request, type, values) {
   }
 }
 
-// One line for each value added, with only the list and the code, never the
-// typed name or description. Who added it is in the record: BQ25 allows a
-// user's Entra Object ID in security events only. The audit event for the
-// Security Operations Centre also holds who added it and the role they
-// acted in
 function logValueAdded(request, type, { code }) {
   const subject = { referenceValue: { list: type, code } }
 
@@ -167,8 +140,6 @@ function attributeRulesFor(type) {
   )
 }
 
-// S08: "delivery mechanisms belong to Distribution Type", so they can't be
-// added as data asset types
 function assertMayBeAdded(type, { code }) {
   if (type === collectionNames.dataAssetTypes && isDeliveryMechanism(code)) {
     throw jsonApiError([
@@ -213,7 +184,6 @@ function addRoute(type) {
 
       logValueAdded(request, type, result.value)
 
-      // No Location header: a reference value has no address of its own
       return h
         .response({ data: toResource(type, result.value) })
         .code(httpStatus.created)
@@ -221,13 +191,6 @@ function addRoute(type) {
   }
 }
 
-/**
- * The 16 reference lists (API, section 6.4). Everyone with a catalogue role
- * can read them. Catalogue administrators can add a value to the 13 held
- * in the database, with a unique code and a name unique ignoring case
- * (S02, S08 to S11, S13, S15, S17, S19 to S23). New publication states and
- * governance roles have no behaviour until a story gives them some (BQ12).
- */
 export const referenceDataRoutes = [
   ...referenceCollectionNames.flatMap((type) => [
     listRoute(type, (request) => listReferenceValues(request.db, type)),

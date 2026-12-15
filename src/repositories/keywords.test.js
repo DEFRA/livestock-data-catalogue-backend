@@ -90,7 +90,6 @@ describe('#keywords repository', () => {
     test('A6: when someone else adds the same keyword first, the unique index refuses this one, and it returns theirs', async () => {
       const theirs = await add('Example sheep')
       const findOne = vi.spyOn(Collection.prototype, 'findOne')
-      // As if this request looked before the other was saved
       findOne.mockResolvedValueOnce(null)
 
       const result = await findOrAddKeyword(

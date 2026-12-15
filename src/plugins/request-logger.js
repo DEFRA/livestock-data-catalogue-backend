@@ -9,12 +9,6 @@ import { loggerOptions } from './logger-options.js'
 const NANOSECONDS_IN_A_MILLISECOND = 1_000_000
 const TRACING_HEADER = config.get('tracing.header')
 
-/**
- * Logs every request once it's answered, with fixed fields only: the method,
- * the route's path template (never the address or query string, which can
- * hold search words), the status and the time taken (API, section 9). A
- * refused role is also logged as a security event.
- */
 export const requestLogger = {
   plugin: {
     name: 'request-logger',
@@ -31,9 +25,6 @@ function logResponse(request) {
     ? response.output.statusCode
     : response.statusCode
 
-  // Every 403 is a security event: a role or object refused (FORBIDDEN, and
-  // codes such as DATA_STEWARD_ONLY), or a change the API never allows (such
-  // as READ_ONLY), which only a tampered request sends
   if (statusCode === httpStatus.forbidden) {
     logSecurityEvent(request, {
       reason: response.source?.errors?.[0]?.code ?? 'FORBIDDEN',
@@ -55,9 +46,6 @@ function logResponse(request) {
     }
   }
 
-  // The request's trace ID isn't available here from @defra/hapi-tracing,
-  // which only holds it during the request's lifecycle, so it's read from
-  // the header and logged only if it's well formed
   const traceId = wellFormedTraceId(request.headers[TRACING_HEADER])
   if (traceId) {
     logObject.trace = { id: traceId }

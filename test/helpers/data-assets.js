@@ -1,7 +1,3 @@
-// Shared set-up for the data asset route tests: a server with test-signed
-// tokens, the Microsoft Graph stand-in and ECS logs captured from stdout,
-// made-up users, and made-up records inserted straight into the database.
-// No real people or catalogue data.
 import { randomUUID } from 'node:crypto'
 
 import { roles } from '#/common/constants/roles.js'
@@ -40,7 +36,6 @@ function user(number, userRoles, name) {
   })
 }
 
-/** Made-up users, each with their own Entra Object ID and roles. */
 export const users = Object.freeze({
   steward: user('a1', [roles.dataSteward], 'Example Steward'),
   otherSteward: user('a2', [roles.dataSteward], 'Example Other Steward'),
@@ -57,7 +52,6 @@ export const users = Object.freeze({
   creator: user('a9', [roles.catalogueUser], 'Example Creator')
 })
 
-// Everyone but the unregistered steward and the reader is registered
 const REGISTERED = Object.freeze([
   'steward',
   'otherSteward',
@@ -67,10 +61,6 @@ const REGISTERED = Object.freeze([
   'administrator'
 ])
 
-// The records the service adds at start-up (src/database/starting-records.js)
-// are removed, so each test file starts with an empty catalogue, as its tests
-// assume, and the first identifier issued is DA11111. The one-off changes
-// stay recorded, so they never come back
 async function clearStartingRecords(db) {
   await Promise.all(
     [
@@ -91,14 +81,6 @@ async function clearStartingRecords(db) {
     )
 }
 
-/**
- * Starts the service with test-signed tokens, ECS logs and audit events
- * on stdout, high rate limits, and the Microsoft Graph stand-in. The
- * starting records it adds at start-up are removed, unless
- * `keepStartingRecords` is true.
- * @param {Record<string, string>} [environment] settings to change
- * @param {{ keepStartingRecords?: boolean }} [options]
- */
 export async function startDataAssetServer(
   environment = {},
   { keepStartingRecords = false } = {}
@@ -137,11 +119,6 @@ export async function stopDataAssetServer(server) {
   globalThis.fetchMock.resetMocks()
 }
 
-/**
- * Captures what the service writes to stdout, as CDP's log sidecar reads
- * it: log lines and audit events.
- * @returns {string[]}
- */
 export function captureStdout() {
   const lines = []
   vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
@@ -151,24 +128,18 @@ export function captureStdout() {
   return lines
 }
 
-/** The audit events among captured lines. */
 export function auditEventsIn(lines) {
   return lines
     .map((line) => JSON.parse(line))
     .filter((line) => line['log.level'] === 'audit')
 }
 
-/** The log lines with this message among captured lines. */
 export function logLinesIn(lines, message) {
   return lines
     .map((line) => JSON.parse(line))
     .filter((line) => line.message === message)
 }
 
-/**
- * Sends requests as one of the made-up users, or with no token.
- * @param {import('@hapi/hapi').Server} server
- */
 export function sender(server) {
   return async function send({ method, url, as, payload, headers = {} }) {
     const authorization = as
@@ -193,12 +164,6 @@ export function sender(server) {
   }
 }
 
-/**
- * Adds a made-up organisation and registers the made-up users, as a
- * catalogue administrator would have, and gives them names in the Graph
- * stand-in.
- * @returns {Promise<{ organisationId: string, personIds: Record<string, string> }>}
- */
 export async function seedOrganisationAndPeople(db, stub) {
   const organisation = {
     ...validDocument(collectionNames.organisations),
@@ -225,7 +190,6 @@ export async function seedOrganisationAndPeople(db, stub) {
   return { organisationId: organisation._id.toHexString(), personIds }
 }
 
-/** Empties the data asset collections, and restarts the identifier sequence. */
 export async function resetDataAssets(db, lastIssuedNumber = -1) {
   await db.collection(collectionNames.dataAssets).deleteMany({})
   await db.collection(collectionNames.dataAssetChanges).deleteMany({})
@@ -239,12 +203,6 @@ export async function resetDataAssets(db, lastIssuedNumber = -1) {
 
 const day = (text) => new Date(`${text}T00:00:00.000Z`)
 
-/**
- * A governance assignment as stored, for a made-up data asset.
- * @param {string} personId internal ID, as text
- * @param {'DATA_OWNER' | 'DATA_STEWARD'} governanceRoleCode
- * @param {{ from?: string, to?: string, withdrawn?: boolean }} [period]
- */
 export function storedAssignment(personId, governanceRoleCode, period = {}) {
   return {
     _id: newId(),
@@ -256,14 +214,6 @@ export function storedAssignment(personId, governanceRoleCode, period = {}) {
   }
 }
 
-/**
- * A made-up data asset as stored, in a publication state, owned by an
- * organisation, with only the fields to save unless more are given.
- * @param {object} fields
- * @param {string} fields.identifier
- * @param {string} fields.organisationId internal ID, as text
- * @param {string} [fields.publicationStateCode]
- */
 export function storedDataAsset({
   identifier,
   organisationId,
@@ -294,10 +244,8 @@ export function storedDataAsset({
   }
 }
 
-/** Inserts made-up data assets straight into the database. */
 export async function insertDataAssets(db, ...documents) {
   await db.collection(collectionNames.dataAssets).insertMany(documents)
 }
 
-/** A made-up business date, as stored. */
 export { day }

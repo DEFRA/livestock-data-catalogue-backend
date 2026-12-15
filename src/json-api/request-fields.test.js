@@ -8,8 +8,6 @@ import {
   requestFields
 } from './request-fields.js'
 
-// The Joi error types a value gets, as Hapi validates a request: every
-// problem, with conversions such as trimming applied
 function problemsWith(schema, value) {
   const { error } = schema.validate(value, { abortEarly: false })
   return error ? error.details.map(({ type }) => type) : []

@@ -16,10 +16,6 @@ import {
   createdAttributes
 } from '#/repositories/system-attributes.js'
 
-// The seed values that weren't added because another value already has the
-// same name ignoring case: one a catalogue administrator added. Any other
-// failure, including a write MongoDB couldn't confirm was saved safely, is a
-// real fault.
 function codesKeptOut(error, values) {
   if (
     !(error instanceof MongoBulkWriteError) ||
@@ -38,9 +34,6 @@ function codesKeptOut(error, values) {
     : null
 }
 
-// Adds each starting value whose code is missing. A value that's there,
-// whether seeded or added by a catalogue administrator, is never changed,
-// and nothing is removed.
 async function seedCollection(db, collectionName, { logger, now }) {
   const values = referenceValues[collectionName]
   const operations = values.map(({ code, ...value }) => ({
@@ -72,13 +65,6 @@ async function seedCollection(db, collectionName, { logger, now }) {
   }
 }
 
-/**
- * Seeds the 13 reference lists with the stories' starting values, without
- * ever overwriting or removing a value, so values a catalogue administrator
- * added survive (data model, section 7). Running it again changes nothing.
- * @param {import('mongodb').Db} db
- * @param {{ logger: { warn: Function }, now: Date }} seeding
- */
 export async function seedReferenceValues(db, seeding) {
   await Promise.all(
     referenceCollectionNames.map((collectionName) =>
@@ -87,11 +73,6 @@ export async function seedReferenceValues(db, seeding) {
   )
 }
 
-/**
- * Adds the data asset identifier sequence if it's missing, before the first
- * identifier, so the first issued is DA11111 (S05). It's never reset.
- * @param {import('mongodb').Db} db
- */
 export async function ensureIdentifierSequence(db) {
   await db.collection(collectionNames.identifierSequences).updateOne(
     { name: DATA_ASSET_IDENTIFIER_SEQUENCE },

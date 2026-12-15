@@ -5,10 +5,6 @@ import {
 } from '#/common/constants/limits.js'
 import { publicationCheckCodes } from '#/domain/publication-checks.js'
 
-// Every publication check Publish can find outstanding (S26; rules,
-// section 8): one 409 each, all at once, with the check's own words as the
-// detail and the member that fixes it in `meta.member` (A7). The Data
-// Custodian is only ever a recommendation, so it's never an error
 const PUBLICATION_CHECK_ERRORS = Object.fromEntries(
   Object.values(publicationCheckCodes)
     .filter((code) => code !== publicationCheckCodes.dataCustodianRecommended)
@@ -22,10 +18,6 @@ const PUBLICATION_CHECK_ERRORS = Object.fromEntries(
     ])
 )
 
-// Every error the service answers with, by its stable code. The UI decides by
-// the code, never by the status alone. Titles and details hold nothing from
-// the request and nothing about the service's internals. Route-specific codes
-// are added here as the routes that use them are built.
 export const ERRORS = Object.freeze({
   INVALID_DOCUMENT: {
     status: 400,
@@ -65,7 +57,6 @@ export const ERRORS = Object.freeze({
   REVIEW_FREQUENCY_TOO_LOW: {
     status: 400,
     title: 'Review frequency too low',
-    // "month", as the least is 1 (S06: "at least 1 month")
     detail: `The review frequency must be at least ${MIN_REVIEW_FREQUENCY_MONTHS} month`
   },
   REVIEW_FREQUENCY_TOO_HIGH: {

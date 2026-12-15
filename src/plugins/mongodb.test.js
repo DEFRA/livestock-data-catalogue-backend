@@ -10,7 +10,6 @@ describe('#mongoDb', () => {
     })
 
     beforeAll(async () => {
-      // Dynamic import needed due to config being updated by vitest-mongodb
       const { createServer } = await import('#/server.js')
 
       server = await createServer()
@@ -120,7 +119,6 @@ describe('#mongoDb', () => {
     })
 
     beforeAll(async () => {
-      // Dynamic import needed due to config being updated by vitest-mongodb
       const { createServer } = await import('#/server.js')
 
       server = await createServer()
@@ -151,7 +149,6 @@ describe('#mongoDb', () => {
 
       await stoppingServer.stop({ timeout: 0 })
 
-      // Hapi doesn't wait for 'stop' listeners, so wait for the log
       await vi.waitFor(() =>
         expect(errorLog).toHaveBeenCalledWith(
           { error: expect.objectContaining({ type: 'Error' }) },
@@ -252,7 +249,6 @@ describe('#mongoDb', () => {
     test('chooses the fallback for writes that belong together', async () => {
       const { Db } = await import('mongodb')
       const command = Db.prototype.command
-      // A standalone server answers `hello` without a replica set name
       vi.spyOn(Db.prototype, 'command').mockImplementation(function (
         document,
         ...rest

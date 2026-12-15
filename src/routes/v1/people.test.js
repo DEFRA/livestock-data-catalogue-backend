@@ -45,7 +45,6 @@ const REGISTER = { method: 'POST', path: LIST_ADDRESS }
 const SEARCH = { method: 'POST', path: SEARCH_ADDRESS }
 const READ = { method: 'GET', path: '/v1/people/{personId}' }
 
-// Made-up people in the stand-in directory
 const OWNER_NAME = 'Example Owner'
 const OWNER_EMAIL = 'example.owner@example.gov.uk'
 const STEWARD_NAME = 'Example Steward'
@@ -111,7 +110,6 @@ async function stopServer(server) {
   globalThis.fetchMock.resetMocks()
 }
 
-// Every line a request logs, at any level
 function captureLogs(server) {
   const logs = []
   server.ext('onRequest', (request, h) => {
@@ -165,11 +163,8 @@ describe('#people', () => {
   let stub
   let logs
   let send
-  // The organisations most tests register people in
   let organisation
   let otherOrganisation
-  // Each test's made-up people, with Entra Object IDs of their own, so the
-  // name cache never carries one test's people into another
   let ownerId
   let stewardId
 
@@ -746,7 +741,6 @@ describe('#people', () => {
       expect(body.data.map(({ id }) => id)).toEqual(
         expectedOrder.map(([, person]) => person.id)
       )
-      // Data stewards don't see the Entra Object ID
       expect(body.data.find(({ id }) => id === owner.id).attributes).toEqual({
         name: OWNER_NAME,
         emailAddressReference: OWNER_EMAIL
@@ -807,13 +801,11 @@ describe('#people', () => {
       await list()
       await list()
 
-      // Registering kept both names, so the lists didn't need Graph
       expect(stub.graphCalls).toEqual([])
     })
 
     test('shows a person who has left with directoryStatus notFound and no name', async () => {
       const { id } = await registered(ownerId)
-      // They leave Defra, and a new instance has no names in memory
       stub.users.delete(ownerId)
       const fresh = await startServer({
         MONGO_DATABASE: server.db.databaseName
@@ -981,7 +973,6 @@ describe('#people', () => {
     test('finds registered people whose name matches, by POST, and only them', async () => {
       const owner = await registered(ownerId)
       await registered(stewardId)
-      // In Entra ID with a matching name, but not registered
       stub.addUser(randomUUID(), 'Example Ownerless', 'x@example.gov.uk')
       audit.mockClear()
       stub.graphCalls.length = 0
@@ -1243,8 +1234,6 @@ describe('#people', () => {
           otherUser.oid,
           testUser.oid
         ])
-        // One exchange for each user: the first user's token was kept for
-        // them
         expect(fresh.stub.exchanges).toHaveLength(2)
       } finally {
         await fresh.server.stop({ timeout: 0 })

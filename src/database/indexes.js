@@ -7,24 +7,11 @@ import {
   sortOrder
 } from '#/common/constants/database.js'
 
-// Every index the catalogue's queries need, each with an explicit name
-// `idx_<collection>_<field>[_<field>]` (data model, section 4). Changing an
-// index that exists in a shared environment means adding a new one: MongoDB
-// refuses an index with an existing name and different keys or options, and
-// start-up then fails.
-
 const { ascending, descending } = sortOrder
 const unique = { unique: true }
 const ignoringCase = { collation: CASE_INSENSITIVE_COLLATION }
 const uniqueIgnoringCase = { ...unique, ...ignoringCase }
 
-/**
- * An index named after its collection and fields, with dots in a field's
- * path written as `_`.
- * @param {string} collectionName
- * @param {Record<string, 1 | -1>} key
- * @param {object} [options] such as `unique` and `collation`
- */
 function index(collectionName, key, options = {}) {
   const fields = Object.keys(key).map((field) => field.replaceAll('.', '_'))
 
@@ -61,9 +48,6 @@ export const catalogueIndexes = Object.freeze({
       publicationStateCode: ascending,
       modificationDate: descending
     }),
-    // "Recently updated" sorts by Modification Date, then by title (rules,
-    // section 10), and every sort by title uses the case-insensitive
-    // collation, which only an index with the same collation can serve
     index(
       dataAssets,
       {
@@ -110,6 +94,5 @@ export const catalogueIndexes = Object.freeze({
   [identifierSequences]: [
     index(identifierSequences, { name: ascending }, unique)
   ],
-  // A one-off data change is recorded once, by its name
   [databaseChanges]: [index(databaseChanges, { name: ascending }, unique)]
 })

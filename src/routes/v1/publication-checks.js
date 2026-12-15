@@ -31,13 +31,4 @@ const readRoute = {
   handler: readPublicationChecks
 }
 
-/**
- * A data asset's publication checks (API, section 6.1; S26; rules,
- * section 8), for its task list and its publish page: every outstanding
- * check on the stored data asset at once, each naming the member that
- * fixes it (A7), and the recommendations that don't stop publishing.
- * Only its managers read them; anyone else who can see it gets 403
- * FORBIDDEN, and anyone who can't, 404. Publish runs the same checks
- * again. The `ETag` is the data asset's revision.
- */
 export const publicationCheckRoutes = [readRoute]

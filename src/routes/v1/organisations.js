@@ -58,18 +58,11 @@ const ORGANISATION_ADDRESS = `${LIST_ADDRESS}/{organisationId}`
 const NAME_POINTER = '/data/attributes/name'
 const PARENT_POINTER = '/data/relationships/parentOrganisation'
 const TYPE_POINTER = '/data/relationships/organisationType'
-// Where another resource, such as a delivery group, names its organisation
 const LINKED_ORGANISATION_POINTER = '/data/relationships/organisation'
 
-// The relationships' names in the API, and the fields they're saved in
 const PARENT = 'parentOrganisation'
 const TYPE = 'organisationType'
 
-// A change of parent takes this lock for its check and its write, so 2
-// changes at once can't each pass the check and together make a cycle
-// (A6; data model, section 6). Each holds it for milliseconds, so waiting
-// up to 5 seconds is plenty. A lock left by an instance that stopped
-// expires within 2 minutes; until then, a change of parent fails.
 const HIERARCHY_LOCK = 'organisation-hierarchy'
 const HIERARCHY_LOCK_WAIT = Object.freeze({
   attempts: 50,
@@ -80,15 +73,11 @@ const HIERARCHY_LOCK_WAIT = Object.freeze({
 const HIERARCHY_LOCK_NOT_FREED =
   'Could not free the organisation hierarchy lock: it expires within 2 minutes'
 
-// What the rules can decide about a change, besides the repository's
-// revisionOutcomes
 const ruleOutcomes = Object.freeze({
   nameInUse: 'NAME_IN_USE',
   circularHierarchy: 'CIRCULAR_HIERARCHY'
 })
 
-// What an organisation's resource shows as attributes: listed, so a field
-// added to the record later is never shown by accident
 const ATTRIBUTE_NAMES = Object.freeze([
   'name',
   'abbreviatedName',
@@ -96,15 +85,10 @@ const ATTRIBUTE_NAMES = Object.freeze([
   'websiteReference'
 ])
 
-// The organisation's internal ID in the address. Anything that isn't a
-// lower-case UUID gets 404, the same as an unknown one
 const ADDRESS_PARAMETERS = Joi.object({
   organisationId: Joi.string().pattern(LOWER_CASE_UUID_PATTERN).required()
 })
 
-// Any text is let through as the parent's ID, so one that isn't a UUID
-// gets 404 UNKNOWN_PARENT_ORGANISATION, the same as one that names no
-// organisation (rules, section 5.1). `null` means no parent
 const PARENT_RELATIONSHIP = toOneRelationship(
   ORGANISATIONS,
   Joi.string().allow(''),
@@ -128,8 +112,6 @@ const NEW_ORGANISATION = newResourceDocument(
   }
 )
 
-// `null` removes an optional member. The name and the type can only be
-// replaced
 const ORGANISATION_CHANGE = changedResourceDocument({
   attributes: {
     name: notRemovable(requestFields.name),
@@ -151,13 +133,6 @@ function linkage(type, id) {
   return id === undefined ? null : { type, id }
 }
 
-/**
- * An organisation as a JSON:API resource. It always has both relationships,
- * with `null` data when it has no parent. Other resources include it, such
- * as a person's organisation, so every response shows it the same way.
- * @param {object} organisation as the organisations repository gives it
- * @returns {object}
- */
 export function organisationResource(organisation) {
   const { id, parentOrganisationId, organisationTypeCode } = organisation
 
@@ -181,8 +156,6 @@ function organisationResponse(h, organisation) {
   )
 }
 
-// The members a request sends, named as they're saved. A relationship
-// sent as `null` is a removal
 function requestedMembers({ attributes, relationships }) {
   const parentOrganisationId = linkedId(relationships, PARENT)
   const organisationTypeCode = linkedId(relationships, TYPE)
@@ -204,19 +177,10 @@ function changeBy(request) {
   return { userId: request.auth.credentials.user.id, now: new Date() }
 }
 
-// An ID that isn't a lower-case UUID names no organisation
 async function isKnownOrganisation(db, id) {
   return LOWER_CASE_UUID_PATTERN.test(id) && organisationExists(db, id)
 }
 
-/**
- * The rules, section 5, step 7, for a resource that links to an
- * organisation, such as a delivery group: the organisation exists, else 404
- * UNKNOWN_ORGANISATION ("the Organisation does not exist"). A linkage `id`
- * that isn't a lower-case UUID names none.
- * @param {import('mongodb').Db} db
- * @param {string} organisationId the linkage's `id`, as sent
- */
 export async function assertOrganisationExists(db, organisationId) {
   if (!(await isKnownOrganisation(db, organisationId))) {
     throw jsonApiError([
@@ -246,8 +210,6 @@ async function unknownParentError(db, id) {
   })
 }
 
-// The rules, section 5, step 7: the type is in its list, and the parent
-// exists. Both are reported when both are wrong
 async function assertReferencesExist(
   db,
   { organisationTypeCode, parentOrganisationId }
@@ -283,8 +245,6 @@ function circularHierarchyError() {
   ])
 }
 
-// One line, and one audit event, for each organisation created or
-// changed, with only its ID (`logRecordSaved`)
 const CREATED = Object.freeze({
   record: 'organisation',
   action: 'organisation-created',
@@ -298,9 +258,6 @@ const CHANGED = Object.freeze({
   roleCode: madeByRoles.catalogueAdministrator
 })
 
-// The rules, section 5, steps 8 and 10, then the write, all seeing the
-// same database: the name isn't another organisation's, and a new parent
-// doesn't make the organisation its own ancestor
 async function checkAndChange(db, change, session) {
   const { id, set } = change
 
@@ -325,10 +282,6 @@ async function checkAndChange(db, change, session) {
   return changeOrganisation(db, { ...change, session })
 }
 
-// Saves a change in one transaction where MongoDB runs them, under the
-// hierarchy lock when it gives the organisation a new parent. A name
-// another save took after the check is refused by the unique index, which
-// aborts the transaction, so it's turned into its outcome once it's over
 async function saveChange(request, change) {
   const changesParent = change.set.parentOrganisationId !== undefined
   const lock = changesParent
@@ -459,9 +412,6 @@ const changeRoute = {
       throw notFoundError()
     }
 
-    // Hapi has already checked the body's shape (400). Then, in the order
-    // of the rules, section 5: the record, its revision, and whether the
-    // body's type and id are the address's
     const revision = matchingRevision(request, stored.systemRevisionNumber)
     const requested = requestedMembers(
       changeContent(request.payload, {
@@ -471,7 +421,6 @@ const changeRoute = {
     )
     const changes = changesToOrganisation(stored, requested)
 
-    // Saving the values it already has changes nothing (D40)
     if (!changesAnything(changes)) {
       return organisationResponse(h, stored)
     }
@@ -491,15 +440,6 @@ const changeRoute = {
   }
 }
 
-/**
- * The organisations API (API, sections 6.3 and 6.5; S01, S02). Everyone
- * with a catalogue role can list and read organisations. A catalogue
- * administrator can create them, and rename them or change their details,
- * type or parent, with the organisation's `If-Match`. Names are unique
- * ignoring case, and an organisation can't be its own ancestor. Records
- * link to an organisation by its internal ID, so a rename keeps every
- * link. Organisations are never deleted in Phase 1 (BQ5).
- */
 export const organisationRoutes = [
   listRoute,
   readRoute,

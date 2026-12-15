@@ -22,8 +22,6 @@ import { saveAction } from '#/routes/v1/publication-actions.js'
 
 const RETIRE = publicationActions.retire
 
-// One line, and one audit event, for each data asset retired, with only
-// its identifier and the members it changed (`logRecordSaved`)
 const RETIRED = Object.freeze({
   record: 'dataAsset',
   action: 'data-asset-retired',
@@ -33,9 +31,6 @@ const RETIRED = Object.freeze({
 const DELETION_DATE_FOR_A_DRAFT =
   'A draft is retired without a Deletion Date, because catalogue users never saw its data'
 
-// The rules, section 5.3: only retiring a published or deprecated data
-// asset records the Deletion Date, so one sent for a draft gets 403
-// READ_ONLY
 function requestedDeletionDate(request) {
   const { dataAsset } = request.app.dataAssetChange
   const { attributes } = actionContent(request.payload, 'retirements')
@@ -70,7 +65,6 @@ const retireRoute = {
   options: {
     auth: { access: { scope: MANAGER_ROLES } },
     plugins: rateLimitedAs(rateLimitKinds.changes),
-    // Who and what, the state and the revision, before the body is checked
     ext: {
       onPostAuth: {
         method: assertMayTakeAction((state) =>
@@ -87,12 +81,4 @@ const retireRoute = {
   handler: retireDataAsset
 }
 
-/**
- * Retiring a data asset (API, section 6.1; S06, S11, Q22): its managers
- * retire a draft, published or deprecated data asset, with its
- * `If-Match`, and catalogue users no longer see it. A draft is retired
- * with no checks; a published or deprecated one can record the date its
- * data was deleted (`deletionDate`). A retired data asset can't change
- * again (409 INVALID_STATE_CHANGE).
- */
 export const retirementRoutes = [retireRoute]

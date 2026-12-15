@@ -25,9 +25,6 @@ function bodyOf(response) {
   return JSON.parse(response.payload)
 }
 
-// The records the service adds at start-up (LDATSPR-68), read through the
-// API as the UI will: the server starts with them left in place, and nothing
-// else is added
 describe('#the starting records, read through the API (LDATSPR-68)', () => {
   let server
   let send

@@ -39,7 +39,6 @@ describe('#reference values repository', () => {
     await testDatabase.drop()
   })
 
-  // Only values this file adds are removed, so the seeded lists stay
   afterEach(async () => {
     await Promise.all(
       [domains, categories, licences].map((collectionName) =>

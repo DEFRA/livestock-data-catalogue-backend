@@ -20,7 +20,6 @@ function distribution(id, name, fields = {}) {
   return { id, name, ...fields }
 }
 
-// Everything the publication checks need of a distribution (S26)
 function complete(id, name) {
   return distribution(id, name, {
     distributionTypeCode: 'API',

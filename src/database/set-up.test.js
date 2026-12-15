@@ -9,9 +9,6 @@ import { newId } from '#/repositories/ids.js'
 const QUICK_LOCK_WAIT = { attempts: 3, intervalMilliseconds: 10 }
 const DOCUMENT_VALIDATION_FAILURE = 121
 
-// Every index name in the data model, section 4, as it's written there, and
-// the one B9 added for "recently updated" sorted by title with the
-// case-insensitive collation
 const expectedIndexNames = {
   dataAssets: [
     'idx_dataAssets_identifier',
@@ -97,7 +94,6 @@ async function newTestDatabase() {
   return { ...testDatabase, locker }
 }
 
-// Everything set-up controls: each collection's options and indexes
 async function databaseState(db) {
   const collections = await db
     .listCollections({ name: { $ne: 'mongo-locks' } })
@@ -127,7 +123,6 @@ describe('#setUpDatabase', () => {
         locker: testDatabase.locker,
         logger
       })
-      // Vitest clears mocks before each test, so keep what was logged
       setUpLogs = {
         info: logger.info.mock.calls.flat(),
         warn: logger.warn.mock.calls.flat()
@@ -333,7 +328,7 @@ describe('#setUpDatabase', () => {
     })
   })
 
-  describe('one-off data changes (ADR 0008)', () => {
+  describe('one-off data changes', () => {
     let testDatabase
 
     beforeEach(async () => {

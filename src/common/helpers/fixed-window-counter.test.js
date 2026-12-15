@@ -1,7 +1,6 @@
 import { createFixedWindowCounter } from './fixed-window-counter.js'
 
 const ONE_MINUTE = 60_000
-// 30 seconds into a minute
 const START = Date.UTC(2026, 11, 1, 12, 0, 30)
 
 function counterAt(clock, maxKeys = 100) {

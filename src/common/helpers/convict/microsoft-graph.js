@@ -1,11 +1,7 @@
 import { MICROSOFT_GRAPH_ORIGIN } from '#/common/constants/microsoft-graph.js'
 
-// The longest names stay in memory: the 10 minutes the backend plan and the
-// privacy information give (BQ17)
 export const MAX_PEOPLE_CACHE_SECONDS = 600
 
-// An audience for the AWS web identity token: one value with no spaces, as
-// the federated credential on the App Registration has it
 const AUDIENCE_PATTERN = /^\S{1,200}$/
 
 function withoutTrailingSlashes(text) {
@@ -33,10 +29,6 @@ function isGraphBaseUrl(value) {
   )
 }
 
-// Microsoft Graph's base address, such as `https://graph.microsoft.com/v1.0`.
-// It must start with Graph's origin and a path, so a Graph token can never be
-// sent anywhere else (P5). Any slash at the end is dropped, so addresses are
-// built the same way whatever the setting
 export const convictValidateMicrosoftGraphUrl = {
   name: 'microsoft-graph-url',
   coerce: withoutTrailingSlashes,
@@ -58,7 +50,6 @@ export const convictValidateAudience = {
   }
 }
 
-// How long names stay in memory, in seconds: 1 to 600
 export const convictValidatePeopleCacheSeconds = {
   name: 'people-cache-seconds',
   coerce: Number,

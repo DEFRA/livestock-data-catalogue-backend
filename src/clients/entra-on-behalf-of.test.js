@@ -34,8 +34,6 @@ function tokenResponse(accessToken, expiresIn = ONE_HOUR_IN_SECONDS) {
   }
 }
 
-// Answers each exchange with a Graph token named after the user's token, so
-// a test can tell whose it is
 function graphTokenNamedAfterUser() {
   globalThis.fetchMock.mockResponse(async (request) => {
     const form = new URLSearchParams(await request.clone().text())
@@ -328,8 +326,6 @@ describe('#createGraphTokenSource', () => {
         accessToken: `user-${index}`
       })
     }
-    // The first user's token was dropped to make room, so it's asked for
-    // again
     await source.graphTokenFor({
       userId: '00000000-0000-4000-8000-000000000000',
       accessToken: 'user-0'

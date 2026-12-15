@@ -34,8 +34,6 @@ function titlesOf({ dataAssets }) {
   return dataAssets.map(({ titleName }) => titleName)
 }
 
-// The steward is a current Data Steward of 2 published data assets and a
-// draft, and was, will be or was withdrawn as one of others
 const ASSIGNMENTS = Object.freeze({
   DA11111: [storedAssignment(STEWARD_ID, 'DATA_STEWARD')],
   DA11112: [storedAssignment(STEWARD_ID, 'DATA_STEWARD')],
@@ -78,8 +76,6 @@ describe('#data asset searches repository', () => {
     await testDatabase.drop()
   })
 
-  // countDocuments runs an aggregation too, so the search's own is the one
-  // that sorts or counts facets
   function spyOnAggregate() {
     const aggregate = vi.spyOn(
       db.collection(collectionNames.dataAssets).constructor.prototype,
@@ -94,10 +90,6 @@ describe('#data asset searches repository', () => {
     }
   }
 
-  // Which indexes MongoDB's plan for an aggregation uses, and which it
-  // considered. With so few data assets, any index can win the trial, so
-  // tests check the plan never scans the whole collection, and that the
-  // index they expect was considered
   async function planOf([pipeline, options]) {
     const explained = await db
       .collection(collectionNames.dataAssets)

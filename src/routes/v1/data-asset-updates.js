@@ -50,9 +50,6 @@ import {
 
 const DATA_ASSET_ADDRESS = '/v1/data-assets/{dataAssetIdentifier}'
 
-// One line, and one audit event, for each change saved, with only the
-// data asset's identifier and, for a material change, the names of the
-// members it changed (`logRecordSaved`)
 const CHANGED = Object.freeze({
   record: 'dataAsset',
   action: 'data-asset-changed',
@@ -69,8 +66,6 @@ function titleNameInUseError() {
   })
 }
 
-// The rules, section 5, step 8: no other data asset has the new title,
-// ignoring case. The unique index decides if another save takes it meanwhile
 async function assertTitleNameFree(db, stored, { set }) {
   if (
     set.titleName !== undefined &&
@@ -82,8 +77,6 @@ async function assertTitleNameFree(db, stored, { set }) {
   }
 }
 
-// The rules, section 5, step 9: 422 DATE_ORDER for each pair of dates the
-// change leaves out of order, in S06's words, all at once
 function assertDatesInOrder(stored, changes) {
   const problems = dateOrderProblems(stored, changes)
 
@@ -107,9 +100,6 @@ async function namesOf(db, keywordIds) {
   return keywords.map(({ id, name }) => [id, name])
 }
 
-// The keywords whose names the change needs and doesn't have yet: those
-// it removes, for its change history, or, when only the title or
-// description changes, those the data asset keeps, for its search words
 function keywordIdsToName(stored, after, { changes, setKeywords }) {
   const afterIds = after.keywordIds ?? []
 
@@ -119,8 +109,6 @@ function keywordIdsToName(stored, after, { changes, setKeywords }) {
   return changesSearchWords(changes) ? afterIds : []
 }
 
-// The names of the keywords the change needs, by ID: those it sets, read
-// when their references were checked, and any others it needs
 async function keywordNamesFor(db, { stored, after, changes, setKeywords }) {
   const read = await namesOf(
     db,
@@ -133,9 +121,6 @@ async function keywordNamesFor(db, { stored, after, changes, setKeywords }) {
   ])
 }
 
-// The rules, section 5, step 13: the search words, when the title,
-// description or keywords change, and the publication state, when the
-// change sends the data asset back to Draft
 function stampedFields(after, { changes, effect, keywordNames }) {
   return {
     ...changes.set,
@@ -143,7 +128,6 @@ function stampedFields(after, { changes, effect, keywordNames }) {
       searchWordsOf({
         titleName: after.titleName,
         description: after.description,
-        // Keywords are never removed, so each has a name
         keywordNames: (after.keywordIds ?? [])
           .filter((id) => keywordNames.has(id))
           .map((id) => keywordNames.get(id))
@@ -167,8 +151,6 @@ function savedDataAsset(request, { outcome, dataAsset }) {
   return dataAsset
 }
 
-// 200 with the data asset as this user sees it, its revision as its
-// `ETag`, and whether the change sent it back to Draft (A5)
 async function changedDataAssetResponse(request, h, dataAsset, outcome) {
   const { user, today, returnedToDraft } = outcome
   const visibleTargets = await visibleRelatedDataAssets(
@@ -190,8 +172,6 @@ async function changedDataAssetResponse(request, h, dataAsset, outcome) {
   })
 }
 
-// The rules, section 5, steps 7 to 12: the references, the title, the
-// dates, then what the change does to the publication state
 async function checkedChange(request, { stored, changes, relationships }) {
   const { today } = request.app.dataAssetChange
   const { keywords } = await assertReferencesExist(
@@ -213,8 +193,6 @@ async function checkedChange(request, { stored, changes, relationships }) {
   }
 }
 
-// The rules, section 5, steps 13 and 14: the stamp, then the write, with
-// the change's history entries, and the audit event and log line
 async function saveChange(request, { stored, changes, effect, setKeywords }) {
   const { user, today, revision } = request.app.dataAssetChange
   const after = changedDataAsset(stored, changes)
@@ -268,7 +246,6 @@ async function changeDataAssetDetails(request, h) {
     requestedDataAssetFields({ ...content, relationships })
   )
 
-  // Saving the values it already has changes nothing (D40)
   if (!changesAnything(changes)) {
     return changedDataAssetResponse(request, h, stored, {
       user,
@@ -302,23 +279,10 @@ const changeRoute = {
   options: {
     auth: { access: { scope: MANAGER_ROLES } },
     plugins: rateLimitedAs(rateLimitKinds.changes),
-    // Who and what, the state and the revision, before the body is checked
     ext: { onPostAuth: { method: assertMayChangeDataAsset } },
     validate: { params: ADDRESS_PARAMETERS, payload: DATA_ASSET_CHANGE }
   },
   handler: changeDataAssetDetails
 }
 
-/**
- * Changing a data asset's details (API, sections 4.1 and 6.1; S05 to S16
- * and S25; rules, sections 4 and 5). Its managers send only the members to
- * change, with its `If-Match`. Each change runs the save rules in their
- * order (BD15), sets the Metadata Date to today, and is written with its
- * change history entries and audit event. A material change sends a
- * published data asset back to Draft (Q41), a deprecated one stays
- * deprecated unless the change would make it newly fail a publication
- * check (Q42), and a retired one can't change. Saving the values it
- * already has changes nothing (D40). Every response says whether the data
- * asset went back to Draft (`meta.returnedToDraft`, A5).
- */
 export const dataAssetUpdateRoutes = [changeRoute]

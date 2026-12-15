@@ -17,12 +17,9 @@ const SET_UP_AT = new Date('2026-12-01T08:00:00.000Z')
 const ADDED_AT = new Date('2026-12-01T10:30:00.000Z')
 const ADMINISTRATOR_ID = 'eeeeeeee-5555-4555-8555-555555555555'
 const ADDED_BY = { userId: ADMINISTRATOR_ID, now: ADDED_AT }
-// Organisations aren't checked here: the route checks the organisation
-// exists before it registers a person
 const ORGANISATION_ID = '00000000-0000-4000-8000-000000000002'
 const UNKNOWN_ID = '00000000-0000-4000-8000-0000000000ff'
 
-// Made-up Entra Object IDs, in the order the list gives them
 const FIRST_ENTRA_ID = 'aaaaaaaa-0000-4000-8000-000000000001'
 const SECOND_ENTRA_ID = 'bbbbbbbb-0000-4000-8000-000000000002'
 const THIRD_ENTRA_ID = 'cccccccc-0000-4000-8000-000000000003'

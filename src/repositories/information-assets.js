@@ -11,19 +11,11 @@ import {
 } from '#/repositories/shown-fields.js'
 import { createdAndUpdatedAttributes } from '#/repositories/system-attributes.js'
 
-// Information assets give the data assets that link to them their security
-// classification and retention period (data model, section 3.6; S25). A
-// data steward can add a basic one until Phase 1a adds owners, risks,
-// controls and reviews (prototype D32). Names are unique ignoring case,
-// which the unique index enforces. They're never changed or removed in
-// Phase 1 (BQ5). Data assets link to them by internal ID.
-
 const NAME = 'name'
 const TEXT_FIELDS = Object.freeze([NAME, 'retentionPeriodDescription'])
 const CLASSIFICATION = 'securityClassificationCode'
 const CLASSIFICATION_CODES = Object.freeze(codesOf(securityClassifications))
 
-// What the API shows: never who created or changed it
 const SHOWN_FIELDS = shownFieldsProjection([
   ...TEXT_FIELDS,
   CLASSIFICATION,
@@ -39,8 +31,6 @@ function toInformationAsset(document) {
   return { id: idToText(_id), ...fields }
 }
 
-// Routes validate what users send, but the fields are checked here too, so
-// only an information asset's own values can reach the database
 function assertStorable(fields) {
   const names = Object.keys(fields)
   const expected = [...TEXT_FIELDS, CLASSIFICATION]
@@ -57,13 +47,6 @@ function assertStorable(fields) {
   }
 }
 
-/**
- * A page of information assets, by name A to Z ignoring case, which the
- * unique name index serves, and how many there are.
- * @param {import('mongodb').Db} db
- * @param {{ skip: number, limit: number }} page
- * @returns {Promise<{ total: number, informationAssets: object[] }>}
- */
 export async function listInformationAssets(db, { skip, limit }) {
   const { total, documents } = await readPageByName(informationAssets(db), {
     field: NAME,
@@ -75,14 +58,6 @@ export async function listInformationAssets(db, { skip, limit }) {
   return { total, informationAssets: documents.map(toInformationAsset) }
 }
 
-/**
- * Adds an information asset, unless its name is in use, ignoring case.
- * Any other failure is thrown.
- * @param {import('mongodb').Db} db
- * @param {{ name: string, retentionPeriodDescription: string, securityClassificationCode: string }} fields
- * @param {{ userId: string, now: Date }} change who adds it, and when
- * @returns {Promise<{ added: true, informationAsset: object } | { added: false }>}
- */
 export async function addInformationAsset(db, fields, change) {
   assertStorable(fields)
 

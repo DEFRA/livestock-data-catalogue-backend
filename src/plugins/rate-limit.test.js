@@ -46,7 +46,6 @@ async function createTestServer(env) {
 describe('#rateLimiter', () => {
   let server
   let warnings
-  // Each test runs in a minute of its own, so no count carries over
   let minute = 0
 
   async function call(method, url, { oid = testUser.oid } = {}) {
@@ -91,7 +90,6 @@ describe('#rateLimiter', () => {
   beforeEach(() => {
     warnings = []
     minute += 2
-    // 30 seconds into a minute, so every request in a test is in one window
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date(Date.UTC(2026, 11, 1, 12, minute, 30)))
   })

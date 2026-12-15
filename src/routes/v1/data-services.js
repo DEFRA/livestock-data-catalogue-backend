@@ -28,21 +28,14 @@ const DATA_SERVICES = collectionNames.dataServices
 const ADDRESS = '/v1/data-services'
 const TITLE_NAME_POINTER = '/data/attributes/titleName'
 
-// Data stewards choose the data service that delivers a distribution, and
-// can add one; catalogue administrators can too (rules, section 2)
 const DATA_SERVICE_ROLES = MANAGER_ROLES
 
-// Only its title is needed to save (A10; the endpoint is optional from the
-// logical model V0.11, LDATSPR-69). A given endpoint is an `https` or `http`
-// address (BQ24). Service Type is dropped (Q33), so it's an unknown member
 const NEW_DATA_SERVICE = newResourceDocument({
   titleName: requestFields.name.required(),
   description: requestFields.text,
   endpointReference: requestFields.webAddress
 })
 
-// One line, and one audit event, for each data service added, with only
-// its ID (`logRecordSaved`)
 const ADDED = Object.freeze({
   record: 'dataService',
   action: 'data-service-added',
@@ -92,7 +85,6 @@ const createRoute = {
       { userId: request.auth.credentials.user.id, now: new Date() }
     )
 
-    // S24: "Data Service title names are unique, ignoring case"
     if (!result.added) {
       throw jsonApiError([
         errorObject('TITLE_NAME_IN_USE', {
@@ -109,18 +101,10 @@ const createRoute = {
       dataService.id
     )
 
-    // A data service has no address of its own, so no Location header (A7)
     return h
       .response({ data: dataServiceResource(dataService) })
       .code(httpStatus.created)
   }
 }
 
-/**
- * The data services API (API, sections 6.3 and 6.5; S24). Data stewards
- * and catalogue administrators list data services, to choose the one that
- * delivers a distribution, and add one: its title, unique ignoring case,
- * and, optionally, its endpoint address and a description. Data services
- * are never changed or removed in Phase 1 (BQ5).
- */
 export const dataServiceRoutes = [listRoute, createRoute]

@@ -12,18 +12,6 @@ import {
 import { currentOn } from '#/domain/periods.js'
 import { governanceRoles } from '#/reference-data/internal-codes.js'
 
-// The publication checks (S26; rules, section 8): everything a data asset
-// needs before catalogue users can see it. Every check runs, so every
-// outstanding one is reported at once. Each has a stable code, the story's
-// words and the member that fixes it, so the UI can link to the question
-// that answers it (A7). The same list feeds the publication checks
-// resource, Publish itself and the rule that keeps a deprecated data asset
-// complete (rules, section 4.2), so they can never disagree.
-//
-// The data asset is as the repository gives it: internal IDs as text and
-// business dates as Dates. "Today" is the date in London, passed in.
-
-/** The codes of the publication checks, and of the recommendation. */
 export const publicationCheckCodes = Object.freeze({
   attributeOutstanding: 'ATTRIBUTE_OUTSTANDING',
   categoryRequired: 'CATEGORY_REQUIRED',
@@ -47,8 +35,6 @@ const CREATION_DATE_NAME = 'Creation Date'
 const MODIFICATION_DATE = 'modificationDate'
 const VALID_FROM_DATE = 'validFromDate'
 
-// Check 1: each "publish" attribute, by the field it's saved in, its API
-// member and its name in S26's words
 const PUBLISH_ATTRIBUTES = Object.freeze([
   [
     'accessRightsDescription',
@@ -67,7 +53,6 @@ const PUBLISH_ATTRIBUTES = Object.freeze([
   ['updateFrequencyCode', 'updateFrequency', 'Update Frequency']
 ])
 
-// Checks 2 to 4: lists that need at least 1 item
 const REQUIRED_LISTS = Object.freeze([
   [
     'categoryCodes',
@@ -89,11 +74,6 @@ const REQUIRED_LISTS = Object.freeze([
   ]
 ])
 
-/**
- * Pairs of dates where the later can't be before the earlier (rules,
- * section 5.1), by the fields they're saved in, which are also their API
- * members, with their names.
- */
 export const DATE_PAIRS = Object.freeze([
   Object.freeze({
     later: MODIFICATION_DATE,
@@ -127,15 +107,12 @@ export const DATE_PAIRS = Object.freeze([
   })
 ])
 
-// Check 9: what each distribution needs, besides its format and licence
 const DISTRIBUTION_ATTRIBUTES = Object.freeze([
   ['distributionTypeCode', 'distributionType', 'Distribution Type'],
   ['accessMethodCode', 'accessMethod', 'Access Method'],
   ['authenticationMethodCode', 'authenticationMethod', 'Authentication Method']
 ])
 
-// Check 12: each address a distribution has, and the schemes it may use
-// (BQ24, A2)
 const DISTRIBUTION_REFERENCES = Object.freeze([
   ['accessReference', 'Access Reference', WEB_ADDRESS_SCHEMES],
   ['downloadReference', 'Download Reference', WEB_ADDRESS_SCHEMES],
@@ -208,12 +185,6 @@ function isBefore(later, earlier) {
   return later.getTime() < earlier.getTime()
 }
 
-/**
- * The pairs of dates that are out of order: the later date is before the
- * earlier one. A pair with a date missing is never out of order.
- * @param {Record<string, unknown>} dataAsset
- * @returns {typeof DATE_PAIRS[number][]}
- */
 export function datesOutOfOrder(dataAsset) {
   return DATE_PAIRS.filter(
     ({ later, earlier }) =>
@@ -223,18 +194,10 @@ export function datesOutOfOrder(dataAsset) {
   )
 }
 
-/**
- * What a pair of dates out of order says, in S06's words, such as
- * "Modification Date cannot be before Creation Date".
- * @param {typeof DATE_PAIRS[number]} pair
- * @returns {string}
- */
 export function dateOrderMessage({ laterName, earlierName }) {
   return `${laterName} cannot be before ${earlierName}`
 }
 
-// Check 7. On a first publication, today becomes the Acceptance Date, so
-// it's checked against the Creation Date too (A10)
 function dateChecks(dataAsset, { today, firstPublication }) {
   const dates = firstPublication
     ? { ...dataAsset, acceptanceDate: dataAsset.acceptanceDate ?? today }
@@ -245,15 +208,6 @@ function dateChecks(dataAsset, { today, firstPublication }) {
   )
 }
 
-/**
- * Whether an address is a valid absolute URI with one of these schemes, an
- * ASCII host with no user name or password, and then only printable ASCII
- * with no broken percent-encoding (BQ24): the same rules as every other
- * address the catalogue stores.
- * @param {string} address
- * @param {readonly string[]} schemes such as `['https']`
- * @returns {boolean}
- */
 export function isAddressWithScheme(address, schemes) {
   if (typeof address !== 'string') {
     return false
@@ -261,7 +215,6 @@ export function isAddressWithScheme(address, schemes) {
 
   const separator = address.indexOf(SCHEME_SEPARATOR)
   const scheme = address.slice(0, separator)
-  // The rest is checked as an `https` address would be
   const asWebAddress = `${HTTPS_SCHEME}${address.slice(separator)}`
 
   return (
@@ -348,16 +301,6 @@ function informationAssetChecks(dataAsset) {
       ]
 }
 
-/**
- * Every outstanding publication check on a data asset (S26), in the order
- * of the rules, section 8, each with its code, the story's words and the
- * member that fixes it. An empty list means it can be published.
- * @param {Record<string, unknown>} dataAsset
- * @param {{ today: Date, firstPublication?: boolean }} options
- *   `firstPublication` also checks today, which becomes the Acceptance
- *   Date, against the Creation Date (A10)
- * @returns {{ code: string, message: string, member: string }[]}
- */
 export function publicationChecks(
   dataAsset,
   { today, firstPublication = false }
@@ -372,13 +315,6 @@ export function publicationChecks(
   ]
 }
 
-/**
- * The recommendations that don't stop publication (S26): a Data Custodian
- * when there's no current one.
- * @param {{ custodians?: object[] }} dataAsset
- * @param {{ today: Date }} options
- * @returns {{ code: string, message: string, member: string }[]}
- */
 export function publicationRecommendations(dataAsset, { today }) {
   return currentOn(dataAsset.custodians ?? [], today).length > 0
     ? []
@@ -395,8 +331,6 @@ function keyOf({ code, member }) {
   return `${code} ${member}`
 }
 
-// The governance checks, which the deprecated rule makes for every day
-// from today on, not only today (BQ26)
 const GOVERNANCE_CODES = Object.freeze([
   codes.dataOwnerRequired,
   codes.dataStewardRequired
@@ -408,26 +342,12 @@ function checksBesidesGovernance(dataAsset, today) {
   )
 }
 
-// The governance check each way of breaking it fails
 function governanceCheckOf({ kind }) {
   return kind === governanceGapKinds.noDataSteward
     ? dataStewardCheck()
     : dataOwnerCheck()
 }
 
-/**
- * The publication checks a change would newly fail: those the data asset
- * fails after the change that it didn't fail before (rules, section 4.2),
- * so a deprecated data asset, which catalogue users can still see, stays
- * complete. Governance is checked for every day from today on: each day
- * needs exactly 1 Data Owner and at least 1 Data Steward (BQ26,
- * `newGovernanceGaps`), so every change to a deprecated data asset uses
- * the same rule.
- * @param {Record<string, unknown>} before
- * @param {Record<string, unknown>} after
- * @param {{ today: Date }} options
- * @returns {{ code: string, message: string, member: string }[]}
- */
 export function newPublicationProblems(before, after, { today }) {
   const known = new Set(checksBesidesGovernance(before, today).map(keyOf))
   const governance = new Map(

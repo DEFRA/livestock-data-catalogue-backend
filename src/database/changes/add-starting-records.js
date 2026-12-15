@@ -23,27 +23,10 @@ import { caseInsensitiveQueryOptions } from '#/repositories/query-options.js'
 import { SYSTEM_USER_ID } from '#/repositories/system-attributes.js'
 import { supportsTransactions } from '#/repositories/transactions.js'
 
-// The one-off change `2026-12-add-starting-records` (ADR 0008): adds the
-// data architect's starting records (src/database/starting-records.js). A
-// record is added only if no record of its kind has the same name, ignoring
-// case (the same collation as the unique indexes), and one that exists,
-// seeded or added by a user, is never changed and is linked to. It uses the
-// same repositories as the API, so the records are made as the API makes
-// them, created by `system` at revision 1.
-//
-// A draft data asset can be deleted by a user, with its change history, so
-// this runs once and is recorded (ADR 0008): "add it if missing" on every
-// start-up would bring a deleted data asset back. It's safe to run again if
-// start-up stopped before it was recorded: every record is looked for by
-// name first.
-
 const NAME_FIELD = 'name'
 const TITLE_FIELD = 'titleName'
 const SYSTEM_CHANGE_ROLE = madeByRoles.system
 
-// The internal ID, as text, who created the record of this kind with this
-// name, ignoring case, and any other fields asked for, or `null`. From the
-// primary, so a record added a moment ago is found
 async function findNamed(db, collectionName, field, name, extraFields = []) {
   const document = await db.collection(collectionName).findOne(
     { [field]: name },
@@ -66,7 +49,6 @@ async function findNamed(db, collectionName, field, name, extraFields = []) {
       }
 }
 
-// What each collection's records are called in the log
 const KINDS = Object.freeze({
   [collectionNames.organisations]: 'organisation',
   [collectionNames.deliveryGroups]: 'delivery group',
@@ -76,11 +58,6 @@ const KINDS = Object.freeze({
   [collectionNames.dataAssets]: 'data asset'
 })
 
-// A starting record that already exists is never changed: it's linked to
-// (or, for a data asset, skipped), and the log says so with the starting
-// record's public name, never who added it. A record a user added, not one
-// seeded by the service, is a warning, because it's the user's that is being
-// linked to
 function logExisting({ logger }, collectionName, name, existing) {
   const kind = KINDS[collectionName]
   const outcome =
@@ -98,9 +75,6 @@ function countAdded({ added }, collectionName) {
   added.set(collectionName, (added.get(collectionName) ?? 0) + 1)
 }
 
-// Finds the record by name, or adds it. `add` gives the new record's ID as
-// text, or `null` if the record was refused because its name was taken
-// meanwhile, in which case the record that took it is used
 async function findOrAdd(context, collectionName, field, name, add) {
   const { db } = context
   const existing = await findNamed(db, collectionName, field, name)
@@ -127,8 +101,6 @@ function systemChange({ now }) {
   return { userId: SYSTEM_USER_ID, now }
 }
 
-// Records of a kind that don't depend on each other are added together,
-// and their IDs kept by name
 async function addAll(records, nameOf, addOne) {
   const ids = await Promise.all(records.map((record) => addOne(record)))
   return new Map(
@@ -139,8 +111,6 @@ async function addAll(records, nameOf, addOne) {
 async function addOrganisations(context, records) {
   const ids = new Map()
 
-  // One at a time, in order, because a parent must exist before its
-  // children link to it
   await inOrder(records, async (record) => {
     const { parentName, ...fields } = record
     const id = await findOrAdd(
@@ -219,19 +189,11 @@ function addDataServices(context, records) {
   )
 }
 
-// The fields of an information asset that must match the starting record
-// for the starting data asset to link to it
 const INFORMATION_ASSET_FIELDS = Object.freeze([
   'securityClassificationCode',
   'retentionPeriodDescription'
 ])
 
-// An information asset that exists is linked to only if its security
-// classification and retention period are the starting record's: they decide
-// how the data is handled, so a record a user added with other values is
-// never linked to by the service. It isn't changed, and start-up doesn't
-// fail. The log names only the starting record's public name, never who
-// added the other or its values. `null` is "don't link"
 function informationAssetToLinkTo(context, fields, existing) {
   const matches = INFORMATION_ASSET_FIELDS.every(
     (field) => existing.document[field] === fields[field]
@@ -269,7 +231,6 @@ async function addOrFindInformationAsset(context, fields) {
     return result.informationAsset.id
   }
 
-  // Its name was taken meanwhile: the record that took it is used
   const takenMeanwhile = await find()
   if (takenMeanwhile === null) {
     throw new Error(
@@ -287,9 +248,6 @@ function addInformationAssets(context, records) {
   )
 }
 
-// A keyword that exists keeps its own name and language: it's linked to.
-// `findOrAddKeyword` does the lookup; only when the keyword was already
-// there is it read again, for who added it, which it doesn't give
 async function addKeyword(context, { name, languageCode }) {
   const { added, keyword } = await findOrAddKeyword(
     context.db,
@@ -323,15 +281,9 @@ function addKeywords(context, records) {
   )
 }
 
-// A Draft with no governance assignments, because there is no person to
-// assign, through the same repository as the API, so its identifier comes
-// from the sequence, its search words and defaults are made as the API
-// makes them, and its change history has one CREATED entry made by SYSTEM.
-// If a data asset has the title, whoever added it, it's left as it is
 async function addDataAssetRecord(context, spec, links) {
   const { db, logger, now } = context
 
-  // Left as it is, whoever added it, and no identifier is used
   const existing = await findNamed(
     db,
     collectionNames.dataAssets,
@@ -390,11 +342,6 @@ function logAdded(logger, added) {
   logger.info(`Added the starting records: ${counts.join(', ')}`)
 }
 
-// The collections the change writes to. It needs each one's validator to be
-// the current release's, because a stale one can refuse what it adds: the
-// data services validator before this release needed an endpoint, and the
-// change history's didn't know SYSTEM. If MongoDB refused to update any of
-// them (BQ7), the change is skipped and tried again on a later start
 const WRITTEN_COLLECTIONS = Object.freeze([
   collectionNames.organisations,
   collectionNames.deliveryGroups,
@@ -405,12 +352,6 @@ const WRITTEN_COLLECTIONS = Object.freeze([
   collectionNames.dataAssetChanges
 ])
 
-/**
- * The one-off change that adds a set of starting records, which is
- * `startingRecords` for the service. Anything else is for tests.
- * @param {typeof startingRecords} records
- * @returns {import('#/database/one-off-changes.js').OneOffChange}
- */
 export function addStartingRecordsChange(records) {
   return Object.freeze({
     name: '2026-12-add-starting-records',
@@ -439,7 +380,6 @@ export function addStartingRecordsChange(records) {
       )
       const keywordIds = await addKeywords(context, records.keywords)
 
-      // One at a time, in order: each takes the next identifier
       await inOrder(records.dataAssets, (spec) =>
         addDataAssetRecord(context, spec, {
           organisationIds,

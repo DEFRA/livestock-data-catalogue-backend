@@ -12,7 +12,6 @@ const LOG_LEVELS = [
   'silent'
 ]
 
-// Captures what the service writes to stdout, as CDP's log sidecar reads it
 function captureLogLines() {
   const lines = []
   vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
@@ -33,8 +32,6 @@ const request = Object.freeze({
   headers: {}
 })
 
-// A fresh copy of the plugin, the audit events and the application logger,
-// with these settings, as the service would load them at start-up
 async function startAuditing(environment) {
   vi.resetModules()
   for (const [name, value] of Object.entries(environment)) {
