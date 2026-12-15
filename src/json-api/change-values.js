@@ -86,17 +86,26 @@ function storedItemName({ itemName }) {
   return itemName ?? NAME_NOT_AVAILABLE
 }
 
+function assignmentName(item, names) {
+  return `${names.reference(c.dataAssetGovernanceRoles, item.governanceRoleCode)} ${names.person(item.personId)}${periodText(item)}`
+}
+
+function custodianName(item, names) {
+  return `Data Custodian ${names.record(c.organisations, item.organisationId)}${periodText(item)}`
+}
+
+function relationshipName(item, names) {
+  return `${names.reference(codeListNames.relationshipTypes, item.relationshipTypeCode)} ${item.targetResourceIdentifier}`
+}
+
 const ITEM_NAMES = Object.freeze({
   categories: (item, names) => names.reference(c.categories, item.code),
   jurisdictions: (item, names) => names.reference(c.jurisdictions, item.code),
   keywords: storedItemName,
   [DISTRIBUTIONS]: storedItemName,
-  [ASSIGNMENTS]: (item, names) =>
-    `${names.reference(c.dataAssetGovernanceRoles, item.governanceRoleCode)} ${names.person(item.personId)}${periodText(item)}`,
-  [CUSTODIANS]: (item, names) =>
-    `Data Custodian ${names.record(c.organisations, item.organisationId)}${periodText(item)}`,
-  [RELATIONSHIPS]: (item, names) =>
-    `${names.reference(codeListNames.relationshipTypes, item.relationshipTypeCode)} ${item.targetResourceIdentifier}`
+  [ASSIGNMENTS]: assignmentName,
+  [CUSTODIANS]: custodianName,
+  [RELATIONSHIPS]: relationshipName
 })
 
 function itemNameOf(item, names) {

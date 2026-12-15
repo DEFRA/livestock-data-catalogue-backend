@@ -47,6 +47,14 @@ function addEach(ids, items, field) {
   }
 }
 
+function includeItems(kind) {
+  return (needs) => needs.itemKinds.add(kind)
+}
+
+function includeApprovedBy(needs, { dataAsset }) {
+  addId(needs.personIds, dataAsset.approvedByPersonId)
+}
+
 const INCLUDERS = Object.freeze({
   organisation: (needs, { dataAsset }) =>
     addId(needs.organisationIds, dataAsset.organisationId),
@@ -58,24 +66,23 @@ const INCLUDERS = Object.freeze({
     addId(needs.personIds, dataAsset.creatorPersonId),
   lastReviewedBy: (needs, { dataAsset }) =>
     addId(needs.personIds, dataAsset.lastReviewedByPersonId),
-  [APPROVED_BY]: (needs, { dataAsset }) =>
-    addId(needs.personIds, dataAsset.approvedByPersonId),
+  [APPROVED_BY]: includeApprovedBy,
   keywords: (needs, { dataAsset }) => {
     for (const id of dataAsset.keywordIds ?? []) {
       needs.keywordIds.add(id)
     }
   },
-  [DISTRIBUTIONS]: (needs) => needs.itemKinds.add(DISTRIBUTIONS),
+  [DISTRIBUTIONS]: includeItems(DISTRIBUTIONS),
   'distributions.dataService': (needs, { items }) => {
     needs.itemKinds.add(DISTRIBUTIONS)
     addEach(needs.dataServiceIds, items.distributions, 'dataServiceId')
   },
-  [ASSIGNMENTS]: (needs) => needs.itemKinds.add(ASSIGNMENTS),
+  [ASSIGNMENTS]: includeItems(ASSIGNMENTS),
   'governanceAssignments.person': (needs, { items }) => {
     needs.itemKinds.add(ASSIGNMENTS)
     addEach(needs.personIds, items.governanceAssignments, 'personId')
   },
-  [CUSTODIANS]: (needs) => needs.itemKinds.add(CUSTODIANS),
+  [CUSTODIANS]: includeItems(CUSTODIANS),
   'custodians.organisation': (needs, { items }) => {
     needs.itemKinds.add(CUSTODIANS)
     addEach(needs.organisationIds, items.custodians, 'organisationId')
