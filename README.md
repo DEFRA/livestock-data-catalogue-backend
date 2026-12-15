@@ -19,8 +19,6 @@ The Livestock Data Catalogue's backend: the REST API the catalogue's frontend, `
     - [Windows prettier issue](#windows-prettier-issue)
 - [API](#api)
   - [OpenAPI document](#openapi-document)
-  - [Architecture decision records](#architecture-decision-records)
-  - [Glossary](#glossary)
   - [Linting the OpenAPI document](#linting-the-openapi-document)
   - [Contract tests](#contract-tests)
 - [API endpoints](#api-endpoints)
@@ -175,25 +173,6 @@ The catalogue API's contract is the OpenAPI 3.1 document [openapi/openapi.yaml](
 
 The document is written before the code. To change the API, change the document first, in the same pull request as the code. The routes are built from it in later pull requests: until then, the service answers only the routes in [API endpoints](#api-endpoints).
 
-### Architecture decision records
-
-The decisions behind the API are recorded in [docs/adr](./docs/adr). They're proposed until the team agrees the backend plan's decisions:
-
-| ADR                                                               | Decision                                                                      | Status   |
-| :---------------------------------------------------------------- | :---------------------------------------------------------------------------- | :------- |
-| [0001](./docs/adr/0001-use-json-api.md)                           | Use JSON:API, with `/v1` addresses, and write the OpenAPI document first      | Proposed |
-| [0002](./docs/adr/0002-link-records-by-internal-id.md)            | Link records by internal ID, so renames keep their links                      | Proposed |
-| [0003](./docs/adr/0003-optimistic-concurrency.md)                 | Optimistic concurrency with `ETag` and `If-Match`, with a shared entity tag   | Proposed |
-| [0004](./docs/adr/0004-change-history-and-audit.md)               | Keep a change history for the history page, and send audit events for the SOC | Proposed |
-| [0005](./docs/adr/0005-read-people-from-entra-id.md)              | Read people's names from Microsoft Entra ID through Microsoft Graph           | Proposed |
-| [0006](./docs/adr/0006-forward-the-users-token.md)                | Forward the signed-in user's access token, and check it was issued to the UI  | Proposed |
-| [0007](./docs/adr/0007-search-in-mongodb.md)                      | Search data assets in MongoDB on precomputed words, not Atlas Search          | Proposed |
-| [0008](./docs/adr/0008-apply-one-off-data-changes-at-start-up.md) | Apply one-off data changes at start-up, once each, and record them            | Proposed |
-
-### Glossary
-
-[docs/glossary.md](./docs/glossary.md) gives the domain's words one meaning each, from the Phase 1 logical data model: data asset, distribution, governance assignment, material change and the rest. Code and the OpenAPI document use these words with these meanings.
-
 ### Linting the OpenAPI document
 
 Lint the document with [Redocly CLI](https://redocly.com/docs/cli/):
@@ -270,7 +249,7 @@ Tests hold the service to the document:
 
 [src/routes/v1/data-assets.js](./src/routes/v1/data-assets.js) creates, reads and deletes data assets (S05, S11), and [src/routes/v1/data-asset-updates.js](./src/routes/v1/data-asset-updates.js) changes their details (S05 to S16, S25). The rules they share are pure functions in [src/domain](./src/domain): `identifiers.js` (the S05 sequence), `periods.js` ("current on a date"), `permissions.js` (who can see and manage what, `meta.permissions` and the role a change is made in), `material-changes.js` (what's material, and change history entries), `data-asset-creation.js` (what a new data asset starts with), `data-asset-changes.js` (what a change does, in the order of the save rules, BD15), `publication-checks.js` (the S26 checks), `publication-states.js` (the allowed state changes, S11) and `publication-actions.js` (what Publish, Deprecate and Retire do).
 
-[src/routes/v1/data-asset-search.js](./src/routes/v1/data-asset-search.js) searches and browses them (journey 1, S07, S09, S11), with its query parameters in [data-asset-search-query.js](./src/routes/v1/data-asset-search-query.js), and the search rules in `search-words.js` ([ADR 0007](./docs/adr/0007-search-in-mongodb.md)):
+[src/routes/v1/data-asset-search.js](./src/routes/v1/data-asset-search.js) searches and browses them (journey 1, S07, S09, S11), with its query parameters in [data-asset-search-query.js](./src/routes/v1/data-asset-search-query.js), and the search rules in `search-words.js`:
 
 - **Search and browse** (`GET /v1/data-assets`, everyone, rate-limited as a search): only published and deprecated data assets, for every role, 10 a page (`page[size]` 1 to 100), as summaries (`titleName`, `description`, `modificationDate`, `metadataDate` and `nextReviewDate`, and the links `dataAssetType`, `domain`, `organisation`, `deliveryGroup` and `publicationState`, with `data: null` when there's none). `meta` has the total, the page, `appliedFilters` and `facets`.
   - `filter[search]`: trimmed, runs of white space made single and normalised to NFC; at most 100 characters (counted as characters) and 400 as sent, else 400 `SEARCH_TERMS_TOO_LONG`. Every word must match the start of a word in the title, a keyword or the description, ignoring case, so "old" doesn't find "holding". Words have only letters, marks and numbers, so punctuation and pattern characters are ignored, and terms with no words find everything. Results are ranked: title matches, then keyword matches, then the rest, each by title.
@@ -435,7 +414,7 @@ A list that's paged accepts `page[number]` (from 1) and `page[size]` (1 to 100, 
 
 ### Changes: ETag and If-Match
 
-[src/json-api/entity-tags.js](./src/json-api/entity-tags.js) applies [ADR 0003](./docs/adr/0003-optimistic-concurrency.md). A resource that can change is sent with its revision as a strong `ETag`, such as `"7"` (`withEntityTag`). A change must send exactly that value in `If-Match` (`matchingRevision`): without it, 428 `REVISION_REQUIRED`; with anything else, including `*`, a weak tag or a list of tags, or if someone else saved first, 412 `REVISION_MISMATCH`, logged as a security event. A read with the current `ETag` in `If-None-Match` gets 304 with no body.
+[src/json-api/entity-tags.js](./src/json-api/entity-tags.js) sets the entity tags. A resource that can change is sent with its revision as a strong `ETag`, such as `"7"` (`withEntityTag`). A change must send exactly that value in `If-Match` (`matchingRevision`): without it, 428 `REVISION_REQUIRED`; with anything else, including `*`, a weak tag or a list of tags, or if someone else saved first, 412 `REVISION_MISMATCH`, logged as a security event. A read with the current `ETag` in `If-None-Match` gets 304 with no body.
 
 `changesToRecord` in [src/domain/changes.js](./src/domain/changes.js) works out what a change sets and removes, given the members that can be removed, and `changesAnything` whether it changes anything: saving the values a record already has changes nothing and keeps its revision (D40). A resource's `meta` is `systemMeta(record)`, and its attributes `shownAttributes(record, names)`, from [src/json-api/resources.js](./src/json-api/resources.js).
 
@@ -524,7 +503,7 @@ The service owns one MongoDB database, `livestock-data-catalogue-backend` (`MONG
 | :-------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------- |
 | 7 core                | `dataAssets` (with its distributions, governance assignments, custodians and relationships embedded), `organisations`, `people`, `deliveryGroups`, `dataServices`, `informationAssets`, `keywords`                                                             | Data stewards and catalogue administrators, through the API |
 | 13 reference lists    | `organisationTypes`, `dataAssetTypes`, `domains`, `dataAssetLifecycleStates`, `publicationStates`, `categories`, `jurisdictions`, `dataAssetGovernanceRoles`, `distributionTypes`, `accessMethods`, `distributionFormats`, `authenticationMethods`, `licences` | Seeded at start-up. Catalogue administrators add values     |
-| 3 support             | `dataAssetChanges` (the change history), `identifierSequences` (the last data asset identifier issued), `databaseChanges` (the one-off data changes already applied, [ADR 0008](./docs/adr/0008-apply-one-off-data-changes-at-start-up.md))                    | The service                                                 |
+| 3 support             | `dataAssetChanges` (the change history), `identifierSequences` (the last data asset identifier issued), `databaseChanges` (the one-off data changes already applied)                                                                                           | The service                                                 |
 | From the CDP template | `mongo-locks`                                                                                                                                                                                                                                                  | `mongo-locks`                                               |
 
 - **Names:** collections are plural camelCase, fields camelCase, and every index is named `idx_<collection>_<field>[_<field>]` ([src/database/indexes.js](./src/database/indexes.js)).
@@ -541,7 +520,7 @@ Every time the service starts, before it listens for requests, [src/database/set
 2. creates any missing collection with its `$jsonSchema` validator (`validationLevel: strict`, `validationAction: error`), and runs `collMod` on any whose validator differs from the code
 3. creates the named indexes. Names that must be unique ignoring case (titles, names and reference value names) use a collation index with `{ locale: 'en', strength: 2 }`
 4. seeds the reference lists and the identifier sequence
-5. applies the one-off data changes that haven't been applied yet, in order, and records each by name in `databaseChanges` ([src/database/one-off-changes.js](./src/database/one-off-changes.js), [ADR 0008](./docs/adr/0008-apply-one-off-data-changes-at-start-up.md)). A change that fails stops start-up, isn't recorded and runs again next time. A change that needs the current validators of collections whose validator MongoDB refused to update (see [If MongoDB refuses validators or transactions](#if-mongodb-refuses-validators-or-transactions)) is skipped with one warning naming it and the collections, isn't recorded, and runs on a later start. Each applied change is logged with how long it took, and a warning says when they all take more than 30 seconds. The change that adds the starting records also logs each existing record it links to
+5. applies the one-off data changes that haven't been applied yet, in order, and records each by name in `databaseChanges` ([src/database/one-off-changes.js](./src/database/one-off-changes.js)). A change that fails stops start-up, isn't recorded and runs again next time. A change that needs the current validators of collections whose validator MongoDB refused to update (see [If MongoDB refuses validators or transactions](#if-mongodb-refuses-validators-or-transactions)) is skipped with one warning naming it and the collections, isn't recorded, and runs on a later start. Each applied change is logged with how long it took, and a warning says when they all take more than 30 seconds. The change that adds the starting records also logs each existing record it links to
 6. frees the lock. If it can't, it logs a warning, and the lock expires on its own
 
 Each step can run again safely: a second start changes nothing. The validators are a second line of defence behind the API's validation: they check each field's type, required fields, unknown fields (also inside embedded documents), the identifier and code patterns, the code lists, lengths and list limits. A change history entry's list item changes accept only the fields that identify an item in its list (a code, an item's ID and name, a person's or organisation's internal ID, a role, dates, a relationship's target and type, and a changed distribution's members), so a person's name can never be stored there. `GET /health` never touches the database.
@@ -555,7 +534,7 @@ Each step can run again safely: a second start changes nothing. The validators a
 
 ### Starting records and one-off data changes
 
-The data architect's workbook of 8 December 2026 gives the catalogue's starting records, and workbook v0.2 of 11 December 2026 answers his open questions (LDATSPR-68 and LDATSPR-69). They're public organisational metadata, with no personal data, committed in [src/database/starting-records.js](./src/database/starting-records.js). Two one-off changes, applied once in every environment ([ADR 0008](./docs/adr/0008-apply-one-off-data-changes-at-start-up.md)), put them in place, in this order:
+The data architect's workbook of 8 December 2026 gives the catalogue's starting records, and workbook v0.2 of 11 December 2026 answers his open questions (LDATSPR-68 and LDATSPR-69). They're public organisational metadata, with no personal data, committed in [src/database/starting-records.js](./src/database/starting-records.js). Two one-off changes, applied once in every environment, put them in place, in this order:
 
 1. `2026-12-remove-replaced-categories` removes the categories CATTLE, PIGS and SHEEP, which `dev` had already seeded, but only a category that was seeded (created by `system`) and that no data asset uses. It logs at info which it removed and at warn which it kept, and why. No other reference value is ever removed.
 2. `2026-12-add-starting-records` adds, each only if no record of its kind has the same name, ignoring case: the organisations Defra, Livestock Information Ltd (LI) and Digital, Data and Technology Services (DDTS), with their parents; the Livestock Outcome Delivery Group; the Livestock Unique Identifier Service data service, with no endpoint; the information assets Livestock Unique Identifiers, Livestock Traceability Records and Animal Disease Records; 21 keywords; and one sample data asset, "Livestock Unique Identifier Service", as a Draft with one distribution. A record that exists, whether seeded or added by a user, is never changed, and is linked to. Records are created by `system` at revision 1, through the same repositories as the API.
@@ -567,7 +546,7 @@ The data architect's workbook of 8 December 2026 gives the catalogue's starting 
 
 A deleted sample data asset is never added back, because the change is recorded. To add or correct a starting record later, add a **new** change: never edit or remove one that has run in a shared environment.
 
-`2026-12-add-starting-records` was corrected in place for workbook v0.2 on 11 December 2026, **before its first run in any shared environment** (see the note in ADR 0008), which the ADR's rule allows. A local database that already ran it **won't get the new data**: the change is recorded, so it isn't run again, and removing only its `databaseChanges` entry would add the new information asset but skip the existing sample data asset, which would never get its link, valid from date or custodian. Either drop the local database, or delete the sample Draft data asset (through the API, as a catalogue administrator) **and** remove the `databaseChanges` entry `2026-12-add-starting-records`, then start the service again.
+`2026-12-add-starting-records` was corrected in place for workbook v0.2 on 11 December 2026, **before its first run in any shared environment**, which the rule for one-off changes allows. A local database that already ran it **won't get the new data**: the change is recorded, so it isn't run again, and removing only its `databaseChanges` entry would add the new information asset but skip the existing sample data asset, which would never get its link, valid from date or custodian. Either drop the local database, or delete the sample Draft data asset (through the API, as a catalogue administrator) **and** remove the `databaseChanges` entry `2026-12-add-starting-records`, then start the service again.
 
 ### Writing to the database
 
@@ -598,7 +577,7 @@ CDP hasn't yet said whether the service's MongoDB user can create collections wi
 - To change an index, add a new one with a new name: MongoDB refuses an index with an existing name and different keys or options, and start-up then fails.
 - To add a starting reference value, add it to the seed list. Never change or remove one that's been seeded in a shared environment.
 - **Rollback:** set-up only adds collections, indexes and missing values, and applies one-off data changes, so an older release still starts against a newer database. A one-off data change that has run isn't undone by a rollback, because it's recorded in `databaseChanges`. Validators are the exception: an older release puts back its older validator at start-up, and documents with a newer field then can't be changed. So roll back a release that changes a validator with a small forward fix that keeps the new validator, not a plain revert, and say so in its pull request.
-- **Rolling back 0.19.0 is not safe: roll forward with a new one-off change instead.** An older release seeds CATTLE, PIGS and SHEEP again, because its reference list still has them, and puts back the validator that requires a data service's `endpointReference`, which the seeded Livestock Unique Identifier Service doesn't have, so that validator would refuse any write to it and any new data service without an endpoint. Fix forward: release a new version with a new one-off data change that does what is needed, never an edit to a change that has run (ADR 0008).
+- **Rolling back 0.19.0 is not safe: roll forward with a new one-off change instead.** An older release seeds CATTLE, PIGS and SHEEP again, because its reference list still has them, and puts back the validator that requires a data service's `endpointReference`, which the seeded Livestock Unique Identifier Service doesn't have, so that validator would refuse any write to it and any new data service without an endpoint. Fix forward: release a new version with a new one-off data change that does what is needed, never an edit to a change that has run.
 
 ## Configuration
 
@@ -657,7 +636,7 @@ A request is refused with `401 Unauthorized` unless all of these are true:
 - the token has a user object ID (`oid`) that is a GUID
 - the delegated scopes (`scp`) include `ENTRA_API_SCOPE`. App-only tokens have no `scp` claim, so they are refused
 - the token was issued to an allowed client application: its `azp` claim is one of `ENTRA_ALLOWED_CLIENT_IDS`, the UI's App
-  Registration. This stops another app in the tenant calling the API with a token it got for itself ([ADR 0006](./docs/adr/0006-forward-the-users-token.md))
+  Registration. This stops another app in the tenant calling the API with a token it got for itself
 
 There are only 2 kinds of refusal, so callers can't tell why their token was refused:
 
@@ -694,7 +673,7 @@ request.auth.credentials = {
 
 Use `user.id` (the Entra Object ID) to identify a user, for example to record who changed something. The credentials
 never hold the user's name or email address, so they can't reach a log or a response by mistake. People's names come
-from Microsoft Graph when they're needed ([ADR 0005](./docs/adr/0005-read-people-from-entra-id.md)).
+from Microsoft Graph when they're needed.
 
 The validated token itself is kept in `request.auth.artifacts.accessToken`, only for the on-behalf-of exchange with
 Microsoft Entra ID ([People from Microsoft Entra ID](#people-from-microsoft-entra-id)). Never log it or send it
@@ -811,7 +790,7 @@ in `dev` on 25 November 2026, and each other environment needs it before the peo
 ## People from Microsoft Entra ID
 
 Registering a person checks Entra ID knows them, and people are shown with their names and email addresses from Entra
-ID, so the service reads Microsoft Graph ([ADR 0005](./docs/adr/0005-read-people-from-entra-id.md)). The code is in
+ID, so the service reads Microsoft Graph. The code is in
 [src/clients](./src/clients), and [src/plugins/people-directory.js](./src/plugins/people-directory.js) gives routes
 `request.peopleDirectory`, `callDirectory` and `describePeople`.
 
