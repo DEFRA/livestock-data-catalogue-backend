@@ -6,12 +6,9 @@ import {
 } from '#test/helpers/access-tokens.js'
 import { expectResponseToMatchOpenApi } from '#test/helpers/openapi.js'
 
-// Any value will do: the token and the role are checked before parameters
 const PATH_PARAMETER = /\{[^}]+\}/g
 const SAMPLE_PATH_VALUE = '00000000-0000-4000-8000-000000000099'
 
-// Every route the service registers, from Hapi's own table, so a new route
-// can't miss these checks (threat model ST2, T27 and T28)
 describe('#authorisation on every route', () => {
   let server
   let routes

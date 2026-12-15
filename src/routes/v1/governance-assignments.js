@@ -57,9 +57,6 @@ import {
 const DATA_ASSET_ADDRESS = '/v1/data-assets/{dataAssetIdentifier}'
 const LIST_ADDRESS = `${DATA_ASSET_ADDRESS}/governance-assignments`
 
-// One line, and one audit event, for each change, with only the data
-// asset's identifier, the assignment's ID and the names of the members it
-// changed: never the person's name
 const RECORD = 'dataAsset'
 const ADDED = Object.freeze({
   record: RECORD,
@@ -147,7 +144,6 @@ async function changeAssignment(request, h) {
     })
   )
 
-  // Saving the values it already has changes nothing (D40)
   if (!changesAnything(changes)) {
     return itemChangeResponse(h, dataAsset, {
       effect: NO_EFFECT,
@@ -177,7 +173,6 @@ async function changeAssignment(request, h) {
   })
 }
 
-// The current Data Owner ended and the new one added: both history items
 function dataOwnerChangeRecorded(current, { ended, added }) {
   const endedItem = assignmentHistoryChanges(itemChangeKinds.changed, current, {
     changes: { set: { effectiveToDate: ended.effectiveToDate } }
@@ -190,10 +185,6 @@ function dataOwnerChangeRecorded(current, { ended, added }) {
   }
 }
 
-// The rules, section 5, in order: a current Data Owner with no end date
-// to change (D39), the new Data Owner registered (step 7), the dates in
-// order (step 9), then the new period, room in the list and, on a
-// deprecated data asset, no gap (step 10)
 async function checkedDataOwnerChange(request) {
   const { dataAsset, today } = request.app.dataAssetChange
   const fields = dataOwnerChangeFields(request.payload)
@@ -239,7 +230,6 @@ async function changeDataOwner(request, h) {
     effect,
     recorded: dataOwnerChangeRecorded(current, { ended, added }),
     logAs: DATA_OWNER_CHANGED,
-    // Both assignments, so the audit stream alone shows whose ended
     item: [
       itemOf(added),
       { record: 'endedGovernanceAssignment', id: ended.id }
@@ -283,17 +273,6 @@ const dataOwnerChangeRoute = {
   handler: changeDataOwner
 }
 
-/**
- * A data asset's Data Owners and Data Stewards (API, section 6.2; S17,
- * Q24, BQ13, D39). Only a catalogue administrator adds one, ends or
- * re-dates one, withdraws a mistaken one, or changes the Data Owner in
- * one step, with the data asset's `If-Match`; a data steward is told to
- * ask one. Nothing is ever deleted. Every change is material, so a
- * published data asset goes back to Draft, and every response says so in
- * `meta.returnedToDraft` (A5). A deprecated data asset must keep exactly 1
- * Data Owner and at least 1 Data Steward on every day from today on
- * (BQ26).
- */
 export const governanceAssignmentRoutes = [
   addRoute,
   changeRoute,

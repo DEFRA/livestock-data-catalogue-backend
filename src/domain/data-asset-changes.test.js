@@ -30,7 +30,6 @@ function assignment(personId, governanceRoleCode) {
   }
 }
 
-// A made-up data asset that passes every publication check
 function stored(fields = {}) {
   return {
     id: '00000000-0000-4000-8000-0000000000d1',

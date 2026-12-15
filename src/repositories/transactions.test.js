@@ -18,8 +18,6 @@ describe('#transactions', () => {
     testDatabase = await connectToTestDatabase()
     mainRecords = testDatabase.db.collection('mainRecords')
     followUps = testDatabase.db.collection('followUps')
-    // Created first, as the catalogue's set-up does, so the tests don't
-    // depend on MongoDB creating a collection inside a transaction
     await testDatabase.db.createCollection('mainRecords')
     await testDatabase.db.createCollection('followUps')
   })

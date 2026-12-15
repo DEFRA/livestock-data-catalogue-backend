@@ -37,7 +37,6 @@ function distribution(fields = {}) {
   }
 }
 
-// A made-up data asset that passes every check
 function complete(fields = {}) {
   return {
     identifier: 'DA11111',
@@ -405,11 +404,7 @@ describe('#publication checks (S26)', () => {
       governanceAssignments: [assignment(STEWARD_ID, 'DATA_STEWARD')]
     }
 
-    expect(publicationChecks(draft, { today: TODAY })).toHaveLength(
-      // 10 attributes, 3 lists, the Data Owner, distributions and the
-      // information asset
-      16
-    )
+    expect(publicationChecks(draft, { today: TODAY })).toHaveLength(16)
   })
 })
 

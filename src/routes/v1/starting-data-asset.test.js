@@ -37,9 +37,6 @@ function bodyOf(response) {
   return JSON.parse(response.payload)
 }
 
-// The seeded starting data asset has no Data Steward, because there is no
-// person to assign (LDATSPR-69, SQ2). A catalogue administrator manages any
-// data asset, so they can still look after it (rules, section 1)
 describe('#the starting data asset, with no Data Steward (LDATSPR-68)', () => {
   let server
   let send
@@ -53,7 +50,6 @@ describe('#the starting data asset, with no Data Steward (LDATSPR-68)', () => {
     seeded = { ...people, records: await insertGovernanceRecords(server.db) }
   })
 
-  // Each test starts with the starting data asset just added, as DA11111
   beforeEach(async () => {
     await resetDataAssets(server.db)
     await addStartingRecords.run({
@@ -203,7 +199,6 @@ describe('#the starting data asset, with no Data Steward (LDATSPR-68)', () => {
     const { personIds, records } = seeded
     const administrator = users.administrator
 
-    // Completes its details, from the revision they read
     const changed = await patch(administrator, '"1"', {
       attributes: {
         creationDate: '2026-01-05',
@@ -221,7 +216,6 @@ describe('#the starting data asset, with no Data Steward (LDATSPR-68)', () => {
       path: '/v1/data-assets/{dataAssetIdentifier}'
     })
 
-    // Completes its distribution
     const stored = await server.db
       .collection(collectionNames.dataAssets)
       .findOne({ identifier: IDENTIFIER })
@@ -244,7 +238,6 @@ describe('#the starting data asset, with no Data Steward (LDATSPR-68)', () => {
     })
     expect(distributionChanged.statusCode).toBe(200)
 
-    // Assigns people
     let etag = distributionChanged.headers.etag
     for (const [personId, roleCode] of [
       [personIds.owner, 'DATA_OWNER'],
@@ -261,7 +254,6 @@ describe('#the starting data asset, with no Data Steward (LDATSPR-68)', () => {
       etag = assigned.headers.etag
     }
 
-    // Nothing is outstanding, so it publishes
     const published = await takeAction(
       send,
       publicationOperations.publish,

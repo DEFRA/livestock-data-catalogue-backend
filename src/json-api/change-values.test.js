@@ -10,7 +10,6 @@ const PERSON_ID = '00000000-0000-4000-8000-0000000000e2'
 const ORGANISATION_ID = '00000000-0000-4000-8000-0000000000e3'
 const SERVICE_ID = '00000000-0000-4000-8000-0000000000e4'
 
-// Names as the history route would read them, in a made-up catalogue
 const NAMES = Object.freeze({
   reference: (listName, code) =>
     ({
@@ -279,7 +278,6 @@ describe('#change history values (A9)', () => {
     const user = vi.fn(NAMES.user)
     const systemEntry = entry({
       madeByRoleCode: 'SYSTEM',
-      // Even an ID that looks like a user's is never looked up
       systemCreatedByUserId: USER_ID
     })
 

@@ -59,9 +59,6 @@ const TARGET_POINTER = '/data/attributes/targetResourceIdentifier'
 const TYPE_POINTER = `/data/relationships/${RELATIONSHIP_TYPE}`
 const RELATIONSHIP_TYPE_CODES = Object.freeze(codesOf(relationshipTypes))
 
-// The target is any text up to an address's length: one that's neither a
-// data asset's identifier nor an `https` address gets 422
-// INVALID_RELATIONSHIP_TARGET, as the contract says, not a 400
 const NEW_RELATIONSHIP = newResourceDocument(
   {
     targetResourceIdentifier: Joi.string()
@@ -79,15 +76,10 @@ const NEW_RELATIONSHIP = newResourceDocument(
   }
 )
 
-// A relationship is looked up only inside the data asset in the address:
-// anything that isn't a lower-case UUID gets 404
 const RELATIONSHIP_ADDRESS_PARAMETERS = ADDRESS_PARAMETERS.keys({
   relationshipId: Joi.string().pattern(LOWER_CASE_UUID_PATTERN).required()
 })
 
-// One line, and one audit event, for each relationship added or removed,
-// with only the data asset's identifier, the relationship's ID, and the
-// member names of a material change (`logRecordSaved`)
 const RELATIONSHIP_RECORD = 'dataAssetRelationship'
 const ADDED = Object.freeze({
   record: 'dataAsset',
@@ -100,17 +92,12 @@ const REMOVED = Object.freeze({
   message: 'Data asset relationship removed'
 })
 
-/**
- * 409 LIST_FULL for a relationship one more than a data asset can hold,
- * with the live limit (A8).
- */
 export function relationshipsListFullError() {
   return refusedError('LIST_FULL', {
     detail: `A data asset can have up to ${MAX_DATA_ASSET_LIST_ITEMS.relationships} related resources`
   })
 }
 
-// The rules, section 5, step 7: the relationship type is in its code list
 function assertKnownRelationshipType(code) {
   if (!RELATIONSHIP_TYPE_CODES.includes(code)) {
     throw refusedError('UNKNOWN_CODE', {
@@ -120,9 +107,6 @@ function assertKnownRelationshipType(code) {
   }
 }
 
-// The rules, section 5, step 7: a data asset target exists and the user
-// can see it. One that doesn't and one they can't see get the same 404,
-// so a hidden identifier is never revealed (A3)
 async function assertVisibleTarget(request, identifier) {
   const { user, today } = request.app.dataAssetChange
   const target = await findDataAsset(request.db, identifier, {
@@ -136,10 +120,6 @@ async function assertVisibleTarget(request, identifier) {
   }
 }
 
-// The rules, section 5, steps 8 and 10: the same target and type aren't
-// recorded already (S16), the target is a data asset or an `https`
-// address (BQ20) other than the data asset itself, and the list has room
-// (A8)
 function assertMayBeAdded(dataAsset, relationship, kind) {
   const problem = relationshipProblem(dataAsset, relationship)
 
@@ -161,9 +141,6 @@ function assertMayBeAdded(dataAsset, relationship, kind) {
   }
 }
 
-// Who saves the change and when, and what it does to the data asset's
-// publication state, from the one definition of a material change (rules,
-// section 4)
 function changeBy(request) {
   const { dataAsset } = request.app.dataAssetChange
   return itemChangeBy(request, relationshipChangeEffect(dataAsset))
@@ -192,8 +169,6 @@ async function checkedAndAdded(request, { relationship, kind }) {
   return { dataAsset: saved, relationship: added, recorded, change }
 }
 
-// Adding a relationship to a data asset takes the lock on its identifier,
-// so the target can't be deleted at the same moment (A6, D42)
 function addRelationship(request, relationship) {
   const { dataAsset } = request.app.dataAssetChange
   const kind = relationshipTargetKind(
@@ -213,7 +188,6 @@ const addRoute = {
   options: {
     auth: { access: { scope: MANAGER_ROLES } },
     plugins: rateLimitedAs(rateLimitKinds.changes),
-    // Who and what, the state and the revision, before the body is checked
     ext: { onPostAuth: { method: assertMayChangeDataAsset } },
     validate: { params: ADDRESS_PARAMETERS, payload: NEW_RELATIONSHIP }
   },
@@ -258,8 +232,6 @@ const removeRoute = {
     const { relationshipId } = request.params
     const { dataAsset: stored } = request.app.dataAssetChange
 
-    // Its managers see every relationship, including one whose target
-    // they can't see, so they can remove it (A3)
     const removed = (stored.relationships ?? []).find(
       ({ id }) => id === relationshipId
     )
@@ -285,17 +257,8 @@ const removeRoute = {
       id: removed.id
     })
 
-    // A change inside a data asset, so 200 with `meta`, not 204 (A5)
     return itemChangeResponse(h, dataAsset, { effect: change.effect })
   }
 }
 
-/**
- * A data asset's relationships to other data assets and to resources
- * outside the catalogue (API, section 6.2; S16, Q9, Q20). Its managers add
- * a relationship to a data asset they can see, by its identifier, or to an
- * `https` address, and remove any relationship, with the data asset's
- * `If-Match`. Relationships aren't material, so `meta.returnedToDraft` is
- * always false (A5).
- */
 export const dataAssetRelationshipRoutes = [addRoute, removeRoute]

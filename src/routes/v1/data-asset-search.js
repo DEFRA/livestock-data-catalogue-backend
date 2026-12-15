@@ -29,10 +29,6 @@ import { organisationResource } from '#/routes/v1/organisations.js'
 const LIST_ADDRESS = '/v1/data-assets'
 const INCLUDE_SEPARATOR = ','
 
-// Everyone gets the catalogue view: the data assets everyone can see. "Your
-// data assets" (`filter[managed]=true`) is for data stewards and catalogue
-// administrators only, and anyone else gets 403. Only that list can be
-// filtered by publication state
 async function listAmong(request) {
   const { query } = request
 
@@ -57,7 +53,6 @@ async function listAmong(request) {
   return { ...managedDataAssetsOf(user), today: todayInLondon(new Date()) }
 }
 
-// The search words and filters applied, after unknown values were dropped
 function appliedFiltersOf({ searchTerms, filters, among }) {
   return {
     ...(searchTerms !== '' && { search: searchTerms }),
@@ -76,8 +71,6 @@ function linkedIds(dataAssets, field) {
   ]
 }
 
-// The owning organisations and delivery groups of a page's data assets,
-// for `include`, each once
 async function includedRecords(db, include, dataAssets) {
   const asked = new Set(include.split(INCLUDE_SEPARATOR))
   const [organisations, deliveryGroups] = await Promise.all([
@@ -104,8 +97,6 @@ async function listDataAssets(request) {
   const page = requestedPage(query)
   const search = { words, filters, among, sort: query[parameters.sort] ?? [] }
 
-  // Facets always count the catalogue view (rules, section 9), so the
-  // manage list has none
   const [found, facets] = await Promise.all([
     searchDataAssets(db, search, { skip: page.skip, limit: page.size }),
     among.visible === true ? countFacets(db, { words, filters }) : null
@@ -143,13 +134,4 @@ const listRoute = {
   handler: listDataAssets
 }
 
-/**
- * Searching and browsing data assets (API, sections 4.4 and 6.1; rules,
- * sections 9 and 10; journey 1). Everyone gets the published and deprecated
- * data assets the search words and filters find, 10 a page unless asked,
- * with facets and the filters applied. Data stewards and catalogue
- * administrators can instead list the data assets they manage, in any
- * state, drafts first ("Your data assets", journey 3). Rate-limited as a
- * search.
- */
 export const dataAssetSearchRoutes = [listRoute]

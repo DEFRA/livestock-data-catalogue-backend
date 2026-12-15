@@ -22,8 +22,6 @@ import {
 
 const PUBLISH = publicationActions.publish
 
-// One line, and one audit event, for each data asset published, with only
-// its identifier and the members it set (`logRecordSaved`)
 const PUBLISHED = Object.freeze({
   record: 'dataAsset',
   action: 'data-asset-published',
@@ -34,8 +32,6 @@ async function publishDataAsset(request, h) {
   const { today, dataAsset } = request.app.dataAssetChange
   actionContent(request.payload, 'publications')
 
-  // Every check runs again on the stored data asset, so publishing fails
-  // closed whatever the publish page showed (rules, section 8)
   const { outstanding, recommendations } = publicationReadiness(dataAsset, {
     today
   })
@@ -59,7 +55,6 @@ const publishRoute = {
   options: {
     auth: { access: { scope: MANAGER_ROLES } },
     plugins: rateLimitedAs(rateLimitKinds.changes),
-    // Who and what, the state and the revision, before the body is checked
     ext: {
       onPostAuth: {
         method: assertMayTakeAction((state) =>
@@ -76,15 +71,4 @@ const publishRoute = {
   handler: publishDataAsset
 }
 
-/**
- * Publishing a data asset (API, section 6.1; S11, S26, Q23, Q29): its
- * managers publish a draft, with its `If-Match`, once every publication
- * check passes on the stored data asset; otherwise every outstanding check
- * is refused at once, with 409, and it stays a draft. No one approves it
- * (Q23). On its first publication, today becomes its Acceptance Date,
- * which mustn't be before its Creation Date (A10); publishing it again
- * keeps the first. A missing Data Custodian is a recommendation in
- * `meta.recommendations`. A deprecated or retired data asset can't be
- * published again (409 INVALID_STATE_CHANGE, Q26).
- */
 export const publicationRoutes = [publishRoute]

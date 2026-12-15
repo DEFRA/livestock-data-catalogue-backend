@@ -95,8 +95,6 @@ export const config = convict({
       default: isProduction ? 'ecs' : 'pino-pretty',
       env: 'LOG_FORMAT'
     },
-    // Deliberately no environment variable: a setting could switch redaction
-    // off (threat model A11). A test fails if one is added.
     redact: {
       doc: 'Log paths to redact',
       format: Array,
@@ -257,8 +255,6 @@ if (isProduction) {
 
 assertSafeSettings()
 
-// Every check that depends on the environment would pass by accident if it
-// defaulted to "local", so the service refuses to start without it (BD18)
 function assertEnvironmentIsSet() {
   if (config.get('cdpEnvironment') === null) {
     throw new Error(
@@ -282,8 +278,6 @@ function assertSafeSettings() {
   }
 }
 
-// Without these, every protected route returns 401. That is safe, but in
-// production it means a broken service, so refuse to start instead.
 function assertEntraIdConfigured() {
   const missingVariables = [
     ['ENTRA_TENANT_ID', config.get('entra.tenantId')],

@@ -16,8 +16,6 @@ function silentLogger() {
   return { info: vi.fn(), warn: vi.fn() }
 }
 
-// Each reference collection's values, and the identifier sequence, without
-// changing their order
 async function seededState(db) {
   const collections = [...referenceCollectionNames, 'identifierSequences']
   const entries = await Promise.all(
@@ -38,7 +36,6 @@ describe('#seeding the reference lists and the identifier sequence', () => {
     locker = new LockManager(testDatabase.db.collection('mongo-locks'))
   })
 
-  // Each test starts with the collections set up and nothing seeded
   beforeEach(async () => {
     await Promise.all(
       [...referenceCollectionNames, 'identifierSequences'].map((name) =>
@@ -261,7 +258,6 @@ describe('#seeding the reference lists and the identifier sequence', () => {
       const found = collection(name)
       if (name === 'licences') {
         const bulkWrite = found.bulkWrite.bind(found)
-        // The test replica set has 1 member, so 3 can never confirm a write
         vi.spyOn(found, 'bulkWrite').mockImplementation((operations, options) =>
           bulkWrite(operations, { ...options, writeConcern: { w: 3 } })
         )

@@ -51,9 +51,6 @@ const LIST_ADDRESS = '/v1/data-assets/{dataAssetIdentifier}/distributions'
 const DISTRIBUTION_ADDRESS = `${LIST_ADDRESS}/{distributionId}`
 const NAME_POINTER = '/data/attributes/name'
 
-// Every change at these addresses: its managers only, rate-limited as a
-// change, and who and what, the state and the revision checked before the
-// body (rules, section 5, steps 1 to 3)
 function changeOptions(validate) {
   return {
     auth: { access: { scope: MANAGER_ROLES } },
@@ -63,10 +60,6 @@ function changeOptions(validate) {
   }
 }
 
-// One line, and one audit event, for each distribution added, changed or
-// removed, with only the data asset's identifier, the distribution's ID
-// and the names of the members it changed: never the distribution's name
-// or addresses
 const RECORD = 'dataAsset'
 const ADDED = Object.freeze({
   record: RECORD,
@@ -94,9 +87,6 @@ function nameInUseError() {
   })
 }
 
-// The rules, section 5, steps 8 and 10: its name isn't another of the
-// data asset's distributions', ignoring case (S18), and the list has room
-// (A8)
 function assertMayBeAdded(dataAsset, distribution) {
   const problem = addDistributionProblem(dataAsset, distribution)
 
@@ -110,9 +100,6 @@ function assertMayBeAdded(dataAsset, distribution) {
   }
 }
 
-// The rules, section 5, step 12: every change to a distribution is
-// material, and a deprecated data asset must stay complete (rules,
-// sections 4.1 and 4.2)
 function effectOn(request, after) {
   const { dataAsset, today } = request.app.dataAssetChange
   const effect = distributionChangeEffect(dataAsset, after, { today })
@@ -123,8 +110,6 @@ function effectOn(request, after) {
   return effect
 }
 
-// The distribution in the address, looked up only inside its data asset:
-// one from another data asset gets 404
 function storedDistribution(request) {
   const { dataAsset } = request.app.dataAssetChange
   const found = (dataAsset.distributions ?? []).find(
@@ -144,11 +129,6 @@ async function addNewDistribution(request, h) {
     DISTRIBUTIONS
   )
 
-  // A deprecated data asset can't gain a distribution (follow-up (d),
-  // BQ14). No request can change that, so it's checked before the
-  // references and the name, and the user isn't asked to fix values that
-  // could never be saved. The rules (section 4.2) list it with the
-  // deprecated checks of step 12
   if (!mayAddDistribution(dataAsset)) {
     throw refusedError('DEPRECATED_CANNOT_ADD_DISTRIBUTION')
   }
@@ -191,7 +171,6 @@ async function changeOneDistribution(request, h) {
     requestedDistributionFields({ attributes, relationships })
   )
 
-  // Saving the values it already has changes nothing (D40)
   if (!changesAnything(changes)) {
     return itemChangeResponse(h, dataAsset, {
       effect: NO_EFFECT,
@@ -263,7 +242,6 @@ async function removeOneDistribution(request, h) {
       })
   })
 
-  // A change inside a data asset, so 200 with `meta`, not 204 (A5)
   return itemChangeResponse(h, saved, { effect })
 }
 
@@ -294,16 +272,4 @@ const removeRoute = {
   handler: removeOneDistribution
 }
 
-/**
- * A data asset's distributions: how users get its data (API, section 6.2;
- * S18 to S24, Q27). Its managers add, change and remove them with the data
- * asset's `If-Match`. Only a name is needed to save; the publication
- * checks need the rest. Every change to a distribution is material, so a
- * published data asset goes back to Draft (Q28, Q41), and every response
- * says so in `meta.returnedToDraft` (A5). A deprecated data asset can't
- * gain a distribution (BQ14), and can't lose its only one or be left
- * failing a publication check (Q42); a retired one can't change. An event
- * stream whose type changes loses its broker reference and topic name
- * (A2, REG-BR-019).
- */
 export const distributionRoutes = [addRoute, changeRoute, removeRoute]

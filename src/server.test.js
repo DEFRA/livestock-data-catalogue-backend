@@ -1,7 +1,6 @@
 const JSON_API = 'application/vnd.api+json'
 const SIXTY_FOUR_KB = 64 * 1024
 
-// Tests the server's own settings, so most routes don't need a token
 const testOnlyRoutes = [
   {
     method: 'GET',

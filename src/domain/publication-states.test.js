@@ -15,7 +15,6 @@ const TODAY = day('2026-12-02')
 const OWNER_ID = '00000000-0000-4000-8000-0000000000c1'
 const STEWARD_ID = '00000000-0000-4000-8000-0000000000c2'
 
-// A made-up draft that passes every publication check
 function readyDraft(fields = {}) {
   return {
     publicationStateCode: 'DRAFT',

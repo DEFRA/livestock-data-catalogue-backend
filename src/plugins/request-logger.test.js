@@ -40,7 +40,6 @@ const testOnlyRoutes = [
     path: '/test-only/unavailable',
     options: { auth: { access: { scope: everyone } } },
     handler: () => {
-      // A server error the route chose to send: the route logs it itself
       throw jsonApiError([errorObject('UNEXPECTED')])
     }
   },
@@ -56,7 +55,6 @@ const testOnlyRoutes = [
   }
 ]
 
-// Captures what the service writes to stdout, as CDP's log sidecar reads it
 function captureLogLines() {
   const lines = []
   vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
@@ -278,9 +276,6 @@ describe('#requestLogger', () => {
     expect(lines.join('\n')).not.toContain('Private')
   })
 
-  // The trace ID from @defra/hapi-tracing is only known inside the
-  // request's lifecycle, so these use a line logged there: a request that
-  // fails validation
   async function logValidationFailureWithRequestId(requestId) {
     await callAs([roles.catalogueUser], {
       method: 'GET',
@@ -331,8 +326,6 @@ describe('#requestLogger', () => {
     })
 
     expect(messagesOf(lines)).toContain('Request completed')
-    // The only audit events are the service's own security events, built
-    // from its constants: nothing from the request reaches them
     const auditEvents = parsed(lines).filter(
       (line) => line['log.level'] === 'audit'
     )

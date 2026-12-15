@@ -21,8 +21,6 @@ const CHANGED_AT = new Date('2026-12-02T11:00:00.000Z')
 const ADMINISTRATOR_ID = 'eeeeeeee-5555-4555-8555-555555555555'
 const OTHER_ADMINISTRATOR_ID = 'ffffffff-6666-4666-8666-666666666666'
 const ADDED_BY = { userId: ADMINISTRATOR_ID, now: ADDED_AT }
-// Organisations aren't checked here: the route checks the organisation
-// exists before it adds a delivery group
 const ORGANISATION_ID = '00000000-0000-4000-8000-000000000002'
 const UNKNOWN_ID = '00000000-0000-4000-8000-0000000000ff'
 
@@ -151,7 +149,6 @@ describe('#delivery groups repository', () => {
     )
 
     test('passes on any other failure', async () => {
-      // The database's validator refuses a name over 200 characters
       await expect(add('N'.repeat(201))).rejects.toThrow(MongoServerError)
     })
   })
@@ -364,8 +361,6 @@ describe('#delivery groups repository', () => {
 
     test('gives back only the fields the API shows, even if the record holds another', async () => {
       const deliveryGroup = await add('Example Delivery Group')
-      // As if the database's validator had been refused (BQ7), so a field
-      // the record shouldn't hold could be saved
       await db.command({
         collMod: collectionNames.deliveryGroups,
         validationLevel: 'off'

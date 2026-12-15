@@ -12,8 +12,6 @@ const ACTION = Object.freeze({
 })
 
 describe('#data asset actions repository', () => {
-  // Every write the actions make is tested through their routes. These are
-  // the guards that stop anything else being written
   test.each([
     [
       'a return to Draft, which only a material change makes',

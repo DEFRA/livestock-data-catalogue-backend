@@ -1,9 +1,3 @@
-// The made-up catalogue the prototype's search tests use
-// (livestock-data-catalogue-poc, `app/data/catalogue`), copied as fixtures:
-// its data assets' identifiers, titles, descriptions, keywords, codes,
-// publication states and dates. The prototype's organisation names are
-// real, so they're made up here, in the same A to Z order. No code is
-// copied (LDAT-213).
 import { collectionNames } from '#/database/collection-names.js'
 import { searchWordsOf } from '#/domain/search-words.js'
 import { idFromText } from '#/repositories/ids.js'
@@ -14,7 +8,6 @@ import {
   storedDataAsset
 } from '#test/helpers/data-assets.js'
 
-/** Made-up organisations, A to Z as the prototype's are. */
 export const searchOrganisations = Object.freeze({
   animalHealth: 'Example Animal Health Agency',
   department: 'Example Department',
@@ -22,12 +15,10 @@ export const searchOrganisations = Object.freeze({
   payments: 'Example Payments Agency',
   scottish: 'Example Scottish Body',
   welsh: 'Example Welsh Body',
-  // Own no data asset, so never a facet value
   developmentBoard: 'Example Development Board',
   digitalServices: 'Example Digital Services'
 })
 
-/** The prototype's made-up delivery groups. */
 export const searchDeliveryGroups = Object.freeze({
   animalAndPlant: 'Animal and Plant Delivery Group',
   farming: 'Farming and Countryside Delivery Group'
@@ -36,7 +27,6 @@ export const searchDeliveryGroups = Object.freeze({
 const MOVEMENT_DESCRIPTION =
   'Movements of cattle, sheep, goats and pigs between holdings. Each record shows the animals moved, the holding they left, the holding they arrived at and the date of the move.'
 
-/** The prototype's 14 data assets: 12 visible, 1 draft and 1 retired. */
 export const searchDataAssetFixtures = Object.freeze([
   {
     identifier: 'DA11111',
@@ -241,7 +231,6 @@ const DATE_FIELDS = Object.freeze([
   'nextReviewDate'
 ])
 
-/** The titles of the 12 data assets everyone can see, A to Z. */
 export const visibleSearchTitles = Object.freeze(
   searchDataAssetFixtures
     .filter(({ publicationStateCode }) =>
@@ -285,13 +274,6 @@ function storedFixture(fixture, ids, governanceAssignments = []) {
   })
 }
 
-/**
- * Inserts the made-up organisations and delivery groups straight into the
- * database.
- * @param {import('mongodb').Db} db
- * @returns {Promise<{ organisations: Record<string, string>, deliveryGroups: Record<string, string> }>}
- *   their internal IDs as text, by key
- */
 export async function insertSearchRecords(db) {
   const organisations = await insertNamed(
     db,
@@ -317,14 +299,6 @@ export async function insertSearchRecords(db) {
   return { organisations, deliveryGroups }
 }
 
-/**
- * Inserts the made-up data assets straight into the database, linked to
- * the records `insertSearchRecords` inserted.
- * @param {import('mongodb').Db} db
- * @param {{ organisations: Record<string, string>, deliveryGroups: Record<string, string> }} ids
- * @param {Record<string, object[]>} [assignments] stored governance
- *   assignments, by data asset identifier
- */
 export async function insertSearchDataAssets(db, ids, assignments = {}) {
   await insertDataAssets(
     db,
@@ -334,13 +308,6 @@ export async function insertSearchDataAssets(db, ids, assignments = {}) {
   )
 }
 
-/**
- * Inserts the made-up organisations, delivery groups and data assets.
- * @param {import('mongodb').Db} db
- * @param {Record<string, object[]>} [assignments] stored governance
- *   assignments, by data asset identifier
- * @returns {Promise<{ organisations: Record<string, string>, deliveryGroups: Record<string, string> }>}
- */
 export async function insertSearchCatalogue(db, assignments = {}) {
   const ids = await insertSearchRecords(db)
   await insertSearchDataAssets(db, ids, assignments)

@@ -64,7 +64,6 @@ describe('#data assets: read and visibility', () => {
   let lines
   let organisationId
   let personIds
-  // The records the published data asset links to
   let linked
 
   beforeAll(async () => {
@@ -122,9 +121,6 @@ describe('#data assets: read and visibility', () => {
     )
   }
 
-  // A published data asset with everything a data asset can link to, a
-  // published one it relates to, a draft it relates to that only another
-  // steward manages, and the steward's own draft
   function catalogue() {
     const full = validDocument(collectionNames.dataAssets)
 
@@ -210,8 +206,6 @@ describe('#data assets: read and visibility', () => {
     }
   }
 
-  // Makes the published data asset's creator someone whose name isn't in
-  // the service's name cache yet, so reading it calls Microsoft Graph
   async function uncachedCreator() {
     const creator = {
       ...validDocument(collectionNames.people),
@@ -537,8 +531,6 @@ describe('#data assets: read and visibility', () => {
           }
         ])
       )
-      // The steward is also the last reviewer, and is returned once, with
-      // their contact details
       expect(
         people.find(({ id }) => id === personIds.steward).attributes
       ).toEqual({
@@ -618,7 +610,6 @@ describe('#data assets: read and visibility', () => {
             source: { parameter: 'include' }
           })
         ])
-        // The UI never asks for it, so it's a security event
         expect(auditEventsIn(lines)).toEqual([
           expect.objectContaining({
             event: expect.objectContaining({

@@ -30,7 +30,6 @@ const REMOVE = Object.freeze({
   path: `${RELATIONSHIPS_PATH}/{relationshipId}`
 })
 
-// The steward's data assets, and others
 const SOURCE = 'DA21111'
 const PUBLISHED_SOURCE = 'DA22222'
 const RETIRED_SOURCE = 'DA23333'

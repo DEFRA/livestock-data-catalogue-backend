@@ -11,16 +11,8 @@ import { findPeople } from '#/repositories/people.js'
 import { findKnownCodes } from '#/repositories/reference-values.js'
 import { findSupportingRecords } from '#/repositories/supporting-records.js'
 
-// The rules, section 5, step 7, for a change to a data asset's details:
-// every code is in its list, and every linked record exists (rules, section
-// 5.1; A1). Every problem is reported at once, each pointing at the member
-// in the request, and a linkage `id` that isn't a UUID counts as one that
-// names no record.
-
 const UPDATE_FREQUENCY_CODES = Object.freeze(codesOf(updateFrequencies))
 
-// Codes from the reference lists in the database: the field each is saved
-// in, its relationship, its list and the list's name in the stories' words
 const DATABASE_CODES = Object.freeze([
   [
     'dataAssetTypeCode',
@@ -44,7 +36,6 @@ const DATABASE_CODES = Object.freeze([
   ]
 ])
 
-// Links to registered people: "choose a registered Person" (S06)
 const PEOPLE_LINKS = Object.freeze([
   ['creatorPersonId', 'creator'],
   ['lastReviewedByPersonId', 'lastReviewedBy'],
@@ -59,7 +50,6 @@ function isInternalId(id) {
   return LOWER_CASE_UUID_PATTERN.test(id)
 }
 
-// Where a value is in the request: the relationship, or the item in a list
 function pointerTo(relationships, name, value) {
   const { data } = relationships[name]
   const base = `/data/relationships/${name}`
@@ -77,17 +67,6 @@ function unknownErrors(unknown, relationships, name, code, detailOf) {
   )
 }
 
-/**
- * 404 UNKNOWN_CODE, in the stories' words, for each code a change sets
- * that isn't in its reference list in the database, pointing at its
- * relationship or list item.
- * @param {import('mongodb').Db} db
- * @param {Record<string, unknown>} set the fields the change sets
- * @param {Record<string, object>} relationships the request's relationships
- * @param {readonly (readonly string[])[]} [lists] each code's field, its
- *   relationship, its list and the list's name in the stories' words
- * @returns {Promise<object[]>} the JSON:API error objects
- */
 export async function databaseCodeErrors(
   db,
   set,
@@ -116,8 +95,6 @@ export async function databaseCodeErrors(
   return errors.flat()
 }
 
-// The update frequencies are a code list held in code (data model,
-// section 3.9)
 function updateFrequencyErrors({ updateFrequencyCode }, relationships) {
   if (
     updateFrequencyCode === undefined ||
@@ -134,8 +111,6 @@ function updateFrequencyErrors({ updateFrequencyCode }, relationships) {
   )
 }
 
-// The IDs of these that name a record, with `find` reading those that
-// exist by their internal IDs
 async function knownIds(ids, find) {
   const wellFormed = ids.filter(isInternalId)
   const found = wellFormed.length > 0 ? await find(wellFormed) : []
@@ -161,15 +136,6 @@ async function peopleErrors(db, set, relationships) {
     )
 }
 
-/**
- * A 404 with this code when a change links to a record that doesn't exist:
- * a linkage `id` that isn't a UUID counts as one that doesn't.
- * @param {import('mongodb').Db} db
- * @param {Record<string, unknown>} set the fields the change sets
- * @param {Record<string, object>} relationships the request's relationships
- * @param {{ field: string, name: string, code: string, find: (db: import('mongodb').Db, ids: string[]) => Promise<{ id: string }[]> }} link
- * @returns {Promise<object[]>} the JSON:API error objects
- */
 export async function linkErrors(
   db,
   set,
@@ -209,20 +175,6 @@ async function keywordsAndErrors(db, { keywordIds }, relationships) {
   }
 }
 
-/**
- * Checks every code and linked record a change sets exists (rules,
- * section 5, step 7): 404 UNKNOWN_CODE in the stories' words, such as
- * `"CHARITY" is not a recognised Category`, UNKNOWN_DELIVERY_GROUP,
- * UNKNOWN_INFORMATION_ASSET, UNKNOWN_KEYWORD or CHOOSE_REGISTERED_PERSON,
- * every one at once, up to 50.
- * @param {import('mongodb').Db} db
- * @param {Record<string, unknown>} set the fields the change sets, by the
- *   names they're saved in
- * @param {Record<string, object>} relationships the request's
- *   relationships, to point at the member at fault
- * @returns {Promise<{ keywords: object[] }>} the keywords the change sets,
- *   which exist, with their names
- */
 export async function assertReferencesExist(db, set, relationships) {
   const [codes, people, deliveryGroup, informationAsset, keywordCheck] =
     await Promise.all([
@@ -257,8 +209,6 @@ export async function assertReferencesExist(db, set, relationships) {
   ]
 
   if (errors.length > 0) {
-    // As many as a request's validation errors, so one request can't make
-    // an unbounded number
     throw jsonApiError(errors.slice(0, MAX_VALIDATION_ERRORS))
   }
 

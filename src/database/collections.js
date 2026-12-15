@@ -2,15 +2,11 @@ import { isDeepStrictEqual } from 'node:util'
 
 import { ReadPreference } from 'mongodb'
 
-// Validators refuse a bad document outright (data model, section 5)
 const VALIDATION_OPTIONS = Object.freeze({
   validationLevel: 'strict',
   validationAction: 'error'
 })
 
-// MongoDB's error when the service's user lacks a permission. CDP doesn't
-// use Atlas, so a refused command gets this code. Any other error is a real
-// fault, and stops start-up.
 const UNAUTHORISED_ERROR_CODE = 13
 
 export const validatorFallbacks = Object.freeze({
@@ -31,8 +27,6 @@ function hasValidator(options, validator) {
   )
 }
 
-// Creates a missing collection with its validator. If the service's user
-// isn't allowed to (BQ7), creates it without one (data model, section 7).
 async function createCollection(db, { name, validator }) {
   try {
     await db.createCollection(name, { validator, ...VALIDATION_OPTIONS })
@@ -46,9 +40,6 @@ async function createCollection(db, { name, validator }) {
   }
 }
 
-// Puts an existing collection's validator up to date, only if it differs,
-// so running again changes nothing. If the service's user isn't allowed to
-// run `collMod` (BQ7), the collection keeps the validator it has.
 async function updateValidator(db, { name, validator }, options) {
   if (hasValidator(options, validator)) {
     return null
@@ -67,18 +58,7 @@ async function updateValidator(db, { name, validator }, options) {
   }
 }
 
-/**
- * Creates each missing collection with its validator, and puts each
- * existing collection's validator up to date. Running it again changes
- * nothing.
- * @param {import('mongodb').Db} db
- * @param {ReadonlyArray<import('./catalogue-collections.js').CatalogueCollection>} collections
- * @returns {Promise<Array<{ name: string, fallback: string }>>} the
- *   collections whose validator couldn't be set, and what happened instead
- */
 export async function ensureCollections(db, collections) {
-  // From the primary, so a secondary that's behind can't hide a collection
-  // that exists, which would then fail to be created again
   const existing = await db
     .listCollections(
       {},
@@ -102,12 +82,6 @@ export async function ensureCollections(db, collections) {
     .filter(({ fallback }) => fallback !== null)
 }
 
-/**
- * Creates every collection's named indexes. MongoDB leaves an index that
- * already exists with the same name, keys and options as it is.
- * @param {import('mongodb').Db} db
- * @param {ReadonlyArray<import('./catalogue-collections.js').CatalogueCollection>} collections
- */
 export async function ensureIndexes(db, collections) {
   await Promise.all(
     collections.map(({ name, indexes }) =>

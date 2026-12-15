@@ -47,7 +47,6 @@ function countsOf(values) {
   return values.map(({ name, count }) => [name, count])
 }
 
-// An address with these query parameters, each encoded
 function listAddress(parameters = {}) {
   const query = new URLSearchParams(parameters).toString()
   return query === '' ? LIST_ADDRESS : `${LIST_ADDRESS}?${query}`
@@ -71,9 +70,6 @@ describe('#data assets: search and browse', () => {
     ;({ personIds } = await seedOrganisationAndPeople(server.db, stub))
     ids = await insertSearchRecords(server.db)
 
-    // The steward is a current Data Steward of a published data asset, the
-    // draft and the retired one, and was, will be, was withdrawn as or is
-    // only the Data Owner of others
     assignments = {
       DA11111: [
         storedAssignment(personIds.steward, 'DATA_STEWARD'),

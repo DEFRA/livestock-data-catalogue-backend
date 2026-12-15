@@ -250,7 +250,6 @@ describe('#data assets: publishing (S11, S26)', () => {
     })
 
     test("the publisher's name is not available when Microsoft Entra ID can't be reached, and publishing still works", async () => {
-      // Someone whose name no earlier test has read, so none is kept
       stub.graph = never
 
       const response = await publish(identifiers.readyDraft, {

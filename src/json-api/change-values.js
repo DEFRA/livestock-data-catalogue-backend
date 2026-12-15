@@ -5,29 +5,14 @@ import { ASSIGNMENTS, CUSTODIANS } from '#/domain/governance.js'
 import { madeByRoles } from '#/reference-data/internal-codes.js'
 import { businessDateToText } from '#/repositories/business-dates.js'
 
-// How a change history entry is shown (A9): its stored codes and internal
-// IDs turned into names, its dates as YYYY-MM-DD, and each list item as
-// the history page names it. Entries hold full values, never a person's
-// name (data model, section 3.11), so the names are read when the history
-// is shown: a `names` object gives them, and `namesNeededBy` works out
-// which to read by showing the entries with one that only notes what's
-// asked, so the two can never disagree.
-
-/** What's shown for a name that can't be read. */
 export const NAME_NOT_AVAILABLE = 'Name not available'
 
-// Who made a change the service made itself (`madeByRoleCode` SYSTEM): no
-// one, so there is no name to read and no one to look up in Microsoft
-// Entra ID, however the entry's user ID looks. `notApplicable` is only for
-// the change history (`meta.madeByDirectoryStatus`), not a status the
-// directory client gives, so it's defined here, not with those
 const MADE_BY_DIRECTORY_STATUS_NOT_APPLICABLE = 'notApplicable'
 const MADE_BY_THE_SERVICE = Object.freeze({
   name: null,
   status: MADE_BY_DIRECTORY_STATUS_NOT_APPLICABLE
 })
 
-/** The code lists held in code, which `names.reference` also answers. */
 export const codeListNames = Object.freeze({
   updateFrequencies: 'updateFrequencies',
   relationshipTypes: 'relationshipTypes'
@@ -47,8 +32,6 @@ function person(value, names) {
   return names.person(value)
 }
 
-// How each member's stored value is shown, by its API name, on a data asset
-// or a distribution. Any other value is shown as stored
 const SHOWN_VALUES = Object.freeze({
   publicationState: reference(c.publicationStates),
   lifecycleState: reference(c.dataAssetLifecycleStates),
@@ -92,7 +75,6 @@ function shownAttributeChange(
   }
 }
 
-// ", from 2026-01-01", or ", from 2026-01-01 to 2026-03-31"
 function periodText({ effectiveFromDate, effectiveToDate }) {
   const from = `, from ${businessDateToText(effectiveFromDate)}`
   return effectiveToDate
@@ -104,10 +86,6 @@ function storedItemName({ itemName }) {
   return itemName ?? NAME_NOT_AVAILABLE
 }
 
-// How each list's items are named on the history page: a category's or
-// jurisdiction's name, a keyword's or distribution's name as saved, a
-// person's or organisation's name with the role and dates, and a
-// relationship's type and target
 const ITEM_NAMES = Object.freeze({
   categories: (item, names) => names.reference(c.categories, item.code),
   jurisdictions: (item, names) => names.reference(c.jurisdictions, item.code),
@@ -139,26 +117,6 @@ function shownItemChange(item, names) {
   }
 }
 
-/**
- * @typedef {object} ChangeNames
- * @property {(listName: string, code: string) => string} reference a
- *   reference value's name, from its list's collection or code list
- * @property {(collectionName: string, id: string) => string} record an
- *   organisation's, information asset's, delivery group's or data
- *   service's name
- * @property {(personId: string) => string} person a registered person's
- *   name, from Microsoft Entra ID
- * @property {(entraObjectId: string) => { name: string | null, status: string }} user
- *   the name of whoever made the change, and whether it could be read
- */
-
-/**
- * A change history entry's values as the history page shows them (A9).
- * @param {{ attributeChanges: object[], itemChanges: object[], madeByRoleCode?: string, systemCreatedByUserId: string }} entry
- *   as stored, with internal IDs as text
- * @param {ChangeNames} names
- * @returns {{ attributeChanges: object[], itemChanges: object[], madeBy: { name: string | null, status: string } }}
- */
 export function shownChange(entry, names) {
   return {
     attributeChanges: entry.attributeChanges.map((change) =>
@@ -178,13 +136,6 @@ function addTo(map, key, value) {
   map.set(key, values)
 }
 
-/**
- * The names these entries need, to show them: the codes of each reference
- * list, the internal IDs of each collection's records, the registered
- * people's internal IDs, and who made each change, by Entra Object ID.
- * @param {object[]} entries as `shownChange` takes them
- * @returns {{ references: Map<string, Set<string>>, records: Map<string, Set<string>>, personIds: Set<string>, entraObjectIds: Set<string> }}
- */
 export function namesNeededBy(entries) {
   const needs = {
     references: new Map(),

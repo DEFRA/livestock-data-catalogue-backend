@@ -82,9 +82,6 @@ async function createTestServer(env) {
   return createServer()
 }
 
-// Some test-only routes deliberately break the start-up checks (no role, or
-// optional auth) to test the auth scheme on its own, so they're added after
-// start-up
 async function initialiseWithTestRoutes(server) {
   await server.initialize()
   server.route(testOnlyRoutes)
@@ -93,7 +90,6 @@ async function initialiseWithTestRoutes(server) {
 async function initialiseAndRecordStartUpWarnings(server) {
   const warnSpy = vi.spyOn(server.logger, 'warn')
   await initialiseWithTestRoutes(server)
-  // Copy the calls now: vitest clears spies before each test
   return warnSpy.mock.calls.map((args) => [...args])
 }
 
@@ -132,7 +128,6 @@ function callWithToken(server, url, token) {
   return callWithAuthorization(server, url, `Bearer ${token}`)
 }
 
-// Both refusals have the same body, so it never gives the reason
 const UNAUTHORIZED_DOCUMENT = {
   errors: [{ status: '401', title: 'Unauthorized' }]
 }
@@ -455,7 +450,6 @@ describe('#auth Microsoft Entra ID access tokens', () => {
         const fresh = await createTestServer(configuredEnv)
         const freshLogs = captureRequestLogs(fresh)
         await initialiseWithTestRoutes(fresh)
-        // One minute throughout, whatever the clock does
         const clock = vi
           .spyOn(Date, 'now')
           .mockReturnValue(Date.UTC(2026, 11, 1, 9, 0, 30))
@@ -468,8 +462,6 @@ describe('#auth Microsoft Entra ID access tokens', () => {
           expect(audit).toHaveBeenCalledTimes(100)
           expect(freshLogs).toHaveLength(101)
 
-          // Another reason is still sent, and so is the first in the next
-          // minute
           await callWithAuthorization(
             fresh,
             '/test-only/credentials',

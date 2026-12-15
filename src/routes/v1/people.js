@@ -50,15 +50,10 @@ const SEARCH_ADDRESS = `${LIST_ADDRESS}/searches`
 
 const ENTRA_OBJECT_ID_POINTER = '/data/attributes/entraObjectId'
 
-// The relationship's name in the API, and the only `include` people have
 const ORGANISATION = 'organisation'
 
-// Data stewards choose people for their data assets, and catalogue
-// administrators register them (API, section 6.3)
 const PEOPLE_READERS = Object.freeze([roles.dataSteward, roles.administrator])
 
-// The person's internal ID in the address. Anything that isn't a lower-case
-// UUID gets 404, the same as an unknown one
 const ADDRESS_PARAMETERS = Joi.object({
   personId: Joi.string().pattern(LOWER_CASE_UUID_PATTERN).required()
 })
@@ -66,10 +61,6 @@ const INCLUDE_PARAMETER = { include: Joi.string().valid(ORGANISATION) }
 const LIST_QUERY = Joi.object({ ...pageQueryParameters, ...INCLUDE_PARAMETER })
 const READ_QUERY = Joi.object(INCLUDE_PARAMETER)
 
-// An Entra Object ID is a lower-case GUID (else 400 INVALID_FORMAT). Any
-// text is let through as the organisation's ID, so one that isn't a UUID
-// gets 404 UNKNOWN_ORGANISATION, the same as one that names no organisation
-// (rules, section 5.1)
 const NEW_PERSON = newResourceDocument(
   {
     entraObjectId: Joi.string()
@@ -86,8 +77,6 @@ const NEW_PERSON = newResourceDocument(
   }
 )
 
-// One line, and one audit event, for each person registered, with only
-// their internal ID (`logRecordSaved`): never their Entra Object ID or name
 const REGISTERED = Object.freeze({
   record: 'person',
   action: 'person-registered',
@@ -95,8 +84,6 @@ const REGISTERED = Object.freeze({
   roleCode: madeByRoles.catalogueAdministrator
 })
 
-// What each route records in the audit stream when it gives people's names
-// or email addresses (API, section 9)
 const providedBy = Object.freeze({
   list: 'people-listed',
   search: 'people-searched',
@@ -136,17 +123,6 @@ function notInDirectoryError() {
   ])
 }
 
-/**
- * A person as a JSON:API resource, with their name and email address from
- * Entra ID, or `null` with the reason in `meta.directoryStatus`. Only
- * catalogue administrators, who register people, see the Entra Object ID
- * (A4): data stewards' person pickers don't need it. A data asset includes
- * it for the people who manage the data asset.
- * @param {object} person as the people repository gives them
- * @param {{ status: string, name: string | null, emailAddress: string | null }} details
- * @param {{ showEntraObjectId: boolean }} view
- * @returns {object}
- */
 export function personResource(person, details, { showEntraObjectId }) {
   const { id, entraObjectId, organisationId } = person
 
@@ -183,9 +159,6 @@ function includeParameterOf(request) {
   return request.query.include ? { include: request.query.include } : {}
 }
 
-// The people as resources, and their organisations if asked for. Once the
-// document is complete, who received the names and email addresses, and
-// whose, goes in the audit stream
 async function peopleDocument(request, people, details, action) {
   const showEntraObjectId = isAdministrator(request)
   const data = people.map((person) =>
@@ -214,9 +187,6 @@ async function describedPeopleDocument(request, people, action) {
   return peopleDocument(request, people, details, action)
 }
 
-// Names aren't stored, so the people search looks in Entra ID first. If it
-// found more matches than it reads, some registered people could be missed:
-// that's logged, without the words, so the limit can be revisited
 function warnIfIncomplete(request, complete) {
   if (!complete) {
     request.logger.warn(
@@ -324,9 +294,6 @@ const registerRoute = {
     const { entraObjectId } = attributes
     const organisationId = linkedId(relationships, ORGANISATION)
 
-    // In the order of the rules, section 5: the organisation exists, the
-    // person isn't registered yet, then Entra ID knows them. Entra ID is
-    // asked last, so a request that would fail anyway doesn't call it
     await assertOrganisationExists(request.db, organisationId)
 
     if (await findPersonIdByEntraObjectId(request.db, entraObjectId)) {
@@ -347,7 +314,6 @@ const registerRoute = {
       changeBy(request)
     )
 
-    // Someone registered them a moment ago
     if (!result.added) {
       throw alreadyRegisteredError()
     }
@@ -368,15 +334,4 @@ const registerRoute = {
   }
 }
 
-/**
- * The people API (API, sections 6.3 and 7; S03). Data stewards and
- * catalogue administrators can list, search for and read registered people,
- * each with their name and email address from Microsoft Entra ID and their
- * organisation, so people with the same name can be told apart (A4). A
- * catalogue administrator registers a person by their Entra Object ID, in
- * an organisation that exists, once Entra ID confirms it knows them: only
- * the Entra Object ID and organisation are stored. Names are searched by
- * POST, so they never appear in an address (BD17). People are never
- * changed or deleted in Phase 1 (BQ15).
- */
 export const peopleRoutes = [listRoute, searchRoute, readRoute, registerRoute]

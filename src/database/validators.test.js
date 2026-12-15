@@ -17,7 +17,6 @@ const everyCollection = catalogueCollections.map(({ name, validator }) => [
   validator.$jsonSchema.required
 ])
 
-// Each required field, other than `_id`, of each collection
 const everyRequiredField = everyCollection.flatMap(([name, required]) =>
   required.filter((field) => field !== '_id').map((field) => [name, field])
 )
@@ -520,8 +519,6 @@ describe('#the database validators and unique indexes', () => {
   })
 
   describe('unique indexes', () => {
-    // A second good document that differs from the first in every unique
-    // field other than the one under test
     function anotherDocument(collectionName, changes) {
       const document = validDocument(collectionName)
       const otherUniqueFields = {

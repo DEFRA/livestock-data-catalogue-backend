@@ -15,18 +15,11 @@ import {
 import { findRecordNames } from '#/repositories/record-names.js'
 import { listReferenceValues } from '#/repositories/reference-values.js'
 
-// The names a page of change history entries shows (A9): reference values
-// from their lists, records from their collections, and people from
-// Microsoft Entra ID, which is never required: a name it can't give is
-// shown as not available (API, section 7).
-
 const CODE_LISTS = Object.freeze({
   [codeListNames.updateFrequencies]: updateFrequencies,
   [codeListNames.relationshipTypes]: relationshipTypes
 })
 
-// Who made a change is a user's Entra Object ID, a lower-case GUID. Anything
-// else, such as the service itself, has no name to read
 const NOT_A_PERSON = Object.freeze({
   name: null,
   status: directoryStatuses.notFound
@@ -75,15 +68,6 @@ async function peopleDetails(request, needs) {
   return { entraObjectIds, details }
 }
 
-/**
- * The names these change history entries show, and a record in the audit
- * stream of whose names were given, by Entra Object ID (API, section 9).
- * @param {import('@hapi/hapi').Request} request
- * @param {object[]} entries as stored, with internal IDs as text
- * @param {string} action what the audit stream records the response as,
- *   such as `data-asset-changes-read`
- * @returns {Promise<import('#/json-api/change-values.js').ChangeNames>}
- */
 export async function changeNamesFor(request, entries, action) {
   const needs = namesNeededBy(entries)
   const [references, records, people] = await Promise.all([
@@ -101,9 +85,6 @@ export async function changeNamesFor(request, entries, action) {
       .map(([entraObjectId]) => entraObjectId)
   })
 
-  // Every list and collection these entries need was read, so only a code
-  // or record that isn't there has no name: such as a replaced category
-  // removed by a one-off data change (ADR 0008), which an old entry names
   return {
     reference: (listName, code) => references.get(listName).get(code) ?? code,
     record: (collectionName, id) =>

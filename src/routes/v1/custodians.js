@@ -45,9 +45,6 @@ import {
 
 const LIST_ADDRESS = '/v1/data-assets/{dataAssetIdentifier}/custodians'
 
-// One line, and one audit event, for each change, with only the data
-// asset's identifier, the custodianship's ID and the names of the members
-// it changed
 const RECORD = 'dataAsset'
 const ADDED = Object.freeze({
   record: RECORD,
@@ -114,7 +111,6 @@ async function changeOneCustodian(request, h) {
     })
   )
 
-  // Saving the values it already has changes nothing (D40)
   if (!changesAnything(changes)) {
     return itemChangeResponse(h, dataAsset, {
       effect: NO_EFFECT,
@@ -167,15 +163,4 @@ const changeRoute = {
   handler: changeOneCustodian
 }
 
-/**
- * A data asset's Data Custodians: the organisations responsible for
- * making it available (API, section 6.2; S17, BQ13). Only a catalogue
- * administrator adds one, ends or re-dates one, or withdraws a mistaken
- * one, with the data asset's `If-Match`; a data steward is told to ask
- * one. Several can be current together, and nothing is ever deleted.
- * Every change is material, so a published data asset goes back to
- * Draft, and every response says so in `meta.returnedToDraft` (A5). A
- * missing Data Custodian is a recommendation when publishing, not a
- * blocker (S26).
- */
 export const custodianRoutes = [addRoute, changeRoute]

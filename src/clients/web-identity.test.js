@@ -95,13 +95,11 @@ describe('#createWebIdentityClientAssertion', () => {
 
     await expect(clientAssertion()).resolves.toBe(WEB_IDENTITY_TOKEN)
 
-    // It gets a new token a minute before the one it keeps expires
     expect(WebIdentityTokenProvider).toHaveBeenCalledWith({
       audience: [AUDIENCE],
       earlyRefreshMs: 60_000
     })
     expect(provider.stsClient).not.toBe(originalStsClient)
-    // No logger: the library would log its error messages
     expect(provider.getCredentials).toHaveBeenCalledWith()
   })
 

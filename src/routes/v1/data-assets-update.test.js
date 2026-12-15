@@ -87,7 +87,6 @@ describe('#data assets: change a data asset’s details', () => {
   let lines
   let organisationId
   let personIds
-  // The records a data asset can link to
   let records
 
   beforeAll(async () => {
@@ -159,7 +158,6 @@ describe('#data assets: change a data asset’s details', () => {
     ]
   }
 
-  // Everything the publication checks need (S26)
   function complete(identifier, publicationStateCode) {
     const full = validDocument(collectionNames.dataAssets)
 
@@ -663,7 +661,6 @@ describe('#data assets: change a data asset’s details', () => {
       const original = Collection.prototype.countDocuments
       vi.spyOn(Collection.prototype, 'countDocuments').mockImplementation(
         function (filter, ...rest) {
-          // As if the other save took it just after this one looked
           if (filter?.titleName !== undefined) {
             return Promise.resolve(0)
           }
@@ -1551,7 +1548,6 @@ describe('#data assets: change a data asset’s details', () => {
   })
 
   describe('when MongoDB can’t say whether a commit was saved', () => {
-    // MongoDB's code for an operation that ran out of time
     const MAX_TIME_MS_EXPIRED = 50
 
     function commitOutcomeUnknown({ save }) {
@@ -1690,7 +1686,6 @@ describe('#data assets: the rate limit comes first', () => {
           })
         }
       }
-      // The first change is counted, whatever its answer
       await changeOf('DA9ZZZY').response
       const findOne = vi.spyOn(Collection.prototype, 'findOne')
 

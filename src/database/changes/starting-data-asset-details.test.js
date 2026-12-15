@@ -10,7 +10,6 @@ const SERVICE_ID = newId().toHexString()
 const INFORMATION_ID = newId().toHexString()
 const KEYWORD_ID = newId().toHexString()
 
-// Made-up starting data asset, in the shape of the real one
 const spec = Object.freeze({
   domainCode: 'ANIMAL',
   deliveryGroupName: 'Example Group',

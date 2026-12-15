@@ -6,8 +6,6 @@ import { expectErrorToMatchOpenApi } from '#test/helpers/openapi.js'
 
 const JSON_API = 'application/vnd.api+json'
 
-// These routes test the plugin alone, so they don't need a token. The real
-// routes always need one (see the start-up checks).
 const testOnlyRoutes = [
   {
     method: 'GET',
@@ -108,7 +106,6 @@ function errorsOf(response) {
   return JSON.parse(response.payload).errors
 }
 
-// The OpenAPI document's shared response for each error the plugin sends
 const DOCUMENTED_RESPONSE_FOR_CODE = {
   INVALID_DOCUMENT: 'InvalidRecordDocument',
   FORBIDDEN: 'Forbidden',

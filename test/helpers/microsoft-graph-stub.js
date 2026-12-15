@@ -1,6 +1,3 @@
-// A stand-in for Microsoft Entra ID's token endpoint and Microsoft Graph,
-// served through the fetch mock, so route tests never reach the network
-// (BD12). Every person in it is made up.
 import {
   JWKS_URI,
   TENANT_ID,
@@ -35,12 +32,6 @@ function nameMatches(displayName, words) {
   )
 }
 
-/**
- * Starts the stand-in. `users` is the made-up directory, by Entra Object
- * ID, which a test can change. `graph` and `tokenEndpoint` say how each
- * answers: `'ok'`, or a function from the request to a response, such as
- * one that never answers. Every call to each is recorded.
- */
 export async function serveEntraAndGraph() {
   const { publicJwk } = await testSigningKeys()
   let issued = 0
@@ -49,8 +40,6 @@ export async function serveEntraAndGraph() {
     users: new Map(),
     graph: 'ok',
     tokenEndpoint: 'ok',
-    // Each Graph token issued, with the Entra Object ID of the user it was
-    // issued for
     graphTokens: new Map(),
     exchanges: [],
     graphCalls: [],
@@ -67,7 +56,6 @@ export async function serveEntraAndGraph() {
       stub.graphCalls.length = 0
     },
 
-    // The users each Graph call was made for, from its token
     graphCallers() {
       return stub.graphCalls.map(({ authorization }) =>
         stub.graphTokens.get(authorization?.replace(/^Bearer /, ''))
@@ -153,7 +141,6 @@ export async function serveEntraAndGraph() {
   return stub
 }
 
-/** An answer that never comes, so the caller's timeout runs out. */
 export function never() {
   return new Promise(() => {})
 }

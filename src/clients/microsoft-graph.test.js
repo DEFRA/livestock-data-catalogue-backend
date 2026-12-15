@@ -295,8 +295,6 @@ describe('#createMicrosoftGraphClient', () => {
           { pageSize: 999, maxPages: 50 }
         )
       ).rejects.toMatchObject({ code: directoryFailures.graphTimedOut })
-      // Each page answers after 20 ms, well within one call's 200 ms, but
-      // the 400 ms deadline for them all ends the search long before 50
       expect(page).toBeGreaterThan(1)
       expect(page).toBeLessThan(50)
     })

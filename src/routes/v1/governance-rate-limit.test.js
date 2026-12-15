@@ -23,8 +23,6 @@ vi.mock('@defra/hapi-auth-oidc', async () =>
 
 const HALF_A_MINUTE_SECONDS = 30
 
-// Governance changes are rate-limited as changes, and the limit is
-// checked before the data asset is read (API, section 10)
 describe('#data assets: governance changes are rate-limited', () => {
   let server
   let send
@@ -47,7 +45,6 @@ describe('#data assets: governance changes are rate-limited', () => {
   })
 
   beforeEach(() => {
-    // 30 seconds into this minute, so both requests are in one window
     const now = new Date()
     now.setUTCSeconds(HALF_A_MINUTE_SECONDS, 0)
     vi.useFakeTimers({ toFake: ['Date'] })
@@ -75,7 +72,6 @@ describe('#data assets: governance changes are rate-limited', () => {
       })
 
     const first = await add()
-    // Its If-Match is now out of date, so only the limit can refuse it
     const second = await add()
 
     expect(first.statusCode).toBe(201)

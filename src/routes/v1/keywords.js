@@ -22,15 +22,10 @@ import { findOrAddKeyword, listKeywords } from '#/repositories/keywords.js'
 const KEYWORDS = collectionNames.keywords
 const ADDRESS = '/v1/keywords'
 const SEARCH = 'filter[search]'
-// A keyword with no language given is in English (S14, Q18)
 const DEFAULT_LANGUAGE = 'en'
 
-// Data stewards describe data assets with keywords; catalogue
-// administrators can too (rules, section 2)
 const KEYWORD_ROLES = Object.freeze([roles.dataSteward, roles.administrator])
 
-// The start of a keyword's name: at most 200 characters, the longest a
-// name can be, tidied as a name is. Empty or blank text lists every keyword
 const LIST_QUERY = Joi.object({
   [SEARCH]: requestFields.name.default(''),
   ...pageQueryParameters
@@ -41,8 +36,6 @@ const NEW_KEYWORD = newResourceDocument({
   languageCode: requestFields.languageCode
 })
 
-// One line, and one audit event, for each keyword added, with only its ID
-// (`logRecordSaved`). Finding one that exists saves nothing
 const ADDED = Object.freeze({
   record: 'keyword',
   action: 'keyword-added',
@@ -54,8 +47,6 @@ const listRoute = {
   path: ADDRESS,
   options: {
     auth: { access: { scope: KEYWORD_ROLES } },
-    // Search words reach CDP's platform logs in the address, as for data
-    // asset searches, so this is limited as a search (API, section 10)
     plugins: rateLimitedAs(rateLimitKinds.searches),
     validate: { query: LIST_QUERY }
   },
@@ -85,7 +76,6 @@ const findOrAddRoute = {
   path: ADDRESS,
   options: {
     auth: { access: { scope: KEYWORD_ROLES } },
-    // Its own limit, because one keywords save can add up to 30 (A8)
     plugins: rateLimitedAs(rateLimitKinds.keywords),
     validate: { payload: NEW_KEYWORD }
   },
@@ -111,19 +101,10 @@ const findOrAddRoute = {
       keyword.id
     )
 
-    // A keyword has no address of its own, so no Location header (A7)
     return h
       .response({ data: keywordResource(keyword) })
       .code(httpStatus.created)
   }
 }
 
-/**
- * The keywords API (API, sections 6.3 and 6.5; S14). Data stewards and
- * catalogue administrators list keywords, optionally those whose name
- * starts with some text, for suggestions, and find or add one by name,
- * ignoring case, so "cattle" reuses "Cattle". A keyword is in English
- * unless another language is given. Keywords are never changed or
- * removed (BQ5).
- */
 export const keywordRoutes = [listRoute, findOrAddRoute]
