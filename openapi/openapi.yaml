@@ -7607,8 +7607,7 @@ components:
           type: string
           minLength: 1
           maxLength: 200
-    # Members a client can never send. They're listed in the request schemas, so
-    # each one's 403 code is part of the contract. A request with one never validates.
+    # Forbidden members
     GeneratedIdentifier:
       description: >-
         Refused with 403 `IDENTIFIER_IS_GENERATED`: "Data Asset Identifiers are
@@ -10761,7 +10760,7 @@ components:
                         - type: 'null'
             links:
               $ref: '#/components/schemas/SelfLinks'
-    # Reference data bases. Each list's own schemas below narrow `type`.
+    # Reference data bases
     ReferenceValueAttributes:
       description: A reference value's code, name and description.
       type: object
@@ -10976,8 +10975,7 @@ components:
       properties:
         data:
           type: object
-    # Reference values: a linkage, a resource and a list document for each of the 16
-    # lists, and a create request and a document for each of the 13 that can be added to.
+    # Reference values
     OrganisationTypeLinkage:
       description: A link to an organisation type, by its code.
       type: object
