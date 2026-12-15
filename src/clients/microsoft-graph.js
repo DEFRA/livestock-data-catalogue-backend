@@ -119,9 +119,7 @@ function toDirectoryUser({ id, displayName, mail }) {
 }
 
 async function discardBody(response) {
-  try {
-    await response.body?.cancel()
-  } catch {}
+  await response.body?.cancel().catch(() => undefined)
 }
 
 function assertLookupIds(entraObjectIds) {

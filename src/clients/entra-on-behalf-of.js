@@ -172,6 +172,8 @@ export function notConfiguredGraphTokens() {
     graphTokenFor() {
       throw new DirectoryUnavailableError(directoryFailures.notConfigured)
     },
-    forgetGraphToken() {}
+    forgetGraphToken() {
+      return undefined
+    }
   }
 }
