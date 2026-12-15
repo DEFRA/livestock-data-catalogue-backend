@@ -212,9 +212,9 @@ None of these variables is a secret, so the service has no CDP Portal secrets. S
 | `MONGO_READ_PREFERENCE`                | MongoDB read preference: `primary`, `primaryPreferred`, `secondary`, `secondaryPreferred` or `nearest`                        | None                                               | No                                  |
 | `HTTP_PROXY`                           | The CDP forward proxy address. CDP sets it                                                                                    | None                                               | Set by CDP                          |
 | `TRACING_HEADER`                       | The name of the CDP request ID header                                                                                         | `x-cdp-request-id`                                 | No                                  |
-| `RATE_LIMIT_SEARCHES_PER_MINUTE`       | How many searches, and separately people searches, each user can make a minute on each instance                               | Built in: see [src/config.js](./src/config.js)     | No                                  |
-| `RATE_LIMIT_CHANGES_PER_MINUTE`        | How many changes each user can make a minute on each instance                                                                 | Built in: see [src/config.js](./src/config.js)     | No                                  |
-| `RATE_LIMIT_KEYWORDS_PER_MINUTE`       | How many keywords each user can find or add a minute on each instance                                                         | Built in: see [src/config.js](./src/config.js)     | No                                  |
+| `RATE_LIMIT_SEARCHES_PER_MINUTE`       | How many searches, and separately people searches, each user can make a minute on each instance                               | `60`                                               | No                                  |
+| `RATE_LIMIT_CHANGES_PER_MINUTE`        | How many changes each user can make a minute on each instance                                                                 | `30`                                               | No                                  |
+| `RATE_LIMIT_KEYWORDS_PER_MINUTE`       | How many keywords each user can find or add a minute on each instance                                                         | `120`                                              | No                                  |
 | `ENTRA_TENANT_ID`                      | The ID of the Microsoft Entra ID tenant that issues access tokens (a GUID)                                                    | Empty                                              | Yes when `NODE_ENV` is `production` |
 | `ENTRA_CLIENT_ID`                      | The ID of the API's App Registration (a GUID)                                                                                 | Empty                                              | Yes when `NODE_ENV` is `production` |
 | `ENTRA_ALLOWED_CLIENT_IDS`             | The IDs of the App Registrations allowed to call the API, separated by commas: the frontend's (GUIDs)                         | Empty                                              | Yes when `NODE_ENV` is `production` |
@@ -288,12 +288,11 @@ Roles come from the API's App Registration, in the token's `roles` claim. Every 
 
 - The service signs users in with Microsoft Entra ID. The frontend signs the user in and sends their access token on each call.
 - It checks the token and the user's role on every request, except the health check. A user with no catalogue role gets `403`.
-- Routes that change data are rate limited for each user.
-- It logs ECS JSON. Logs never hold tokens, names or email addresses. They identify users by their Microsoft Entra ID object ID only.
-- It sends audit events to the CDP audit stream, by ID only.
-- It handles personal data in one way: for each registered person, MongoDB holds their Microsoft Entra ID object ID and organisation, and nothing else.
-- To show people's names and email addresses, the service reads them from Microsoft Entra ID through Microsoft Graph, as the signed-in user. It keeps them in memory for a few minutes at most, and does not store or log them. They go only to users who are allowed to read people's details.
-- Reading names and email addresses from Microsoft Entra ID is a data flow that the data protection impact assessment and the privacy notice must cover.
+- It rate limits each user's searches, requests that show people's details, changes and keyword requests.
+- It logs ECS JSON. The logger is configured to leave out tokens, names and email addresses, and identifies users by their Microsoft Entra ID object ID.
+- It sends audit events to the CDP audit stream. They are built from IDs and codes.
+- For each registered person, MongoDB holds their Microsoft Entra ID object ID and organisation. It does not hold their name or email address.
+- The service reads people's names and email addresses from Microsoft Entra ID through Microsoft Graph, using the signed-in user's token. It keeps them in memory only, for up to `PEOPLE_CACHE_SECONDS` (10 minutes by default), and the instance's users share them. It does not store them in the database or log them. It shows them only where the user's catalogue role allows it.
 
 ## Docker
 
@@ -352,7 +351,7 @@ To create mock AWS resources when Floci starts, edit the scripts in `./compose/f
 
 ### Dependabot
 
-The repository has an example Dependabot configuration. Enable it by renaming [.github/example.dependabot.yml](.github/example.dependabot.yml) to `.github/dependabot.yml`.
+The repository includes an example Dependabot configuration. To enable it, rename [.github/example.dependabot.yml](.github/example.dependabot.yml) to `.github/dependabot.yml`.
 
 ### SonarQube Cloud
 
